@@ -20,17 +20,24 @@ fi
 
 mkdir -p "$ASTRALOID_HOME/tree" "$ASTRALOID_HOME/home"
 image=astraloid-build
-"$engine" build -t "$image" -f "$repo_dir/container/Containerfile" "$repo_dir/container"
+podman_args=()
+[[ $("$engine" --version) == podman* ]] && podman_args=(--http-proxy=false)
+mapfile -t proxy_args < <(container_proxy_args)
+"$engine" build "${podman_args[@]}" -t "$image" -f "$repo_dir/container/Containerfile" "$repo_dir/container"
 
 if [[ $("$engine" --version) == podman* ]]; then
-    user_args=(--userns=keep-id)
+    user_args=(--userns=keep-id "${podman_args[@]}")
 else
     user_args=(--user "$(id -u):$(id -g)")
 fi
 
+# Leave half of the machine to its user unless told otherwise.
+cpus=${ASTRALOID_CPUS:-$(( ($(nproc) + 1) / 2 ))}
+
 version=$(git -C "$repo_dir" describe --always --dirty)
-exec "$engine" run --rm --init "${user_args[@]}" \
+exec "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}" \
     --security-opt label=disable \
+    --cpus "$cpus" --cpu-shares 256 \
     -v "$repo_dir:/astraloid:ro" \
     -v "$ASTRALOID_HOME/tree:/tree" \
     -v "$ASTRALOID_HOME/home:/home/build" \
@@ -41,4 +48,5 @@ exec "$engine" run --rm --init "${user_args[@]}" \
     -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}" \
     -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-8}" \
     -e ASTRALOID_JOBS="${ASTRALOID_JOBS:-}" \
+    -e ASTRALOID_CPUS="$cpus" \
     "$image" /astraloid/scripts/in-container.sh "$step"

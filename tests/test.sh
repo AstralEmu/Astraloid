@@ -24,5 +24,8 @@ cmp "$root/overlay/product.mk" "$tmp/tree/vendor/extra/product.mk"
 cmp "$root/manifests/astraloid.xml" "$tmp/tree/.repo/local_manifests/astraloid.xml"
 python3 -c 'import sys, xml.dom.minidom; xml.dom.minidom.parse(sys.argv[1])' "$root/manifests/astraloid.xml"
 
+proxies=$(env -i bash -c 'source "$1"; HTTPS_PROXY=http://127.0.0.1:8899 http_proxy=http://proxy.lan:3128 container_proxy_args' _ "$root/scripts/lib.sh")
+check "loopback proxy dropped" "$proxies" $'-e\nhttp_proxy=http://proxy.lan:3128'
+
 for script in "$root/astraloid" "$root"/scripts/*.sh; do bash -n "$script"; done
 echo "tests passed"

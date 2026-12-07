@@ -27,7 +27,7 @@ do_sync() {
 do_build() {
     [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
     apply_overlay /astraloid /tree
-    local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$(nproc)")}
+    local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
     # envsetup.sh reads unset variables and returns non-zero internally.
     set +e
     # shellcheck source=/dev/null
