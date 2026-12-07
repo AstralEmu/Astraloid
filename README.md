@@ -30,7 +30,7 @@ so a fork must not reach it. Workflow permissions are read-only except for the
 disabled release job.
 
 The runner must define the `ASTRALOID_HOME` repository variable, an absolute
-persistent directory with at least 400 GiB free: the workflow refuses to start
+persistent directory with room for the tree (400 GiB free on the first run): the workflow refuses to start
 without it, so a run never silently rebuilds from an empty tree. Each build
 uploads the ROM zip, `build-info.txt`, `SHA256SUMS` and `manifest-synced.xml`
 (the `repo manifest -r` of the synced revisions). The build fails loudly when
