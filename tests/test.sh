@@ -5,10 +5,25 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/lib.sh
 source "$root/scripts/lib.sh"
+# Keep test temporaries on the build disk (CI sets the same path).
+TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
+mkdir -p "$TMPDIR"
+export TMPDIR
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 check() { [ "$2" = "$3" ] || die "$1: expected $3, got $2"; }
+
+expect_failure() { # <label> <expected message> <command...>
+    local label=$1 want=$2 out rc
+    shift 2
+    set +e
+    out=$("$@" 2>&1)
+    rc=$?
+    set -e
+    (( rc != 0 )) || die "$label: expected a failure"
+    [[ $out == *"$want"* ]] || die "$label: missing '$want' in: $out"
+}
 
 printf 'MemTotal: %d kB\nSwapTotal: %d kB\n' $((48 * 1048576)) $((24 * 1048576)) > "$tmp/mem"
 check "memory bound" "$(default_jobs "$tmp/mem" 64)" 20
@@ -24,8 +39,107 @@ cmp "$root/overlay/product.mk" "$tmp/tree/vendor/extra/product.mk"
 cmp "$root/manifests/astraloid.xml" "$tmp/tree/.repo/local_manifests/astraloid.xml"
 python3 -c 'import sys, xml.dom.minidom; xml.dom.minidom.parse(sys.argv[1])' "$root/manifests/astraloid.xml"
 
-proxies=$(env -i bash -c 'source "$1"; HTTPS_PROXY=http://127.0.0.1:8899 http_proxy=http://proxy.lan:3128 container_proxy_args' _ "$root/scripts/lib.sh")
+cat > "$tmp/proxy-check.sh" <<'SH'
+source "$1"
+container_proxy_args
+SH
+proxies=$(env -i HTTPS_PROXY=http://127.0.0.1:8899 http_proxy=http://proxy.lan:3128 \
+    bash "$tmp/proxy-check.sh" "$root/scripts/lib.sh")
 check "loopback proxy dropped" "$proxies" $'-e\nhttp_proxy=http://proxy.lan:3128'
 
+# Disk precheck: a passing path, a clear failure, and the CI home policy.
+ASTRALOID_HOME="$tmp/home" ASTRALOID_MIN_DISK_GIB=0 "$root/astraloid" precheck >/dev/null
+expect_failure "disk precheck" "not enough disk space in $tmp/home" \
+    env ASTRALOID_HOME="$tmp/home" ASTRALOID_MIN_DISK_GIB=999999999 "$root/astraloid" precheck
+expect_failure "persistent home required" "ASTRALOID_HOME must point to a persistent directory" \
+    env -u ASTRALOID_HOME ASTRALOID_REQUIRE_PERSISTENT_HOME=1 "$root/astraloid" precheck
+expect_failure "absolute home" "ASTRALOID_HOME must be an absolute path" \
+    env ASTRALOID_HOME=relative "$root/astraloid" precheck
+
+# Overlay include: vendor/extra must stay inherited by vendor/lineage.
+mkdir -p "$tmp/tree-lineage/vendor/lineage/config"
+cat > "$tmp/tree-lineage/vendor/lineage/config/common.mk" <<'MK'
+$(call inherit-product-if-exists, vendor/extra/product.mk)
+MK
+verify_overlay_include "$tmp/tree-lineage"
+printf '# no overlay include\n' > "$tmp/tree-lineage/vendor/lineage/config/common.mk"
+expect_failure "overlay include" "LineageOS no longer includes vendor/extra" \
+    verify_overlay_include "$tmp/tree-lineage"
+expect_failure "missing vendor/lineage" "vendor/lineage is missing" \
+    verify_overlay_include "$tmp/empty-tree"
+
+# Manifest projects: present in the tree and still present after repo sync.
+cat > "$tmp/ours.xml" <<'XML'
+<?xml version="1.0"?>
+<manifest>
+  <project name="LineageOS/one" path="device/one" revision="lineage-24.0" />
+  <project name="LineageOS/two" path="device/two" revision="lineage-24.0" />
+</manifest>
+XML
+mkdir -p "$tmp/tree-projects/device/one" "$tmp/tree-projects/device/two"
+: > "$tmp/tree-projects/device/one/.git"
+: > "$tmp/tree-projects/device/two/.git"
+verify_tree_projects "$tmp/ours.xml" "$tmp/tree-projects"
+rm -rf "$tmp/tree-projects/device/two"
+expect_failure "missing project in tree" "LineageOS/two" \
+    verify_tree_projects "$tmp/ours.xml" "$tmp/tree-projects"
+
+cat > "$tmp/synced.xml" <<'XML'
+<?xml version="1.0"?>
+<manifest>
+  <project name="LineageOS/one" path="device/one" revision="0123456789abcdef0123456789abcdef01234567" />
+</manifest>
+XML
+expect_failure "project disappeared" "disappeared from repo manifest -r" \
+    verify_synced_manifest "$tmp/ours.xml" "$tmp/synced.xml"
+cat > "$tmp/synced.xml" <<'XML'
+<?xml version="1.0"?>
+<manifest>
+  <project name="LineageOS/one" path="device/one" revision="0123456789abcdef0123456789abcdef01234567" />
+  <project name="LineageOS/two" path="device/two" revision="0123456789abcdef0123456789abcdef01234567" />
+</manifest>
+XML
+verify_synced_manifest "$tmp/ours.xml" "$tmp/synced.xml"
+
+printf '<manifest>\n' > "$tmp/broken.xml"
+expect_failure "invalid manifest" "cannot parse manifest" \
+    verify_tree_projects "$tmp/broken.xml" "$tmp/tree-projects"
+
+# repo manifest -r: the artifact is written, and a repo failure is fatal.
+mkdir -p "$tmp/bin" "$tmp/fake-tree"
+cat > "$tmp/bin/repo" <<'SH'
+#!/usr/bin/env bash
+[ "$1" = manifest ] && [ "$2" = -r ] && [ "$3" = -o ] || exit 2
+printf '<manifest><project name="LineageOS/one" path="device/one" revision="abc"/></manifest>\n' > "$4"
+SH
+chmod +x "$tmp/bin/repo"
+PATH="$tmp/bin:$PATH" write_synced_manifest "$tmp/fake-tree" "$tmp/written.xml"
+grep -q 'revision="abc"' "$tmp/written.xml" || die "synced manifest was not written"
+cat > "$tmp/bin/repo" <<'SH'
+#!/usr/bin/env bash
+exit 1
+SH
+chmod +x "$tmp/bin/repo"
+PATH="$tmp/bin:$PATH" expect_failure "repo manifest failure" "repo manifest -r failed" \
+    write_synced_manifest "$tmp/fake-tree" "$tmp/written.xml"
+
+# Workflow guard rails: no pull_request trigger, release gated, manifest kept.
+if grep -Eq '^[[:space:]]*pull_request:' "$root/.github/workflows/"*.yml; then
+    die "a pull_request trigger is forbidden on a public repository with a self-hosted runner"
+fi
+permissions=$(grep -A1 '^permissions:' "$root/.github/workflows/build.yml") \
+    || die "the workflow must declare top-level permissions"
+[[ $permissions == *'contents: read'* ]] \
+    || die "the workflow must default to read-only permissions"
+grep -q 'ASTRALOID_RELEASE_PUBLISH' "$root/.github/workflows/build.yml" \
+    || die "the release job is not prepared"
+grep -q 'manifest-synced.xml' "$root/.github/workflows/build.yml" \
+    || die "the synced manifest is not uploaded"
+grep -q 'cron:' "$root/.github/workflows/build.yml" \
+    || die "the scheduled upstream follow-up is missing"
+
 for script in "$root/astraloid" "$root"/scripts/*.sh; do bash -n "$script"; done
+if command -v shellcheck >/dev/null; then
+    shellcheck -x "$root/astraloid" "$root"/scripts/*.sh "$root/tests/test.sh"
+fi
 echo "tests passed"

@@ -7,9 +7,31 @@ repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 source "$repo_dir/scripts/lib.sh"
 
 step=${1:-all}
-case $step in sync|build|all) ;; *) die "usage: $0 [sync|build|all]" ;; esac
+case $step in sync|build|all|precheck) ;; *) die "usage: $0 [sync|build|all|precheck]" ;; esac
 
-: "${ASTRALOID_HOME:=${XDG_CACHE_HOME:-$HOME/.cache}/astraloid}"
+# CI sets ASTRALOID_REQUIRE_PERSISTENT_HOME=1: a self-hosted build must reuse
+# its 400 GB tree instead of silently starting from an ephemeral cache.
+if [ -z "${ASTRALOID_HOME:-}" ]; then
+    if [ "${ASTRALOID_REQUIRE_PERSISTENT_HOME:-0}" = 1 ]; then
+        die "ASTRALOID_HOME must point to a persistent directory (CI: set the ASTRALOID_HOME repository variable)"
+    fi
+    ASTRALOID_HOME=${XDG_CACHE_HOME:-$HOME/.cache}/astraloid
+fi
+case $ASTRALOID_HOME in
+    /*) ;;
+    *) die "ASTRALOID_HOME must be an absolute path: $ASTRALOID_HOME" ;;
+esac
+
+mkdir -p "$ASTRALOID_HOME/tree" "$ASTRALOID_HOME/home" \
+    || die "cannot create ASTRALOID_HOME at $ASTRALOID_HOME"
+min_disk=${ASTRALOID_MIN_DISK_GIB:-400}
+check_disk_space "$ASTRALOID_HOME" "$min_disk"
+if [ "$step" = precheck ]; then
+    printf 'precheck: %s has %s GiB free, %s GiB required\n' \
+        "$ASTRALOID_HOME" "$(free_space_gib "$ASTRALOID_HOME")" "$min_disk"
+    exit 0
+fi
+
 engine=${CONTAINER_ENGINE:-}
 if [ -z "$engine" ]; then
     for candidate in podman docker; do
@@ -18,7 +40,6 @@ if [ -z "$engine" ]; then
 fi
 [ -n "$engine" ] || die "podman or docker is required"
 
-mkdir -p "$ASTRALOID_HOME/tree" "$ASTRALOID_HOME/home"
 image=astraloid-build
 podman_args=()
 [[ $("$engine" --version) == podman* ]] && podman_args=(--http-proxy=false)

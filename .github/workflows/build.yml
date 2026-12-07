@@ -4,6 +4,11 @@ name: build
 # on a self-hosted runner, where a fork could execute arbitrary code.
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag to publish when ASTRALOID_RELEASE_PUBLISH is true
+        required: false
+        type: string
   schedule:
     - cron: "0 3 * * 6"
   push:
@@ -14,33 +19,102 @@ permissions:
 
 concurrency:
   group: build
+  cancel-in-progress: false
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: tests/test.sh
+        with:
+          persist-credentials: false
+      - name: Host tests
+        run: |
+          export TMPDIR="$HOME/.cache/astraloid/tmp"
+          mkdir -p "$TMPDIR"
+          tests/test.sh
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.12.0 -x astraloid scripts/*.sh tests/test.sh
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt rhysd/actionlint:1.7.12 -color
 
   rom:
-    needs: test
+    needs: [test, lint]
     runs-on: [self-hosted, astraloid]
     timeout-minutes: 1440
     env:
       ASTRALOID_HOME: ${{ vars.ASTRALOID_HOME }}
+      ASTRALOID_REQUIRE_PERSISTENT_HOME: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - run: ./astraloid all
-      - name: Collect the ROM
+          persist-credentials: false
+      - name: Check the runner environment
+        run: ./astraloid precheck
+      - name: Sync, build and package
+        run: ./astraloid all
+      - name: Collect the outputs
+        if: always()
         run: |
-          out="${ASTRALOID_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/astraloid}/tree/out/target/product/odin2thor"
+          home="${ASTRALOID_HOME:?ASTRALOID_HOME is not set}"
+          out="$home/tree/out/target/product/odin2thor"
+          rm -rf dist
           mkdir -p dist
-          cp "$out"/lineage-*.zip dist/
-          (cd dist && sha256sum -- *.zip > SHA256SUMS)
-      - uses: actions/upload-artifact@v4
+          printf 'version=%s\ncommit=%s\nevent=%s\nrun=%s/%s\n' \
+              "$(git describe --always --dirty)" "$(git rev-parse HEAD)" \
+              "${GITHUB_EVENT_NAME:-local}" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-0}" \
+              > dist/build-info.txt
+          if [ -f "$home/tree/.repo/astraloid-synced.xml" ]; then
+              cp "$home/tree/.repo/astraloid-synced.xml" dist/manifest-synced.xml
+          else
+              echo "::warning::no synced manifest in the tree"
+          fi
+          shopt -s nullglob
+          zips=("$out"/lineage-*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then
+              echo "::warning::no ROM zip in $out"
+          else
+              cp "${zips[@]}" dist/
+          fi
+          cd dist
+          rm -f SHA256SUMS
+          sha256sum -- * > SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+      - name: Upload the build
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: rom
           path: dist/
           compression-level: 0
+
+  release:
+    # Prepared, disabled by default. Enable after L5 (signing keys, own OTA
+    # channel): set the ASTRALOID_RELEASE_PUBLISH repository variable to true
+    # and dispatch manually with a release_tag. Scheduled builds never publish.
+    needs: rom
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.ASTRALOID_RELEASE_PUBLISH == 'true' && inputs.release_tag != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rom
+          path: dist
+      - name: Verify the checksums
+        run: (cd dist && sha256sum --check --strict SHA256SUMS)
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release_tag }}
+        run: gh release create "$TAG" dist/* --title "$TAG" --notes-file dist/build-info.txt

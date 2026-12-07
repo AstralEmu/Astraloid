@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# actionlint knows the public runner labels only; declare the self-hosted one.
+self-hosted-runner:
+  labels:
+    - astraloid
