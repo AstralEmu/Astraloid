@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MPL-2.0
+name: build
+# Never add pull_request here: this is a public repository and the build job runs
+# on a self-hosted runner, where a fork could execute arbitrary code.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 6"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tests/test.sh
+
+  rom:
+    needs: test
+    runs-on: [self-hosted, astraloid]
+    timeout-minutes: 1440
+    env:
+      ASTRALOID_HOME: ${{ vars.ASTRALOID_HOME }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: ./astraloid all
+      - name: Collect the ROM
+        run: |
+          out="${ASTRALOID_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/astraloid}/tree/out/target/product/odin2thor"
+          mkdir -p dist
+          cp "$out"/lineage-*.zip dist/
+          (cd dist && sha256sum -- *.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rom
+          path: dist/
+          compression-level: 0

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Single entry point for local builds and CI: ./astraloid [sync|build|all]
+set -euo pipefail
+repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=scripts/lib.sh
+source "$repo_dir/scripts/lib.sh"
+
+step=${1:-all}
+case $step in sync|build|all) ;; *) die "usage: $0 [sync|build|all]" ;; esac
+
+: "${ASTRALOID_HOME:=${XDG_CACHE_HOME:-$HOME/.cache}/astraloid}"
+engine=${CONTAINER_ENGINE:-}
+if [ -z "$engine" ]; then
+    for candidate in podman docker; do
+        command -v "$candidate" >/dev/null && { engine=$candidate; break; }
+    done
+fi
+[ -n "$engine" ] || die "podman or docker is required"
+
+mkdir -p "$ASTRALOID_HOME/tree" "$ASTRALOID_HOME/home"
+image=astraloid-build
+"$engine" build -t "$image" -f "$repo_dir/container/Containerfile" "$repo_dir/container"
+
+if [[ $("$engine" --version) == podman* ]]; then
+    user_args=(--userns=keep-id)
+else
+    user_args=(--user "$(id -u):$(id -g)")
+fi
+
+version=$(git -C "$repo_dir" describe --always --dirty)
+exec "$engine" run --rm --init "${user_args[@]}" \
+    --security-opt label=disable \
+    -v "$repo_dir:/astraloid:ro" \
+    -v "$ASTRALOID_HOME/tree:/tree" \
+    -v "$ASTRALOID_HOME/home:/home/build" \
+    -e HOME=/home/build -e USER=build \
+    -e ASTRALOID_VERSION="$version" \
+    -e ASTRALOID_BRANCH="${ASTRALOID_BRANCH:-lineage-24.0}" \
+    -e ASTRALOID_DEVICE="${ASTRALOID_DEVICE:-odin2thor}" \
+    -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}" \
+    -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-8}" \
+    -e ASTRALOID_JOBS="${ASTRALOID_JOBS:-}" \
+    "$image" /astraloid/scripts/in-container.sh "$step"

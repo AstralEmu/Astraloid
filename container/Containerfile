@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MPL-2.0
+# Build environment shared by local builds and CI (package list: LineageOS wiki).
+FROM docker.io/library/ubuntu:24.04
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    bc bison build-essential ca-certificates ccache curl flex fontconfig g++-multilib gcc-multilib \
+    git git-lfs gnupg gperf imagemagick lib32readline-dev lib32z1-dev libdw-dev libelf-dev \
+    libgnutls28-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lz4 lzop openssh-client \
+    pngcrush protobuf-compiler python-is-python3 python3 python3-protobuf rsync schedtool \
+    squashfs-tools unzip xsltproc zip zlib1g-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+ADD --chmod=755 https://storage.googleapis.com/git-repo-downloads/repo /usr/local/bin/repo
