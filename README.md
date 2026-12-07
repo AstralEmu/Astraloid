@@ -6,8 +6,8 @@ Not affiliated with or endorsed by LineageOS or AYN. Work in progress.
 ## Build
 
 Needs podman or docker, about 400 GB of disk and ideally 64 GB of RAM. The free
-space is checked before anything runs; `ASTRALOID_MIN_DISK_GIB` overrides the
-400 GiB requirement.
+space is checked before anything runs: 400 GiB for a fresh tree, 50 GiB once it
+holds build outputs; `ASTRALOID_MIN_DISK_GIB` overrides both.
 
     ./astraloid precheck  # check ASTRALOID_HOME and the free disk space
     ./astraloid sync      # fetch LineageOS and the device sources
