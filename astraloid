@@ -24,7 +24,11 @@ esac
 
 mkdir -p "$ASTRALOID_HOME/tree" "$ASTRALOID_HOME/home" \
     || die "cannot create ASTRALOID_HOME at $ASTRALOID_HOME"
-min_disk=${ASTRALOID_MIN_DISK_GIB:-400}
+# A fresh tree needs the full amount; an existing one already holds its sources and
+# outputs, so a rebuild only needs working space.
+default_disk=400
+[ -d "$ASTRALOID_HOME/tree/out" ] && default_disk=50
+min_disk=${ASTRALOID_MIN_DISK_GIB:-$default_disk}
 check_disk_space "$ASTRALOID_HOME" "$min_disk"
 if [ "$step" = precheck ]; then
     printf 'precheck: %s has %s GiB free, %s GiB required\n' \
