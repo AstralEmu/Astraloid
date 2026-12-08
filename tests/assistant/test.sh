@@ -43,6 +43,8 @@ for name in (
     'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
     'android.permission.POST_NOTIFICATIONS',
     'android.permission.REBOOT',
+    'android.permission.MANAGE_ACTIVITY_TASKS',
+    'android.permission.WRITE_SECURE_SETTINGS',
 ):
     assert name in uses, 'missing uses-permission ' + name
 sdk = m.find('uses-sdk')
@@ -96,8 +98,24 @@ lacks "$js" 'pm.reboot("shutdown")' 'ThorJsBridge'
 lacks "$js" 'reboot -p' 'ThorJsBridge'
 lacks "$js" '"/product/bin/su", "-c"' 'ThorJsBridge'
 has "$svc" 'ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE' 'ThorAssistantService'
-has "$svc" 'registerReceiver(tccReceiver, new IntentFilter(ACTION_BUTTON), CONTROL_INPUT, null);' 'ThorAssistantService'
+has "$svc" 'ActivityTaskManager.getInstance().registerTaskStackListener' 'ThorAssistantService'
+has "$svc" 'onTaskMovedToFront' 'ThorAssistantService'
+has "$svc" 'taskInfo.topActivity' 'ThorAssistantService'
+has "$svc" 'Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES' 'ThorAssistantService'
+lacks "$svc" 'action.tcc.button.key.event' 'ThorAssistantService'
+lacks "$svc" 'FOREGROUND_PACKAGE_CHANGED' 'ThorAssistantService'
+lacks "$svc" 'registerReceiver(tccReceiver' 'ThorAssistantService'
+key=$app/src/com/thor/assistant/ThorKeyService.java
+[ -f "$key" ] || die 'ThorKeyService.java is missing'
+has "$key" 'extends AccessibilityService' 'ThorKeyService'
+has "$key" 'FLAG_REQUEST_FILTER_KEY_EVENTS' 'ThorKeyService'
+has "$key" 'KeyEvent.KEYCODE_F24' 'ThorKeyService'
+has "$key" 'public boolean onKeyEvent' 'ThorKeyService'
 has "$app/AndroidManifest.xml" 'android.permission.REBOOT' 'manifest'
+has "$app/AndroidManifest.xml" 'android.accessibilityservice.AccessibilityService' 'manifest'
+has "$app/AndroidManifest.xml" 'android.permission.BIND_ACCESSIBILITY_SERVICE' 'manifest'
+has "$app/res/xml/thor_key_service.xml" 'canRequestFilterKeyEvents="true"' 'thor_key_service.xml'
+has "$app/Android.bp" 'resource_dirs: ["res"]' 'Android.bp'
 
 # The right stick is ABS_RX/ABS_RY (codes 3/4) in every layer: the input driver
 # mirrors the source axes, the overlay forwards the matching MotionEvent axes,

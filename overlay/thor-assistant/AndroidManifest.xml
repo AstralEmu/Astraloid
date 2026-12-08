@@ -12,8 +12,14 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- OLED repair powers the device off through PowerManager. -->
     <uses-permission android:name="android.permission.REBOOT" />
+    <!-- Foreground package: ActivityTaskManager task stack listener. -->
+    <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
+    <!-- Enables the AYN key accessibility service through Settings.Secure. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
-    <!-- Held by platform-signed components allowed to drive the AYN button path. -->
+    <!-- Authenticates this app to thor-inputd, which re-checks it on every
+         transaction. Declared here because the daemon and the assistant ship
+         together; other platform-signed callers may request it. -->
     <permission
         android:name="com.thor.assistant.permission.CONTROL_INPUT"
         android:protectionLevel="signature"
@@ -44,6 +50,20 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="button-driven overlay and input mapping" />
+        </service>
+
+        <!-- Receives the AYN button (KEYCODE_F24) through the accessibility key
+             filter; the intent filter makes it discoverable by the system. -->
+        <service
+            android:name=".ThorKeyService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/thor_key_service" />
         </service>
 
     </application>

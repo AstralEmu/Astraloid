@@ -1,37 +1,40 @@
 package com.thor.assistant;
 
+import android.app.ActivityManager.RunningTaskInfo;
+import android.app.ActivityTaskManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.Service;
+import android.app.TaskStackListener;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.Log;
+import android.view.Display;
 
 public class ThorAssistantService extends Service {
 
     private static final String CHANNEL_ID        = "thor_assistant";
     private static final int    NOTIF_ID          = 1;
-    private static final String ACTION_BUTTON     = "action.tcc.button.key.event";
-    private static final String ACTION_FOREGROUND =
-        "com.retrostation.action.FOREGROUND_PACKAGE_CHANGED";
+    /** Sent by ThorKeyService when the AYN button is pressed. */
+    public static final String ACTION_AYN_BUTTON = "com.thor.assistant.AYN_BUTTON";
 
     private static final String ACTION_DEBUG =
         "com.thor.assistant.DEBUG_CMD";
 
-    /** Signature permission declared by this app: only platform-signed components
-     *  (the system and the Thor input service) may drive the AYN button path. */
-    private static final String CONTROL_INPUT =
-        "com.thor.assistant.permission.CONTROL_INPUT";
-
     private ThorOverlay        overlay;
     private ThorMappingEngine  mappingEngine;
     private ThorTopOverlay     topOverlay;
-    private BroadcastReceiver  tccReceiver;
-    private BroadcastReceiver  fgReceiver;
+    private TaskStackListener  taskListener;
+    private final Handler      mainHandler = new Handler(Looper.getMainLooper());
     private BroadcastReceiver  dbgReceiver;
     private BroadcastReceiver  dreamReceiver;
 
@@ -54,11 +57,14 @@ public class ThorAssistantService extends Service {
         overlay.getBridge().setTopOverlay(topOverlay);
         overlay.getBridge().setThorOverlay(overlay);
 
-        tccReceiver = new TccReceiver(overlay, topOverlay);
-        registerReceiver(tccReceiver, new IntentFilter(ACTION_BUTTON), CONTROL_INPUT, null);
-
-        fgReceiver = new ForegroundReceiver(overlay, mappingEngine);
-        registerReceiver(fgReceiver, new IntentFilter(ACTION_FOREGROUND), Context.RECEIVER_EXPORTED);
+        // The foreground package comes from the system task stack and the AYN
+        // button from the accessibility key filter; no broadcast is involved.
+        taskListener = new ForegroundTaskListener(overlay, mappingEngine, mainHandler);
+        try {
+            ActivityTaskManager.getInstance().registerTaskStackListener(taskListener);
+        } catch (Exception e) {
+            Log.w("ThorAssistantService", "cannot observe the task stack", e);
+        }
 
         dbgReceiver = new DebugReceiver(mappingEngine, topOverlay, overlay.getBridge(), overlay);
         // The debug receiver evaluates JavaScript and drives the overlays: restrict it
@@ -76,16 +82,22 @@ public class ThorAssistantService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        // Secure settings are not readable before the user unlocks, so this runs
+        // on every start: the BOOT_COMPLETED start after the direct-boot one
+        // performs the real write.
+        enableKeyService();
+        if (intent != null && ACTION_AYN_BUTTON.equals(intent.getAction())) {
+            handleAynButton();
+        }
         return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
-        if (tccReceiver != null) {
-            try { unregisterReceiver(tccReceiver); } catch (Exception ignored) {}
-        }
-        if (fgReceiver != null) {
-            try { unregisterReceiver(fgReceiver); } catch (Exception ignored) {}
+        if (taskListener != null) {
+            try { ActivityTaskManager.getInstance().unregisterTaskStackListener(taskListener); }
+            catch (Exception ignored) {}
+            taskListener = null;
         }
         if (dbgReceiver != null) {
             try { unregisterReceiver(dbgReceiver); } catch (Exception ignored) {}
@@ -101,41 +113,63 @@ public class ThorAssistantService extends Service {
     @Override
     public IBinder onBind(Intent intent) { return null; }
 
-    static class ForegroundReceiver extends BroadcastReceiver {
+    /** Receives the top task of the primary display from ActivityTaskManager. */
+    static class ForegroundTaskListener extends TaskStackListener {
         private final ThorOverlay       overlay;
         private final ThorMappingEngine engine;
-        ForegroundReceiver(ThorOverlay o, ThorMappingEngine e) { overlay = o; engine = e; }
+        private final Handler           mainHandler;
+        ForegroundTaskListener(ThorOverlay o, ThorMappingEngine e, Handler h) {
+            overlay = o; engine = e; mainHandler = h;
+        }
 
         @Override
-        public void onReceive(Context ctx, Intent intent) {
-            String pkg = intent.getStringExtra("current_package");
-            if (pkg == null) return;
-            overlay.notifyForeground(pkg);
-            engine.onForegroundChanged(pkg);
+        public void onTaskMovedToFront(RunningTaskInfo taskInfo) {
+            if (taskInfo == null || taskInfo.topActivity == null) return;
+            // The overlay covers the primary display; a task moved to the front
+            // on the secondary display must not change its mapping.
+            if (taskInfo.displayId != Display.DEFAULT_DISPLAY) return;
+            final String pkg = taskInfo.topActivity.getPackageName();
+            mainHandler.post(() -> {
+                overlay.notifyForeground(pkg);
+                engine.onForegroundChanged(pkg);
+            });
         }
     }
 
-    static class TccReceiver extends BroadcastReceiver {
-        private final ThorOverlay    overlay;
-        private final ThorTopOverlay topOverlay;
-        TccReceiver(ThorOverlay o, ThorTopOverlay t) { overlay = o; topOverlay = t; }
+    /** AYN button action: repair cancel, bottom-screen restore, or toggle. */
+    private void handleAynButton() {
+        // OLED white repair active → cancel it, same priority as bottom-screen restore.
+        if (topOverlay.isWhiteMode() || overlay.isWhiteActive()) {
+            topOverlay.hideWhiteMode();
+            overlay.stopWhiteMode();
+            ThorJsBridge b = overlay.getBridge();
+            if (b != null) b.cancelOledPoweroff();
+        } else if (overlay.isBottomScreenOff()) {
+            overlay.restoreBottom();
+        } else {
+            overlay.toggle();
+        }
+    }
 
-        @Override
-        public void onReceive(Context ctx, Intent intent) {
-            boolean down      = intent.getBooleanExtra("key_action_down", false);
-            boolean longPress = intent.getBooleanExtra("key_isLongPress", false);
-            if (!down || longPress) return;
-            // OLED white repair active → cancel it, same priority as bottom-screen restore.
-            if (topOverlay.isWhiteMode() || overlay.isWhiteActive()) {
-                topOverlay.hideWhiteMode();
-                overlay.stopWhiteMode();
-                ThorJsBridge b = overlay.getBridge();
-                if (b != null) b.cancelOledPoweroff();
-            } else if (overlay.isBottomScreenOff()) {
-                overlay.restoreBottom();
-            } else {
-                overlay.toggle();
+    /** Enables the accessibility service that owns the AYN key. The button is a
+     *  regular key event (gpio-keys KEY_F24 mapped by Generic.kl); the
+     *  accessibility key filter is the only framework path that delivers it to an
+     *  app while another app holds the focused window. The list is rewritten at
+     *  boot so a user toggle cannot silently disable the hardware button. */
+    private void enableKeyService() {
+        try {
+            String flat = new ComponentName(this, ThorKeyService.class).flattenToString();
+            String enabled = Settings.Secure.getString(
+                getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if (enabled == null) enabled = "";
+            for (String item : enabled.split(":")) {
+                if (flat.equals(item)) return;
             }
+            String next = enabled.isEmpty() ? flat : enabled + ":" + flat;
+            Settings.Secure.putString(getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next);
+        } catch (Exception e) {
+            Log.w("ThorAssistantService", "cannot enable the AYN key service", e);
         }
     }
 
