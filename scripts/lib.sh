@@ -1,0 +1,114 @@
+# shellcheck shell=bash
+# SPDX-License-Identifier: MPL-2.0
+# Functions shared by the build steps; sourced, never executed.
+
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# Free space of the filesystem holding a path, in GiB.
+free_space_gib() { # <path>
+    local kib
+    kib=$(df -Pk "$1" | awk 'NR == 2 { print $4 }')
+    case $kib in
+        ''|*[!0-9]*) die "cannot read the free space of $1" ;;
+    esac
+    echo $(( kib / 1048576 ))
+}
+
+# Fail before a long sync or build when the disk cannot hold it.
+check_disk_space() { # <path> <required GiB>
+    local have need
+    have=$(free_space_gib "$1")
+    need=$2
+    case $need in
+        ''|*[!0-9]*) die "invalid disk space requirement: $need" ;;
+    esac
+    if (( have < need )); then
+        die "not enough disk space in $1: need ${need} GiB, have ${have} GiB"
+    fi
+}
+
+# Parallel jobs: one per CPU, capped by memory (RAM + half of swap, 3 GiB per job).
+default_jobs() { # <meminfo file> <cpu count>
+    local by_mem
+    by_mem=$(awk '/^MemTotal:/{r=$2} /^SwapTotal:/{s=$2} END{print int((r + s / 2) / (3 * 1048576))}' "$1")
+    (( by_mem < 1 )) && by_mem=1
+    echo $(( by_mem < $2 ? by_mem : $2 ))
+}
+
+# Proxy variables a container can use: a proxy listening on the host loopback is
+# unreachable from inside, so it is not forwarded.
+container_proxy_args() {
+    local name value
+    for name in http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY; do
+        value=${!name:-}
+        [ -n "$value" ] || continue
+        case ${name,,} in
+            no_proxy) ;;
+            *) [[ $value =~ ^([a-z0-9]+://)?([^@/]*@)?(localhost|127\.|\[::1\]) ]] && continue ;;
+        esac
+        printf '%s\n' -e "$name=$value"
+    done
+}
+
+# Put the Astraloid files into a LineageOS tree. Copies (Soong ignores symlinked
+# directories) and deletes what no longer exists in the repository.
+apply_overlay() { # <repository> <tree>
+    mkdir -p "$2/.repo/local_manifests" "$2/vendor/extra"
+    cp "$1/manifests/astraloid.xml" "$2/.repo/local_manifests/astraloid.xml"
+    rsync -a --delete "$1/overlay/" "$2/vendor/extra/"
+}
+
+# Print name, path and revision of every <project> of a manifest, as TSV.
+manifest_projects() { # <manifest.xml>
+    python3 - "$1" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+for project in ET.parse(sys.argv[1]).getroot().iter("project"):
+    name = project.get("name", "")
+    print(name, project.get("path") or name, project.get("revision", ""), sep="\t")
+PY
+}
+
+# Upstream includes vendor/extra from vendor/lineage: without that include our
+# overlay is silently ignored, so a sync must stop here instead of "succeeding".
+verify_overlay_include() { # <tree>
+    [ -d "$1/vendor/lineage/config" ] \
+        || die "vendor/lineage is missing from $1: the sync did not complete"
+    grep -Rqs --include='*.mk' 'vendor/extra/' "$1/vendor/lineage/config" \
+        || die "LineageOS no longer includes vendor/extra: the Astraloid overlay would be ignored"
+}
+
+# Every project of the local manifest must exist in the sources.
+verify_tree_projects() { # <manifest.xml> <tree>
+    local projects name path _
+    projects=$(manifest_projects "$1") || die "cannot parse manifest $1"
+    while IFS=$'\t' read -r name path _; do
+        if [ -n "$name" ] && [ ! -e "$2/$path/.git" ]; then
+            die "manifest project $name ($path) is missing from the tree"
+        fi
+    done <<< "$projects"
+}
+
+# A project present in our manifest but absent from repo manifest -r means the
+# upstream manifest or the sync dropped it.
+verify_synced_manifest() { # <our manifest> <repo manifest -r>
+    local ours synced name path _
+    local -A present=()
+    ours=$(manifest_projects "$1") || die "cannot parse manifest $1"
+    synced=$(manifest_projects "$2") || die "cannot parse manifest $2"
+    while IFS=$'\t' read -r name _; do
+        if [ -n "$name" ]; then present[$name]=1; fi
+    done <<< "$synced"
+    while IFS=$'\t' read -r name path _; do
+        [ -n "$name" ] || continue
+        [ -n "${present[$name]:-}" ] \
+            || die "manifest project $name ($path) disappeared from repo manifest -r"
+    done <<< "$ours"
+}
+
+# Record the exact revisions of this sync for the build artifact.
+write_synced_manifest() { # <tree> <output>
+    ( cd "$1" && repo manifest -r -o "$2" ) \
+        || die "repo manifest -r failed: cannot record the synced revisions"
+}

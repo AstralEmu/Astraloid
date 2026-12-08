@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Thor EQ</string>
+    <string name="notif_channel">eq_channel</string>
+    <string name="notif_title">Audio EQ</string>
+</resources>

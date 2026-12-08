@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: MPL-2.0
+// Thor input daemon: system_ext native service, unprivileged, AIDL-controlled.
+// It replaces the su-driven thor-input helper for the runtime path.
+
+aidl_interface {
+    name: "thor_input_aidl",
+    unstable: true,
+    srcs: ["aidl/thor/input/IThorInput.aidl"],
+    local_include_dir: "aidl",
+    visibility: [
+        "//vendor/extra/input",
+        "//vendor/extra/thor-assistant",
+        // aidl_metadata_json collects every AIDL interface of the tree.
+        "//system/tools/aidl/build",
+    ],
+    backend: {
+        ndk: {
+            enabled: false,
+        },
+    },
+}
+
+cc_binary {
+    name: "thor-inputd",
+    srcs: [
+        "thor-inputd.cpp",
+        "daemon_policy.c",
+        "mapping.c",
+        "discovery.c",
+    ],
+    shared_libs: [
+        "libbinder",
+        "liblog",
+        "libutils",
+        "thor_input_aidl-cpp",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    cpp_std: "c++17",
+    system_ext_specific: true,
+    init_rc: ["thor-inputd.rc"],
+}

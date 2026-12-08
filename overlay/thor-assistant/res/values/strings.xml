@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <string name="thor_key_service_description">Receives the AYN button and forwards it to Thor Assistant. No other key is observed.</string>
+</resources>

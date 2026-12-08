@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.thor.dreams">
+
+    <!-- targetSdkVersion belongs to Android.bp: Soong writes it into the merged
+         manifest, and it is kept at the level the app implements. -->
+    <uses-sdk android:minSdkVersion="30" />
+
+    <!--
+        No Activity => invisible in the app drawer.
+        System binds to the DreamService via BIND_DREAM_SERVICE permission.
+    -->
+    <application
+        android:label="Thor Screen Shield"
+        android:allowBackup="false">
+
+        <service
+            android:name=".ThorDreamService"
+            android:exported="true"
+            android:label="Thor Screen Shield"
+            android:permission="android.permission.BIND_DREAM_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.dreams.DreamService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

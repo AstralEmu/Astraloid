@@ -1,2 +1,63 @@
 # Astraloid
-unofficial custom ROM for the AYN Thor dual-screen handheld, based on LineageOS. Built for emulation, maintained as an overlay on upstream.
+
+Unofficial custom ROM for the AYN Thor dual-screen handheld, based on LineageOS.
+Not affiliated with or endorsed by LineageOS or AYN. Work in progress.
+
+## Build
+
+Needs podman or docker, about 400 GB of disk and ideally 64 GB of RAM. The free
+space is checked before anything runs: 400 GiB for a fresh tree, 50 GiB once it
+holds build outputs; `ASTRALOID_MIN_DISK_GIB` overrides both. The container
+builds the Thor Assistant UI with Node.js 22, so no Node install is needed on
+the host.
+
+    ./astraloid precheck  # check ASTRALOID_HOME and the free disk space
+    ./astraloid sync      # fetch LineageOS and the device sources
+    ./astraloid build     # build the ROM
+    ./astraloid           # both
+
+The same command runs in CI. Settings are environment variables:
+`ASTRALOID_HOME` (sources and outputs, absolute path, default `$XDG_CACHE_HOME/astraloid`),
+`ASTRALOID_MIN_DISK_GIB` (default 400), `ASTRALOID_JOBS`, `ASTRALOID_CPUS` (default: half the CPUs),
+`ASTRALOID_SYNC_JOBS`, `ASTRALOID_VARIANT`, `CONTAINER_ENGINE`.
+
+Builds are signed with the public AOSP test keys: for development only.
+
+## CI
+
+`.github/workflows/build.yml` runs the host tests and lint, then the build on a
+self-hosted runner labelled `astraloid`. The repository never triggers on
+`pull_request`: the build executes on that runner and this repository is public,
+so a fork must not reach it. Workflow permissions are read-only except for the
+disabled release job.
+
+The runner must define the `ASTRALOID_HOME` repository variable, an absolute
+persistent directory with room for the tree (400 GiB free on the first run): the workflow refuses to start
+without it, so a run never silently rebuilds from an empty tree. Each build
+uploads the ROM zip, `build-info.txt`, `SHA256SUMS` and `manifest-synced.xml`
+(the `repo manifest -r` of the synced revisions). The build fails loudly when
+LineageOS stops including `vendor/extra`, when a project of
+`manifests/astraloid.xml` is missing from the tree, or when the overlay property
+`ro.astraloid.version` is absent from the product configuration.
+
+Release publishing is prepared but disabled. After signing and the OTA channel
+(L5), set the `ASTRALOID_RELEASE_PUBLISH` repository variable to `true` and run
+the workflow manually with a `release_tag`.
+
+`tests/test.sh` keeps its temporary files in `$HOME/.cache/astraloid/tmp`
+unless `TMPDIR` says otherwise.
+
+## Layout
+
+- `overlay/`: copied to `vendor/extra`, which LineageOS includes by itself.
+  `overlay/thor-assistant/` is the platform-signed Thor Assistant system app,
+  built from source; its UI bundles are generated during the build.
+- `manifests/`: device sources added to the LineageOS manifest.
+- `container/`, `scripts/`: build environment and steps.
+- `docs/thor-assistant-third-party-notices.md`: licences and AYN interop facts
+  for the bundled assistant UI.
+
+## License
+
+MPL-2.0 for the files of this repository. LineageOS, the kernel and the vendor
+blobs keep their own licenses.

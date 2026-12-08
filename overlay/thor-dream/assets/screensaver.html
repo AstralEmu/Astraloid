@@ -1,0 +1,160 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; width: 100%; height: 100%; background: #000; }
+  canvas { display: block; position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; }
+  /* OLED pixel-refresh overlay — fades to soft white periodically */
+  #refresh {
+    display: none;
+    position: fixed; inset: 0;
+    background: #fff;
+    opacity: 0;
+    transition: opacity 3s ease-in-out;
+    pointer-events: none;
+    z-index: 10;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="refresh"></div>
+<script>
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+const rfDiv  = document.getElementById('refresh');
+
+const SPEED  = 1.5;
+const ALPHA  = 0.92;
+const TILE   = 150;
+
+// Pixel-refresh cycle: every INTERVAL ms, fade to soft white for HOLD ms
+// MAX_BRIGHTNESS is opacity of the white overlay (0.55 ≈ medium-bright, non-blinding)
+const REFRESH_INTERVAL  = 5 * 60 * 1000;  // 5 minutes
+const REFRESH_HOLD      = 12 * 1000;       // 12 s white
+const REFRESH_FADE      = 3000;            // 3 s fade in / out (matches CSS transition)
+const MAX_BRIGHTNESS    = 0.55;            // 0.0 = black, 1.0 = pure white
+
+let phase = 0;
+let refreshing = false;
+
+function resize() {
+  canvas.width  = Math.round(window.innerWidth  * devicePixelRatio);
+  canvas.height = Math.round(window.innerHeight * devicePixelRatio);
+}
+resize();
+window.addEventListener('resize', resize);
+
+function drawDiamond(w, h, ph, a) {
+  const S    = TILE * devicePixelRatio;
+  const dx   = ph % S;
+  const dy   = ph % S;
+  const half = S / 2;
+  const cols = Math.ceil(w / S)    + 4;
+  const rows = Math.ceil(h / half) + 4;
+
+  ctx.strokeStyle = 'rgba(255,255,255,' + a + ')';
+  ctx.lineWidth   = devicePixelRatio * 1.5;
+  ctx.beginPath();
+  for (let row = -2; row < rows; row++) {
+    for (let col = -2; col < cols; col++) {
+      const cx = col * S + (row % 2) * half + dx;
+      const cy = row * half + dy;
+      ctx.moveTo(cx,        cy - half);
+      ctx.lineTo(cx + half, cy);
+      ctx.lineTo(cx,        cy + half);
+      ctx.lineTo(cx - half, cy);
+      ctx.closePath();
+    }
+  }
+  ctx.stroke();
+
+  const ir         = half * 0.42;
+  const wavelength = S * 10;
+  ctx.lineWidth    = devicePixelRatio * 1.3;
+  for (let row = -2; row < rows; row++) {
+    for (let col = -2; col < cols; col++) {
+      const cx  = col * S + (row % 2) * half + dx;
+      const cy  = row * half + dy;
+      const hue = (((cx + cy) / wavelength * 360) - ph * 0.4 + 3600) % 360;
+      const col2 = 'hsla(' + hue + ',60%,80%,' + (a * 0.85) + ')';
+      ctx.strokeStyle = col2;
+      ctx.beginPath();
+      ctx.moveTo(cx,      cy - ir);
+      ctx.lineTo(cx + ir, cy);
+      ctx.lineTo(cx,      cy + ir);
+      ctx.lineTo(cx - ir, cy);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.fillStyle = col2;
+      ctx.beginPath(); ctx.arc(cx,        cy - half, 4.0 * devicePixelRatio, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + half, cy,        4.0 * devicePixelRatio, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+function drawEdgeFade(w, h) {
+  const s = Math.min(w, h) * 0.04;
+  let g;
+  g = ctx.createLinearGradient(0, 0, 0, s);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, w, s);
+
+  g = ctx.createLinearGradient(0, h - s, 0, h);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+  ctx.fillStyle = g; ctx.fillRect(0, h - s, w, s);
+
+  g = ctx.createLinearGradient(0, 0, s, 0);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, s, h);
+
+  g = ctx.createLinearGradient(w - s, 0, w, 0);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+  ctx.fillStyle = g; ctx.fillRect(w - s, 0, s, h);
+}
+
+function draw() {
+  const w = canvas.width;
+  const h = canvas.height;
+  phase += SPEED * devicePixelRatio * 0.4;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, w, h);
+  drawDiamond(w, h, phase, ALPHA);
+  drawEdgeFade(w, h);
+  requestAnimationFrame(draw);
+}
+
+requestAnimationFrame(draw);
+
+// ── Pixel-refresh cycle ───────────────────────────────────────────────────────
+function runRefresh() {
+  if (refreshing) return;
+  refreshing = true;
+  rfDiv.style.display = 'block';
+  rfDiv.style.transition = 'none';
+  rfDiv.style.opacity = '0';
+  // Force layout so the transition fires from 0
+  rfDiv.getBoundingClientRect();
+  rfDiv.style.transition = 'opacity ' + (REFRESH_FADE / 1000) + 's ease-in-out';
+  rfDiv.style.opacity = String(MAX_BRIGHTNESS);
+
+  setTimeout(() => {
+    rfDiv.style.opacity = '0';
+    setTimeout(() => {
+      rfDiv.style.display = 'none';
+      refreshing = false;
+    }, REFRESH_FADE + 200);
+  }, REFRESH_FADE + REFRESH_HOLD);
+}
+
+// First refresh after REFRESH_INTERVAL, then repeat
+setTimeout(function tick() {
+  runRefresh();
+  setTimeout(tick, REFRESH_INTERVAL);
+}, REFRESH_INTERVAL);
+</script>
+</body>
+</html>

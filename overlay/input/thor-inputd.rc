@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MPL-2.0
+# Thor input daemon: owns /dev/uinput and the physical gamepad on behalf of
+# Thor Assistant. It runs unprivileged; the signature permission check and the
+# SELinux service label restrict callers.
+service thor-inputd /system_ext/bin/thor-inputd
+    class main
+    user nobody
+    group input uhid
+    capabilities
+    interface aidl thor.input

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Single entry point for local builds and CI: ./astraloid [sync|build|all]
+set -euo pipefail
+repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=scripts/lib.sh
+source "$repo_dir/scripts/lib.sh"
+
+step=${1:-all}
+case $step in sync|build|all|precheck) ;; *) die "usage: $0 [sync|build|all|precheck]" ;; esac
+
+# CI sets ASTRALOID_REQUIRE_PERSISTENT_HOME=1: a self-hosted build must reuse
+# its 400 GB tree instead of silently starting from an ephemeral cache.
+if [ -z "${ASTRALOID_HOME:-}" ]; then
+    if [ "${ASTRALOID_REQUIRE_PERSISTENT_HOME:-0}" = 1 ]; then
+        die "ASTRALOID_HOME must point to a persistent directory (CI: set the ASTRALOID_HOME repository variable)"
+    fi
+    ASTRALOID_HOME=${XDG_CACHE_HOME:-$HOME/.cache}/astraloid
+fi
+case $ASTRALOID_HOME in
+    /*) ;;
+    *) die "ASTRALOID_HOME must be an absolute path: $ASTRALOID_HOME" ;;
+esac
+
+mkdir -p "$ASTRALOID_HOME/tree" "$ASTRALOID_HOME/home" \
+    || die "cannot create ASTRALOID_HOME at $ASTRALOID_HOME"
+# A fresh tree needs the full amount; an existing one already holds its sources and
+# outputs, so a rebuild only needs working space.
+default_disk=400
+[ -d "$ASTRALOID_HOME/tree/out" ] && default_disk=50
+min_disk=${ASTRALOID_MIN_DISK_GIB:-$default_disk}
+check_disk_space "$ASTRALOID_HOME" "$min_disk"
+if [ "$step" = precheck ]; then
+    printf 'precheck: %s has %s GiB free, %s GiB required\n' \
+        "$ASTRALOID_HOME" "$(free_space_gib "$ASTRALOID_HOME")" "$min_disk"
+    exit 0
+fi
+
+engine=${CONTAINER_ENGINE:-}
+if [ -z "$engine" ]; then
+    for candidate in podman docker; do
+        command -v "$candidate" >/dev/null && { engine=$candidate; break; }
+    done
+fi
+[ -n "$engine" ] || die "podman or docker is required"
+
+image=astraloid-build
+podman_args=()
+[[ $("$engine" --version) == podman* ]] && podman_args=(--http-proxy=false)
+mapfile -t proxy_args < <(container_proxy_args)
+"$engine" build "${podman_args[@]}" -t "$image" -f "$repo_dir/container/Containerfile" "$repo_dir/container"
+
+if [[ $("$engine" --version) == podman* ]]; then
+    user_args=(--userns=keep-id "${podman_args[@]}")
+else
+    user_args=(--user "$(id -u):$(id -g)")
+fi
+
+# Leave half of the machine to its user unless told otherwise.
+cpus=${ASTRALOID_CPUS:-$(( ($(nproc) + 1) / 2 ))}
+
+version=$(git -C "$repo_dir" describe --always --dirty)
+# A sleeping machine stops the build: hold a sleep lock for as long as it runs.
+awake=()
+if command -v systemd-inhibit >/dev/null && systemd-inhibit --what=sleep:idle true 2>/dev/null; then
+    awake=(systemd-inhibit --what=sleep:idle --who=astraloid "--why=ROM ${step} running")
+fi
+
+exec "${awake[@]}" "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}" \
+    --security-opt label=disable \
+    --cpus "$cpus" --cpu-shares 256 \
+    -v "$repo_dir:/astraloid:ro" \
+    -v "$ASTRALOID_HOME/tree:/tree" \
+    -v "$ASTRALOID_HOME/home:/home/build" \
+    -e HOME=/home/build -e USER=build \
+    -e ASTRALOID_VERSION="$version" \
+    -e ASTRALOID_BRANCH="${ASTRALOID_BRANCH:-lineage-24.0}" \
+    -e ASTRALOID_DEVICE="${ASTRALOID_DEVICE:-odin2thor}" \
+    -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}" \
+    -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-8}" \
+    -e ASTRALOID_JOBS="${ASTRALOID_JOBS:-}" \
+    -e ASTRALOID_CPUS="$cpus" \
+    "$image" /astraloid/scripts/in-container.sh "$step"

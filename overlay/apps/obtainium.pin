@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+# Upstream artifacts fetched at build time by fetch-apps.sh. Every URL is
+# versioned; every download is checked against the SHA-256 below. Do not edit
+# a hash without re-verifying the release.
+OBTAINIUM_VERSION=v1.7.5
+OBTAINIUM_ASSET=app-arm64-v8a-release.apk
+OBTAINIUM_SHA256=dd80da62348d5ad57a8d53ef4247f90d4f58c396a4ab797218ca3eb6d3b96918
+OBTAINIUM_URL=https://github.com/ImranR98/Obtainium/releases/download/$OBTAINIUM_VERSION/$OBTAINIUM_ASSET
+OBTAINIUM_LICENSE_URL=https://raw.githubusercontent.com/ImranR98/Obtainium/$OBTAINIUM_VERSION/LICENSE.txt
+OBTAINIUM_LICENSE_SHA256=3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986
+
+PACK_VERSION=v8.2.0
+PACK_ASSET=obtainium-emulation-pack-v8.2.0.json
+PACK_SHA256=d489b5479acf96ac539be7f795b24c44ffacd7fe8161705c18532dd90c3bb683
+PACK_URL=https://github.com/RJNY/Obtainium-Emulation-Pack/releases/download/$PACK_VERSION/$PACK_ASSET
+PACK_LICENSE_URL=https://raw.githubusercontent.com/RJNY/Obtainium-Emulation-Pack/$PACK_VERSION/LICENSE
+PACK_LICENSE_SHA256=6b0382b16279f26ff69014300541967a356a666eb0b91b422f6862f6b7dad17e

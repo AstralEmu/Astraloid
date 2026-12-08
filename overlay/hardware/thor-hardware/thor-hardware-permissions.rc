@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MPL-2.0
+# One-shot: hand the pwmfan hwmon node to the system UID. Started after the
+# vendor kernel modules are loaded and boot has completed.
+service thor-hardware-permissions /system_ext/bin/thor-hardware-permissions
+    class core
+    user root
+    group root system
+    capabilities CHOWN FOWNER
+    oneshot
+    disabled
+
+on property:sys.boot_completed=1
+    start thor-hardware-permissions

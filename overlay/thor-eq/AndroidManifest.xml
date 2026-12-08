@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.thor.eq">
+
+    <!-- targetSdkVersion belongs to Android.bp: Soong writes it into the merged
+         manifest, and it is kept at the level the app implements. The platform
+         build also owns versionCode and versionName for a preinstalled app. -->
+    <uses-sdk android:minSdkVersion="26" />
+
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+    <application
+        android:label="Thor EQ"
+        android:allowBackup="false"
+        android:persistent="true">
+
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter android:priority="999">
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".EqService"
+            android:enabled="true"
+            android:exported="true"
+            android:stopWithTask="false" />
+
+    </application>
+</manifest>

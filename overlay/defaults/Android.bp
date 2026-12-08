@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+// Static runtime resource overlay for the framework defaults that the settings
+// database copies at creation time. Preinstalled vendor overlays may override
+// resources that carry no overlayable declaration (IdmapManager).
+
+runtime_resource_overlay {
+    name: "AstraloidDefaultsOverlay",
+    vendor: true,
+}

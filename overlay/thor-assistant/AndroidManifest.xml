@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.thor.assistant"
+    android:sharedUserId="android.uid.system">
+
+    <uses-sdk android:minSdkVersion="30" />
+
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- OLED repair powers the device off through PowerManager. -->
+    <uses-permission android:name="android.permission.REBOOT" />
+    <!-- Foreground package: ActivityTaskManager task stack listener. -->
+    <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
+    <!-- Enables the AYN key accessibility service through Settings.Secure. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+
+    <!-- Authenticates this app to thor-inputd, which re-checks it on every
+         transaction. Declared here because the daemon and the assistant ship
+         together; other platform-signed callers may request it. -->
+    <permission
+        android:name="com.thor.assistant.permission.CONTROL_INPUT"
+        android:protectionLevel="signature"
+        android:label="Thor Assistant input control" />
+
+    <uses-permission android:name="com.thor.assistant.permission.CONTROL_INPUT" />
+
+    <application
+        android:label="Thor Assistant"
+        android:allowBackup="false">
+
+        <!-- Starts the service on both direct-boot and normal boot. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="true"
+            android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".ThorAssistantService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <!-- Android 14+ requires a subtype for specialUse foreground services. -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="button-driven overlay and input mapping" />
+        </service>
+
+        <!-- Receives the AYN button (KEYCODE_F24) through the accessibility key
+             filter; the intent filter makes it discoverable by the system. -->
+        <service
+            android:name=".ThorKeyService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/thor_key_service" />
+        </service>
+
+    </application>
+</manifest>

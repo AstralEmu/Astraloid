@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+# Installed as vendor/extra: vendor/lineage/config/common.mk inherits this file when
+# present, so Astraloid is added without patching any upstream repository.
+
+# Thor Assistant is built from source as a platform-signed privileged system_ext
+# app. Android.bp pulls its permission allowlist and default grants with it.
+PRODUCT_PACKAGES += \
+    ThorAssistant
+
+# Unprivileged AIDL input service used by Thor Assistant.
+$(call inherit-product, vendor/extra/input/product.mk)
+
+# Second-screen screensaver and audio equalizer.
+$(call inherit-product, vendor/extra/thor-dream/product.mk)
+$(call inherit-product, vendor/extra/thor-eq/product.mk)
+
+# Obtainium and its emulation pack, fetched by the build.
+$(call inherit-product, vendor/extra/apps/product.mk)
+
+# Stick LEDs, fan and backlight helpers.
+$(call inherit-product, vendor/extra/hardware/product.mk)
+
+# Memory and screensaver defaults.
+$(call inherit-product, vendor/extra/defaults/product.mk)
+
+PRODUCT_PRODUCT_PROPERTIES += \
+    ro.astraloid.version=$(ASTRALOID_VERSION)
