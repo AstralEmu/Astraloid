@@ -7,5 +7,8 @@
 PRODUCT_PACKAGES += \
     ThorAssistant
 
+# Unprivileged AIDL input service used by Thor Assistant.
+$(call inherit-product, vendor/extra/input/product.mk)
+
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.astraloid.version=$(ASTRALOID_VERSION)
