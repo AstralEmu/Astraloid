@@ -14,5 +14,8 @@ $(call inherit-product, vendor/extra/input/product.mk)
 $(call inherit-product, vendor/extra/thor-dream/product.mk)
 $(call inherit-product, vendor/extra/thor-eq/product.mk)
 
+# Memory and screensaver defaults.
+$(call inherit-product, vendor/extra/defaults/product.mk)
+
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.astraloid.version=$(ASTRALOID_VERSION)
