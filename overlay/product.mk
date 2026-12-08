@@ -17,6 +17,9 @@ $(call inherit-product, vendor/extra/thor-eq/product.mk)
 # Obtainium and its emulation pack, fetched by the build.
 $(call inherit-product, vendor/extra/apps/product.mk)
 
+# Stick LEDs, fan and backlight helpers.
+$(call inherit-product, vendor/extra/hardware/product.mk)
+
 # Memory and screensaver defaults.
 $(call inherit-product, vendor/extra/defaults/product.mk)
 
