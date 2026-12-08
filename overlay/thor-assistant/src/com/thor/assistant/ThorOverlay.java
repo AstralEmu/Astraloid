@@ -49,7 +49,7 @@ public class ThorOverlay {
         return attached;
     }
 
-    /** Re-applies persisted settings (display mode, brightness) to volatile sysfs/props after reboot. */
+    /** Re-applies the persisted brightness and stick LED state after reboot. */
     public void restorePersistedState() {
         bridge.restorePersistedState();
     }
@@ -84,13 +84,6 @@ public class ThorOverlay {
         // panel window before loading so the Chromium sandbox allocates its surface there.
 
         initialized = true;
-    }
-
-    /** True when a display-mode selection left the bottom panel dark or touch-disabled. */
-    public boolean isBottomScreenOff() {
-        int mode = Settings.System.getInt(context.getContentResolver(),
-            "dual_screen_display_mode", 0);
-        return mode == 1;
     }
 
     public void show() {
@@ -159,11 +152,6 @@ public class ThorOverlay {
         private final ThorOverlay overlay;
         ThorOverlayHider(ThorOverlay o) { overlay = o; }
         @Override public void run() { overlay.hide(); }
-    }
-
-    /** Restores the bottom panel (image + touch) without touching the top screen. */
-    public void restoreBottom() {
-        if (bridge != null) bridge.restoreBottomScreen();
     }
 
     public void setWhiteActive(boolean active) { whiteActive = active; }

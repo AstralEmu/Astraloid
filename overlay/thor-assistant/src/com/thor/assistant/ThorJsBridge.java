@@ -2,39 +2,46 @@ package com.thor.assistant;
 
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Color;
+import android.content.IntentFilter;
 import android.graphics.Point;
 import android.media.AudioManager;
+import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.system.Os;
+import android.util.Log;
+import android.view.Display;
 import android.webkit.JavascriptInterface;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.FileReader;
-import java.util.LinkedHashMap;
-import java.util.concurrent.TimeUnit;
+import java.nio.charset.StandardCharsets;
 
 public class ThorJsBridge {
 
-    // trigger_input_mode values (from GameAssistant reverse)
-    public static final int TRIGGER_ARROW  = 0;
-    public static final int TRIGGER_NORMAL = 2;  // default
+    private static final String TAG = "ThorJsBridge";
 
-    // global_gamepad_to_mouse_mode values
-    public static final int GAMEPAD_STANDARD = 0;
-    public static final int GAMEPAD_MOUSE    = 1;
+    // Sysfs interfaces proved by the synced kernel and device sources
+    // (docs/hardware.md). The hwmon index is allocated at runtime, so the fan
+    // device is identified by the driver its parent is bound to.
+    private static final String LED_ROOT = "/sys/class/leds";
+    private static final String[] LED_NODES = {
+        "left:stick:0",  "left:stick:1",  "left:stick:2",  "left:stick:3",
+        "right:stick:0", "right:stick:1", "right:stick:2", "right:stick:3",
+    };
+    private static final String BACKLIGHT_TOP =
+        "/sys/class/backlight/panel0-backlight/brightness";
+    private static final String BACKLIGHT_BOTTOM =
+        "/sys/class/backlight/panel1-backlight/brightness";
+    private static final String HWMON_ROOT = "/sys/class/hwmon";
 
     // peak_refresh_rate / min_refresh_rate (float Hz)
     public static final float FPS_60  = 60.0f;
     public static final float FPS_120 = 120.0f;
-
-    // tcc_theme_mode values (DSA: System=0, Dark=1, Light=2)
-    public static final int THEME_SYSTEM = 0;
-    public static final int THEME_DARK   = 1;
-    public static final int THEME_LIGHT  = 2;
 
     private final Context context;
     private final Runnable onDismiss;
@@ -102,21 +109,6 @@ public class ThorJsBridge {
     }
 
     @JavascriptInterface
-    public int getGpuBusyPct() {
-        String s = readFile(
-            "/sys/devices/platform/soc/3d00000.qcom,kgsl-3d0/kgsl/kgsl-3d0/gpu_busy_percentage");
-        try { return Integer.parseInt(s.replaceAll("[^0-9]", "").trim()); }
-        catch (Exception e) { return 0; }
-    }
-
-    @JavascriptInterface
-    public long getGpuClockHz() {
-        String s = readFile(
-            "/sys/devices/platform/soc/3d00000.qcom,kgsl-3d0/kgsl/kgsl-3d0/gpuclk");
-        try { return Long.parseLong(s.trim()); } catch (Exception e) { return 0; }
-    }
-
-    @JavascriptInterface
     public long getRamUsedBytes() {
         return getRamTotalBytes() - getRamAvailBytes();
     }
@@ -131,49 +123,37 @@ public class ThorJsBridge {
         return parseMeminfo("MemAvailable");
     }
 
+    private BatteryManager batteryManager() {
+        return (BatteryManager) context.getSystemService(Context.BATTERY_SERVICE);
+    }
+
     @JavascriptInterface
     public int getBatteryLevelPct() {
-        String s = readFile("/sys/class/power_supply/battery/capacity");
-        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return 0; }
+        return batteryManager().getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
     }
 
     /** Negative = discharging, positive = charging (microamps). */
     @JavascriptInterface
     public long getBatteryCurrentUa() {
-        String s = readFile("/sys/class/power_supply/battery/current_now");
-        try { return Long.parseLong(s.trim()); } catch (Exception e) { return 0; }
+        return batteryManager().getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
     }
 
+    /** Live voltage in microvolts, from the sticky battery broadcast (millivolts). */
     @JavascriptInterface
     public long getBatteryVoltageUv() {
-        String s = readFile("/sys/class/power_supply/battery/voltage_now");
-        try { return Long.parseLong(s.trim()); } catch (Exception e) { return 0; }
+        Intent battery = context.registerReceiver(null,
+            new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        return battery == null ? 0
+            : battery.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) * 1000L;
     }
 
     // ── Display / FPS ─────────────────────────────────────────────────────────
 
-    @JavascriptInterface
-    public int getDisplayMode() {
-        return Settings.System.getInt(context.getContentResolver(), "dual_screen_display_mode", 0);
-    }
-
-    /** Raw pixel width of the top panel, or 0 when it cannot be measured. */
-    @JavascriptInterface
-    public int getDisplayWidth() {
-        Point size = ThorDisplays.size(ThorDisplays.primary(context));
-        return size == null ? 0 : size.x;
-    }
-
-    /** Raw pixel height of the top panel, or 0 when it cannot be measured. */
-    @JavascriptInterface
-    public int getDisplayHeight() {
-        Point size = ThorDisplays.size(ThorDisplays.primary(context));
-        return size == null ? 0 : size.y;
-    }
-
     /**
-     * Called once at service start (after every boot) to re-apply volatile state
-     * (sysfs backlight, sys.temp.disabled.touch) from persisted Settings.System values.
+     * Called once at service start (after every boot) to re-apply volatile
+     * state. The top backlight has a framework owner (SCREEN_BRIGHTNESS); the
+     * bottom panel and the stick LEDs have none, so the persisted values are
+     * re-applied. Bottom brightness and LED state live in app preferences.
      */
     public void restorePersistedState() {
         String cs = context.getSharedPreferences("thor", android.content.Context.MODE_PRIVATE)
@@ -181,45 +161,10 @@ public class ThorJsBridge {
         if (!"nintendo".equals(cs)) {
             mainHandler.postDelayed(() -> applyCtrlStyle(cs), 500);
         }
-        int mode = Settings.System.getInt(context.getContentResolver(),
-            "dual_screen_display_mode", 0);
-        String touch;
-        String backlight;
-        switch (mode) {
-            case 1:  touch = "0,1"; backlight = panel1Zero(); break;
-            case 2:  touch = "1,0"; backlight = panel0Zero(); break;
-            default: touch = "0,0"; backlight = panelBothOn(); break;
-        }
-        setProp("sys.temp.disabled.touch", touch);
-        enqueueCommand("sysfs:backlight", backlight);
-    }
-
-    /** Re-enables the bottom panel (image + touch) without touching the top screen. */
-    public void restoreBottomScreen() {
-        putSystemInt("dual_screen_display_mode", 0);
-        setProp("sys.temp.disabled.touch", "0,0");
-        enqueueCommand("sysfs:backlight", panelBothOn());
-    }
-
-    @JavascriptInterface
-    public void setDisplayMode(int mode) {
-        // Two independent mechanisms, both required (verified on hardware):
-        //  1. dual_screen_display_mode — watched by com.odin.dualscreen.assistant, which
-        //     routes the panel through the display stack.
-        //  2. sys.temp.disabled.touch "<primary>,<secondary>" — kills touch input, and
-        //     backlight 0 blanks the pixels. Without these the panel stays lit and
-        //     touchable (an OLED left showing a static image can burn in).
-        putSystemInt("dual_screen_display_mode", mode);
-
-        String touch;
-        String backlight;
-        switch (mode) {
-            case 1:  touch = "0,1"; backlight = panel1Zero(); break; // top only
-            case 2:  touch = "1,0"; backlight = panel0Zero(); break; // bottom only
-            default: touch = "0,0"; backlight = panelBothOn(); break;
-        }
-        setProp("sys.temp.disabled.touch", touch);
-        enqueueCommand("sysfs:backlight", backlight);
+        setTopBrightness(getTopBrightness());
+        setBottomBrightness(getBottomBrightness());
+        setJoystickLightColor(getJoystickLightColor());
+        setJoystickLightEnabled(getJoystickLightEnabled());
     }
 
     /** Returns current peak refresh rate in Hz (60.0 or 120.0). */
@@ -235,39 +180,31 @@ public class ThorJsBridge {
         putSystemFloat("min_refresh_rate", hz);
     }
 
-    // ── Focus / Input ─────────────────────────────────────────────────────────
+    // ── Display ───────────────────────────────────────────────────────────────
 
+    /** Raw pixel width of the primary panel, or 0 when it cannot be measured. */
     @JavascriptInterface
-    public int getScreenFocusLock() {
-        return Settings.System.getInt(context.getContentResolver(), "screen_focus_lock", 0);
+    public int getDisplayWidth() {
+        Point size = ThorDisplays.size(ThorDisplays.primary(context));
+        return size == null ? 0 : size.x;
     }
 
+    /** Raw pixel height of the primary panel, or 0 when it cannot be measured. */
     @JavascriptInterface
-    public void setScreenFocusLock(int mode) {
-        putSystemInt("screen_focus_lock", mode);
+    public int getDisplayHeight() {
+        Point size = ThorDisplays.size(ThorDisplays.primary(context));
+        return size == null ? 0 : size.y;
     }
 
-    /** trigger_input_mode: TRIGGER_ARROW=0, TRIGGER_NORMAL=2 (default). */
+    /** Primary display refresh rate from the framework, as a whole number. */
     @JavascriptInterface
-    public int getTriggerMode() {
-        return Settings.System.getInt(context.getContentResolver(), "trigger_input_mode", TRIGGER_NORMAL);
+    public String getMeasuredFps() {
+        Display display = ThorDisplays.primary(context);
+        if (display == null) return "0";
+        return String.valueOf(Math.round(display.getMode().getRefreshRate()));
     }
 
-    @JavascriptInterface
-    public void setTriggerMode(int mode) {
-        putSystemInt("trigger_input_mode", mode);
-    }
-
-    /** global_gamepad_to_mouse_mode: 0=gamepad, 1=mouse. */
-    @JavascriptInterface
-    public int getGamepadMouseMode() {
-        return Settings.System.getInt(context.getContentResolver(), "global_gamepad_to_mouse_mode", GAMEPAD_STANDARD);
-    }
-
-    @JavascriptInterface
-    public void setGamepadMouseMode(int mode) {
-        putSystemInt("global_gamepad_to_mouse_mode", mode);
-    }
+    // ── Controller style ──────────────────────────────────────────────────────
 
     @JavascriptInterface
     public String getControllerStyle() {
@@ -329,35 +266,27 @@ public class ThorJsBridge {
         return e;
     }
 
-    // ── Fan (read-only — fan speed written by dc-ctl service) ─────────────────
+    // ── Fan ──────────────────────────────────────────────────────────────────
+    // The pwm-fan driver registers a hwmon device named "pwmfan" with "pwm1"
+    // (0-255). The thermal governor also drives this PWM through its cooling
+    // device mapping, so a manual value lasts until the next thermal update.
 
-    /** Returns current fan duty-cycle percentage (0-100) from the max31760 PWM node. */
+    /** Returns the fan duty cycle as a percentage (0-100). */
     @JavascriptInterface
     public int getFanMode() {
-        String duty   = readFile("/sys/class/gpio5_pwm2/duty");
-        String period = readFile("/sys/class/gpio5_pwm2/period");
-        try {
-            int d = Integer.parseInt(duty.trim());
-            int p = Integer.parseInt(period.trim());
-            return p > 0 ? Math.min(100, d * 100 / p) : 0;
-        } catch (Exception e) { return 0; }
+        String path = fanPwmPath();
+        if (path == null) return 0;
+        try { return Integer.parseInt(readFile(path).trim()) * 100 / 255; }
+        catch (Exception e) { return 0; }
     }
 
-    /** Returns measured display FPS from Qualcomm SDE CRTC (primary screen). */
+    /** Sets the fan duty cycle, 0-100 percent. */
     @JavascriptInterface
-    public String getMeasuredFps() {
-        String s = readFile(
-            "/sys/devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/sde-crtc-0/measured_fps");
-        try {
-            int idx = s.indexOf("fps: ");
-            if (idx >= 0) {
-                String rest = s.substring(idx + 5).trim();
-                int sp = rest.indexOf(' ');
-                float fps = Float.parseFloat(sp > 0 ? rest.substring(0, sp) : rest);
-                return String.valueOf(Math.round(fps));
-            }
-        } catch (Exception ignored) {}
-        return "0";
+    public void setFanMode(int percent) {
+        String path = fanPwmPath();
+        if (path == null) return;
+        int pwm = Math.max(0, Math.min(100, percent)) * 255 / 100;
+        writeFile(path, String.valueOf(pwm));
     }
 
     // ── Volume ────────────────────────────────────────────────────────────────
@@ -381,17 +310,6 @@ public class ThorJsBridge {
         am.setStreamVolume(AudioManager.STREAM_MUSIC, level, 0);
     }
 
-    /** Bottom screen volume stored as 0-15 in Settings.System (secondary_screen_volume_level). */
-    @JavascriptInterface
-    public int getBottomVolume() {
-        return Settings.System.getInt(context.getContentResolver(), "secondary_screen_volume_level", 0);
-    }
-
-    @JavascriptInterface
-    public void setBottomVolume(int level) {
-        putSystemInt("secondary_screen_volume_level", level);
-    }
-
     // ── Brightness ────────────────────────────────────────────────────────────
 
     /** Top screen brightness: Settings.System.SCREEN_BRIGHTNESS, range 0-255. */
@@ -405,83 +323,65 @@ public class ThorJsBridge {
     public void setTopBrightness(int level) {
         int clamped = Math.max(level, 1);
         putSystemInt(Settings.System.SCREEN_BRIGHTNESS, clamped);
-        writeSysfs("/sys/class/backlight/panel0-backlight/brightness",
-            String.valueOf(clamped * 4095 / 255));
+        writeFile(BACKLIGHT_TOP, String.valueOf(clamped * 4095 / 255));
     }
 
-    /** Bottom screen brightness: dual_screen_brightness_level, range 0-100. */
+    /** Bottom screen brightness: app preference, range 0-100. */
     @JavascriptInterface
     public int getBottomBrightness() {
-        return Settings.System.getInt(context.getContentResolver(), "dual_screen_brightness_level", 50);
+        return bottomLevel();
     }
 
     @JavascriptInterface
     public void setBottomBrightness(int level) {
-        int clamped = Math.max(level, 1);
-        putSystemInt("dual_screen_brightness_level", clamped);
-        writeSysfs("/sys/class/backlight/panel1-backlight/brightness",
-            String.valueOf(bottomSysfs(clamped)));
-    }
-
-    // ── Theme ─────────────────────────────────────────────────────────────────
-
-    /** tcc_theme_mode: THEME_SYSTEM=0, THEME_DARK=1, THEME_LIGHT=2. */
-    @JavascriptInterface
-    public int getThemeMode() {
-        return Settings.System.getInt(context.getContentResolver(), "tcc_theme_mode", THEME_DARK);
-    }
-
-    @JavascriptInterface
-    public void setThemeMode(int mode) {
-        putSystemInt("tcc_theme_mode", mode);
+        int clamped = Math.max(1, Math.min(100, level));
+        context.getSharedPreferences("thor", Context.MODE_PRIVATE)
+            .edit().putInt("bottom_brightness", clamped).apply();
+        writeFile(BACKLIGHT_BOTTOM, String.valueOf(bottomSysfs(clamped)));
     }
 
     // ── Joystick LED ─────────────────────────────────────────────────────────
-    // GameAssistant daemon reads these as CSV strings, not integers.
-    // joystick_handle_light_enabled = "0,0,0,0" / "1,1,1,1"  (4 zones)
-    // joystick_light_enabled        = "0,0" / "1,1"           (2 sticks)
-    // joystick_handle_light_picker_color = "#RRGGBB,#RRGGBB,#RRGGBB,#RRGGBB"
-    // joystick_led_light_picker_color    = "#RRGGBB,#RRGGBB"
-    // The # must be single-quoted in the shell command to avoid comment interpretation.
+    // The htr3212 driver exposes four addressable zones per stick as
+    // /sys/class/leds/{left,right}:stick:{0..3}, with the multicolor class
+    // attributes "multi_intensity" ("r g b", 0-255) and "brightness".
 
     @JavascriptInterface
     public int getJoystickLightEnabled() {
-        String val = Settings.System.getString(context.getContentResolver(),
-            "joystick_handle_light_enabled");
-        if (val == null) return 0;
-        try { return Integer.parseInt(val.split(",")[0].trim()); }
-        catch (Exception e) { return 0; }
+        try {
+            return Integer.parseInt(readFile(ledPath(0, "brightness")).trim()) > 0 ? 1 : 0;
+        } catch (Exception e) { return 0; }
     }
 
     @JavascriptInterface
     public void setJoystickLightEnabled(int enabled) {
-        String v4 = enabled + "," + enabled + "," + enabled + "," + enabled;
-        String v2 = enabled + "," + enabled;
-        putViaShell("system", "joystick_handle_light_enabled", v4);
-        putViaShell("system", "joystick_light_enabled", v2);
+        String value = enabled != 0 ? "255" : "0";
+        for (String node : LED_NODES) {
+            writeFile(LED_ROOT + "/" + node + "/brightness", value);
+        }
     }
 
-    /** Returns the first joystick LED color as a signed ARGB int. */
+    /** Returns the first stick LED color as a signed ARGB int. */
     @JavascriptInterface
     public int getJoystickLightColor() {
-        String val = Settings.System.getString(context.getContentResolver(),
-            "joystick_handle_light_picker_color");
-        if (val == null) return 0xFFFFFFFF;
+        String[] rgb = readFile(ledPath(0, "multi_intensity")).trim().split("\\s+");
         try {
-            String first = val.split(",")[0].trim();
-            return Color.parseColor(first.startsWith("#") ? first : "#" + first);
+            int r = Integer.parseInt(rgb[0]);
+            int g = Integer.parseInt(rgb[1]);
+            int b = Integer.parseInt(rgb[2]);
+            return 0xFF000000 | (r << 16) | (g << 8) | b;
         } catch (Exception e) { return 0xFFFFFFFF; }
     }
 
     /** @param argb signed ARGB int (e.g. 0xFFFF0000 = -65536 for full red). */
     @JavascriptInterface
     public void setJoystickLightColor(int argb) {
-        String hex = String.format("#%06X", argb & 0xFFFFFF);
-        // Single-quote the value so # is not treated as shell comment
-        String v4 = "'" + hex + "," + hex + "," + hex + "," + hex + "'";
-        String v2 = "'" + hex + "," + hex + "'";
-        putViaShell("system", "joystick_handle_light_picker_color", v4);
-        putViaShell("system", "joystick_led_light_picker_color", v2);
+        int r = (argb >> 16) & 0xFF;
+        int g = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        String value = r + " " + g + " " + b;
+        for (String node : LED_NODES) {
+            writeFile(LED_ROOT + "/" + node + "/multi_intensity", value);
+        }
     }
 
     // ── Actions ───────────────────────────────────────────────────────────────
@@ -576,9 +476,8 @@ public class ThorJsBridge {
     @JavascriptInterface
     public void startOledRepair(int minutes) {
         // Max brightness on both panels
-        enqueueCommand("repair-bri",
-            "echo 4095 > /sys/class/backlight/panel0-backlight/brightness"
-            + "; echo 4095 > /sys/class/backlight/panel1-backlight/brightness");
+        writeFile(BACKLIGHT_TOP, "4095");
+        writeFile(BACKLIGHT_BOTTOM, "4095");
         // Bottom screen → white
         final ThorOverlay bot = thorOverlay;
         if (bot != null) mainHandler.post(() -> {
@@ -676,47 +575,59 @@ public class ThorJsBridge {
         } catch (Exception e) { return "0"; }
     }
 
-    // ── Settings write helpers ────────────────────────────────────────────────
-    // AYN Thor custom keys are protected in the Settings provider and reject
-    // writes from non-system UIDs even with WRITE_SETTINGS, so every write goes
-    // through the root shell.
-    //
-    // Spawning su costs ~30 ms and blocks the caller. A slider drag emits ~50
-    // change events, so writing inline froze the JS thread for ~1.9 s (measured).
-    // Writes are therefore queued and coalesced per key: a burst collapses into a
-    // single su process carrying the final value (~30 ms total, also measured).
-
-    private final Object cmdLock = new Object();
-    private final LinkedHashMap<String, String> pendingCmds = new LinkedHashMap<>();
-    private Thread cmdWorker;
+    // ── Settings and sysfs helpers ────────────────────────────────────────────
+    // The app shares the system UID (android.uid.system) and has no su: the
+    // framework settings go through the provider, and the sysfs nodes are
+    // writable through the app domain in overlay/sepolicy.
 
     private void putSystemInt(String key, int value) {
-        putViaShell("system", key, String.valueOf(value));
+        Settings.System.putInt(context.getContentResolver(), key, value);
     }
 
     private void putSystemFloat(String key, float value) {
-        putViaShell("system", key, String.valueOf(value));
+        Settings.System.putFloat(context.getContentResolver(), key, value);
     }
 
-    private void putViaShell(String ns, String key, String value) {
-        enqueueCommand("settings:" + ns + ":" + key,
-            "/system/bin/settings put " + ns + " " + key + " " + value);
+    private boolean writeFile(String path, String value) {
+        try (FileOutputStream out = new FileOutputStream(path)) {
+            out.write(value.getBytes(StandardCharsets.UTF_8));
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "cannot write " + path, e);
+            return false;
+        }
     }
 
-    private void setProp(String key, String value) {
-        enqueueCommand("prop:" + key, "setprop " + key + " " + value);
+    private static String ledPath(int index, String attribute) {
+        return LED_ROOT + "/" + LED_NODES[index] + "/" + attribute;
     }
 
-    private void writeSysfs(String path, String value) {
-        enqueueCommand("sysfs:" + path, "echo " + value + " > " + path);
+    /**
+     * Finds the pwm-fan hwmon node; the hwmon index is allocated dynamically.
+     * The parent device is bound to the "pwm-fan" driver, and the driver core
+     * creates the device/driver symlink pair, so reading that link identifies
+     * the fan without opening any unlabelled sysfs attribute file.
+     */
+    private String fanPwmPath() {
+        File[] dirs = new File(HWMON_ROOT).listFiles();
+        if (dirs == null) return null;
+        for (File dir : dirs) {
+            try {
+                String driver = Os.readlink(new File(dir, "device/driver").getPath());
+                int slash = driver.lastIndexOf('/');
+                if ("pwm-fan".equals(slash < 0 ? driver : driver.substring(slash + 1))) {
+                    return new File(dir, "pwm1").getAbsolutePath();
+                }
+            } catch (Exception ignored) {
+                // A hwmon device with no parent, no driver or no permission is not the fan.
+            }
+        }
+        return null;
     }
 
-    // Backlight scale is 0-4095 (see max_brightness). Both panels are restored
-    // together by one sysfs:backlight slot so a mode change never leaves a panel off.
-    private int topBacklightValue() {
-        int level = Settings.System.getInt(context.getContentResolver(),
-            Settings.System.SCREEN_BRIGHTNESS, 128);
-        return Math.max(level * 4095 / 255, 20);
+    private int bottomLevel() {
+        return context.getSharedPreferences("thor", Context.MODE_PRIVATE)
+            .getInt("bottom_brightness", 50);
     }
 
     // panel1 (bottom OLED) answers a logarithm with a black offset - the same family as
@@ -772,78 +683,4 @@ public class ThorJsBridge {
         return (int) Math.max(BOTTOM_SYSFS_MIN, code);
     }
 
-    private int bottomBacklightValue() {
-        int level = Settings.System.getInt(context.getContentResolver(),
-            "dual_screen_brightness_level", 50);
-        return bottomSysfs(level);
-    }
-
-    private String panel0Zero() {
-        return "echo 0 > /sys/class/backlight/panel0-backlight/brightness"
-             + "; echo " + bottomBacklightValue()
-             + " > /sys/class/backlight/panel1-backlight/brightness";
-    }
-
-    private String panel1Zero() {
-        return "echo " + topBacklightValue()
-             + " > /sys/class/backlight/panel0-backlight/brightness"
-             + "; echo 0 > /sys/class/backlight/panel1-backlight/brightness";
-    }
-
-    private String panelBothOn() {
-        return "echo " + topBacklightValue()
-             + " > /sys/class/backlight/panel0-backlight/brightness"
-             + "; echo " + bottomBacklightValue()
-             + " > /sys/class/backlight/panel1-backlight/brightness";
-    }
-
-    /** Queues a shell command, replacing any queued command with the same key. */
-    private void enqueueCommand(String coalesceKey, String command) {
-        synchronized (cmdLock) {
-            pendingCmds.remove(coalesceKey);   // re-insert so it drains in queue order
-            pendingCmds.put(coalesceKey, command);
-            cmdLock.notifyAll();
-            if (cmdWorker == null) {
-                cmdWorker = new Thread(this::drainCommands, "thor-cmd");
-                cmdWorker.setDaemon(true);
-                cmdWorker.start();
-            }
-        }
-    }
-
-    private void drainCommands() {
-        while (true) {
-            try {
-                synchronized (cmdLock) {
-                    while (pendingCmds.isEmpty()) cmdLock.wait();
-                }
-                // Collect the rest of a drag burst before spending a su process.
-                // Deliberately outside the lock: holding it across the sleep would
-                // block the JS thread inside enqueueCommand for the same duration.
-                Thread.sleep(60);
-                java.util.List<String> batch;
-                synchronized (cmdLock) {
-                    batch = new java.util.ArrayList<>(pendingCmds.values());
-                    pendingCmds.clear();
-                }
-                runBatch(batch);
-            } catch (InterruptedException e) {
-                return;
-            } catch (Exception ignored) {}
-        }
-    }
-
-    // su without -c reads commands from stdin, so one process handles the whole
-    // batch; closing the stream sends EOF and lets it exit.
-    private void runBatch(java.util.List<String> commands) {
-        try {
-            Process p = Runtime.getRuntime().exec(new String[]{"/product/bin/su"});
-            StringBuilder sb = new StringBuilder();
-            for (String c : commands) sb.append(c).append('\n');
-            p.getOutputStream().write(sb.toString().getBytes());
-            p.getOutputStream().flush();
-            p.getOutputStream().close();
-            p.waitFor(3, TimeUnit.SECONDS);
-        } catch (Exception ignored) {}
-    }
 }
