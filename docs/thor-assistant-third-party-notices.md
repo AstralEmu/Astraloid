@@ -380,13 +380,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## AYN interoperability identifiers
 
-The Java code uses setting keys, broadcast actions and value encodings observed
+The Java code uses setting keys and value encodings observed
 in the AYN Thor userspace (AYN GameAssistant and the stock button emitter) so
 that the app can interoperate with the device: `dual_screen_display_mode`,
 `dual_screen_brightness_level`, `screen_focus_lock`, `trigger_input_mode`,
 `global_gamepad_to_mouse_mode`, `secondary_screen_volume_level`,
 `peak_refresh_rate`, `min_refresh_rate`, `tcc_theme_mode`, the
-`action.tcc.button.key.event` broadcast, and the `/sys/class/leds` and hwmon
+`/sys/class/leds` and hwmon
 fan interfaces. These are interface facts, not copied source code. AYN, Thor
 and related marks belong to their owners; this project is not affiliated with
 or endorsed by AYN.
