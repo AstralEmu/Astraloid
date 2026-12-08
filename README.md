@@ -7,7 +7,9 @@ Not affiliated with or endorsed by LineageOS or AYN. Work in progress.
 
 Needs podman or docker, about 400 GB of disk and ideally 64 GB of RAM. The free
 space is checked before anything runs: 400 GiB for a fresh tree, 50 GiB once it
-holds build outputs; `ASTRALOID_MIN_DISK_GIB` overrides both.
+holds build outputs; `ASTRALOID_MIN_DISK_GIB` overrides both. The container
+builds the Thor Assistant UI with Node.js 22, so no Node install is needed on
+the host.
 
     ./astraloid precheck  # check ASTRALOID_HOME and the free disk space
     ./astraloid sync      # fetch LineageOS and the device sources
@@ -48,8 +50,12 @@ unless `TMPDIR` says otherwise.
 ## Layout
 
 - `overlay/`: copied to `vendor/extra`, which LineageOS includes by itself.
+  `overlay/thor-assistant/` is the platform-signed Thor Assistant system app,
+  built from source; its UI bundles are generated during the build.
 - `manifests/`: device sources added to the LineageOS manifest.
 - `container/`, `scripts/`: build environment and steps.
+- `docs/thor-assistant-third-party-notices.md`: licences and AYN interop facts
+  for the bundled assistant UI.
 
 ## License
 

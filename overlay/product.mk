@@ -2,5 +2,10 @@
 # Installed as vendor/extra: vendor/lineage/config/common.mk inherits this file when
 # present, so Astraloid is added without patching any upstream repository.
 
+# Thor Assistant is built from source as a platform-signed privileged system_ext
+# app. Android.bp pulls its permission allowlist and default grants with it.
+PRODUCT_PACKAGES += \
+    ThorAssistant
+
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.astraloid.version=$(ASTRALOID_VERSION)

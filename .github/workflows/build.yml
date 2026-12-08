@@ -28,6 +28,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # The Thor Assistant UI test builds the bundle with Vite 8.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.12.0'
       - name: Host tests
         run: |
           export TMPDIR="$HOME/.cache/astraloid/tmp"

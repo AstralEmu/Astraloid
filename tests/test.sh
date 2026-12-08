@@ -140,6 +140,14 @@ grep -q 'cron:' "$root/.github/workflows/build.yml" \
 
 for script in "$root/astraloid" "$root"/scripts/*.sh; do bash -n "$script"; done
 if command -v shellcheck >/dev/null; then
-    shellcheck -x "$root/astraloid" "$root"/scripts/*.sh "$root/tests/test.sh"
+    shellcheck -x "$root/astraloid" "$root"/scripts/*.sh "$root/tests/test.sh" \
+        "$root"/tests/assistant/*.sh "$root"/tests/input/*.sh
 fi
+
+# Gamepad mapping engine (L8-L10).
+bash "$root/tests/input/run.sh"
+
+# Thor Assistant system app (L11).
+bash "$root/tests/assistant/test.sh"
+
 echo "tests passed"
