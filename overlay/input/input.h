@@ -185,6 +185,11 @@ struct pad_caps {
 int bit_test(const u8 *bits, int code);
 int pad_score(const struct pad_caps *caps);
 int dirent_is_event(const char *name);
+/* Copy the source axes that describe a usable range into out, ascending code.
+ * Returns the number written. No device list: the caller passes the axes read
+ * from EVIOCGABS. */
+int gp_axis_plan(const struct pad_caps *caps, struct pad_axis *out, int max);
+
 /* ---- platform layer (implemented by the target, stubbed by the tests) ---- */
 void pl_emit(int dev, u16 type, u16 code, s32 value);
 

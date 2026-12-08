@@ -199,6 +199,19 @@ static void abs_setup_range(int fd, u16 code, s32 min, s32 max) {
     sys_ioctl(fd, UI_ABS_SETUP, (long)&s);
 }
 
+static int abs_setup_axis(int fd, const struct pad_axis *a) {
+    struct uinput_abs_setup s;
+    s.code = a->code;
+    s.pad = 0;
+    s.absinfo.value = 0;
+    s.absinfo.minimum = a->minimum;
+    s.absinfo.maximum = a->maximum;
+    s.absinfo.fuzz = a->fuzz;
+    s.absinfo.flat = a->flat;
+    s.absinfo.resolution = a->resolution;
+    return (int)sys_ioctl(fd, UI_ABS_SETUP, (long)&s);
+}
+
 static int dev_setup(int fd, u16 vendor, u16 product, const char *name) {
     struct uinput_setup us;
     int i = 0;
@@ -285,6 +298,24 @@ static void caps_copy(struct pad_caps *dst, const struct pad_caps *src) {
     }
 }
 
+static int caps_equal(const struct pad_caps *a, const struct pad_caps *b) {
+    int i;
+    if (a->axis_count != b->axis_count) return 0;
+    for (i = 0; i < CAP_BYTES; i++) {
+        if (a->keybits[i] != b->keybits[i]) return 0;
+        if (a->absbits[i] != b->absbits[i]) return 0;
+    }
+    for (i = 0; i < a->axis_count; i++) {
+        if (a->axes[i].code != b->axes[i].code) return 0;
+        if (a->axes[i].minimum != b->axes[i].minimum) return 0;
+        if (a->axes[i].maximum != b->axes[i].maximum) return 0;
+        if (a->axes[i].fuzz != b->axes[i].fuzz) return 0;
+        if (a->axes[i].flat != b->axes[i].flat) return 0;
+        if (a->axes[i].resolution != b->axes[i].resolution) return 0;
+    }
+    return 1;
+}
+
 static int gp_destroy(void) {
     if (fd_gp < 0) return 0;
     sys_ioctl(fd_gp, UI_DEV_DESTROY, 0);
@@ -293,32 +324,37 @@ static int gp_destroy(void) {
     return 0;
 }
 
-static int gp_create(void) {
-    int code;
+static int gp_create(const struct pad_caps *caps) {
+    struct pad_axis axes[MAX_PAD_AXES];
+    int code, n, i, abs_fail = 0;
 
     fd_gp = (int)sys_open("/dev/uinput", O_RDWR | O_NONBLOCK);
     if (fd_gp < 0) { out("warn gp open\n"); return -1; }
+
     sys_ioctl(fd_gp, UI_SET_EVBIT, EV_KEY);
-    sys_ioctl(fd_gp, UI_SET_EVBIT, EV_SYN);
     sys_ioctl(fd_gp, UI_SET_EVBIT, EV_ABS);
-    /* Register every button code the physical pad can send (304-318). */
-    for (code = 304; code <= 318; code++)
-        sys_ioctl(fd_gp, UI_SET_KEYBIT, (long)code);
-    /* Register stick/hat axes for EV_ABS pass-through. */
-    sys_ioctl(fd_gp, UI_SET_ABSBIT, 0);   /* ABS_X  */
-    sys_ioctl(fd_gp, UI_SET_ABSBIT, 1);   /* ABS_Y  */
-    sys_ioctl(fd_gp, UI_SET_ABSBIT, 2);   /* ABS_Z  */
-    sys_ioctl(fd_gp, UI_SET_ABSBIT, 5);   /* ABS_RZ */
-    sys_ioctl(fd_gp, UI_SET_ABSBIT, 16);  /* ABS_HAT0X */
-    sys_ioctl(fd_gp, UI_SET_ABSBIT, 17);  /* ABS_HAT0Y */
+    sys_ioctl(fd_gp, UI_SET_EVBIT, EV_SYN);
+
+    /* Mirror every key the source declares. The old code registered 304..318,
+     * which silently dropped any button outside that range. */
+    for (code = 1; code <= KEY_MAX; code++) {
+        if (bit_test(caps->keybits, code)) sys_ioctl(fd_gp, UI_SET_KEYBIT, code);
+    }
+
+    /* Mirror every axis and its range from EVIOCGABS. This is what makes the
+     * right stick (ABS_RX/ABS_RY = 3/4) survive the grab instead of being
+     * swallowed by a fixed 0/1/2/5/16/17 declaration. */
+    n = gp_axis_plan(caps, axes, MAX_PAD_AXES);
+    for (i = 0; i < n; i++) {
+        if (sys_ioctl(fd_gp, UI_SET_ABSBIT, axes[i].code) < 0) abs_fail++;
+    }
+
     dev_setup(fd_gp, 0x5448, 0x0002, "Thor Virtual Gamepad");
-    /* Set axis ranges before UI_DEV_CREATE (sticks -32767..32767, hats -1..1). */
-    abs_setup_range(fd_gp, 0,  -32767, 32767);
-    abs_setup_range(fd_gp, 1,  -32767, 32767);
-    abs_setup_range(fd_gp, 2,  -32767, 32767);
-    abs_setup_range(fd_gp, 5,  -32767, 32767);
-    abs_setup_range(fd_gp, 16, -1, 1);
-    abs_setup_range(fd_gp, 17, -1, 1);
+    for (i = 0; i < n; i++) {
+        if (abs_setup_axis(fd_gp, &axes[i]) < 0) abs_fail++;
+    }
+    if (abs_fail) out("warn gp abs\n");
+
     if (sys_ioctl(fd_gp, UI_DEV_CREATE, 0) < 0) {
         out("warn gp create\n");
         sys_close(fd_gp);
@@ -617,7 +653,7 @@ static int map_run(const char *explicit_path, int raw_w, int raw_h) {
     pad_fd = pad_connect(explicit_path, &pad_caps, pad_path, (int)sizeof(pad_path),
                          O_RDONLY | O_NONBLOCK);
     if (pad_fd >= 0) {
-        if (gp_create() == 0) M.have_gp = 1;
+        if (gp_create(&pad_caps) == 0) M.have_gp = 1;
         out("pad "); out(pad_path); out("\n");
         first_pad = 0;
     } else {
@@ -636,11 +672,15 @@ static int map_run(const char *explicit_path, int raw_w, int raw_h) {
                                      O_RDONLY | O_NONBLOCK);
                 if (fd >= 0) {
                     pad_fd = fd;
-                    if (fd_gp < 0) {
-                        if (gp_create() == 0) M.have_gp = 1;
+                    if (fd_gp < 0 || !caps_equal(&pad_caps, &nc)) {
+                        gp_destroy();
+                        caps_copy(&pad_caps, &nc);
+                        copy_str(pad_path, (int)sizeof(pad_path), np);
+                        if (gp_create(&pad_caps) == 0) M.have_gp = 1;
                         else M.have_gp = 0;
+                    } else {
+                        copy_str(pad_path, (int)sizeof(pad_path), np);
                     }
-                    copy_str(pad_path, (int)sizeof(pad_path), np);
                     if (M.grab_want) {
                         sys_ioctl(pad_fd, (long)EVIOCGRAB, (long)M.grab_want);
                         grabbed = M.grab_want;

@@ -235,6 +235,47 @@ static void test_dirent(void) {
     CHECK_EQ(dirent_is_event(".."), 0);
 }
 
+static void test_gp_axis_plan(void) {
+    struct pad_caps c;
+    struct pad_axis out[MAX_PAD_AXES];
+    int n, i, found3 = 0, found2 = 0, found_mt = 0, found64 = 0;
+
+    make_xbox(&c);
+    n = gp_axis_plan(&c, out, MAX_PAD_AXES);
+    CHECK_EQ(n, 8);
+    for (i = 0; i < n; i++) {
+        if (out[i].code == ABS_RX) {
+            found3 = 1;
+            CHECK_EQ(out[i].minimum, -32767);
+            CHECK_EQ(out[i].maximum, 32767);
+            CHECK_EQ(out[i].fuzz, 16);
+            CHECK_EQ(out[i].flat, 128);
+        }
+        if (out[i].code == ABS_Z) {
+            found2 = 1;
+            CHECK_EQ(out[i].minimum, 0);
+            CHECK_EQ(out[i].maximum, 255);
+        }
+        if (out[i].code == ABS_MT_POSITION_X) found_mt = 1;
+        if (out[i].code > ABS_MAX) found64 = 1;
+    }
+    CHECK(found3); /* right-stick X (ABS_RX=3) is mirrored */
+    CHECK(found2); /* trigger (ABS_Z=2) is mirrored */
+    CHECK(!found_mt);
+    CHECK(!found64);
+
+    /* Malformed and non-gamepad axes are dropped, valid ones survive. */
+    c.axes[c.axis_count].code = ABS_RY;      c.axes[c.axis_count].minimum = 5;  c.axes[c.axis_count].maximum = 1;  c.axis_count++;
+    c.axes[c.axis_count].code = ABS_RZ;      c.axes[c.axis_count].minimum = 7;  c.axes[c.axis_count].maximum = 7;  c.axis_count++;
+    c.axes[c.axis_count].code = ABS_MT_SLOT; c.axes[c.axis_count].minimum = 0;  c.axes[c.axis_count].maximum = 9;  c.axis_count++;
+    c.axes[c.axis_count].code = 64;          c.axes[c.axis_count].minimum = 0;  c.axes[c.axis_count].maximum = 9;  c.axis_count++;
+    n = gp_axis_plan(&c, out, MAX_PAD_AXES);
+    CHECK_EQ(n, 8);
+
+    n = gp_axis_plan(&c, out, 3);
+    CHECK_EQ(n, 3);
+}
+
 static void test_mapping_hold(void) {
     struct mapping m;
     setup_mapping(&m);
@@ -663,6 +704,7 @@ int main(void) {
     test_transform();
     test_pad_score();
     test_dirent();
+    test_gp_axis_plan();
     test_mapping_hold();
     test_mapping_remap();
     test_mapping_analog();

@@ -9,6 +9,10 @@
  */
 #include "input.h"
 
+/* Multi-touch axes must never turn the virtual gamepad into a touch device. */
+#define ABS_MT_FIRST 0x2f
+#define ABS_MT_LAST  0x3a
+
 static char lower_ascii(char c) {
     if (c >= 'A' && c <= 'Z') return (char)(c - 'A' + 'a');
     return c;
@@ -81,4 +85,22 @@ int pad_score(const struct pad_caps *caps) {
     else if (name_contains_ci(caps->name, "gamepad")) score += 15;
     if (name_contains_ci(caps->name, "odin")) score += 10;
     return score;
+}
+
+int gp_axis_plan(const struct pad_caps *caps, struct pad_axis *out, int max) {
+    int i, n = 0;
+    for (i = 0; i < caps->axis_count && n < max; i++) {
+        const struct pad_axis *a = &caps->axes[i];
+        if ((int)a->code > ABS_MAX) continue;
+        if (a->minimum >= a->maximum) continue;
+        if ((int)a->code >= ABS_MT_FIRST && (int)a->code <= ABS_MT_LAST) continue;
+        out[n].code = a->code;
+        out[n].minimum = a->minimum;
+        out[n].maximum = a->maximum;
+        out[n].fuzz = a->fuzz;
+        out[n].flat = a->flat;
+        out[n].resolution = a->resolution;
+        n++;
+    }
+    return n;
 }
