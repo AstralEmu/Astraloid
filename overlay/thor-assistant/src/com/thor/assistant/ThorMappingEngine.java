@@ -1,6 +1,7 @@
 package com.thor.assistant;
 
 import android.content.Context;
+import android.graphics.Point;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.ServiceManager;
@@ -16,9 +17,7 @@ import thor.input.IThorInput;
 
 public class ThorMappingEngine {
 
-    private static final String TAG       = "ThorMapping";
-    private static final int    RAW_W     = 1080;
-    private static final int    RAW_H     = 1920;
+    private static final String TAG = "ThorMapping";
 
     private final Context context;
     private IThorInput     input;
@@ -48,15 +47,21 @@ public class ThorMappingEngine {
             return;
         }
         input = IThorInput.Stub.asInterface(binder);
+        Point size = ThorDisplays.size(ThorDisplays.primary(context));
+        if (size == null) {
+            Log.e(TAG, "cannot measure the primary display");
+            input = null;
+            return;
+        }
         try {
-            input.start("", RAW_W, RAW_H);  // empty path: discovery
-            input.sendLine("t 0 0 0 " + RAW_W + " " + RAW_H);
+            input.start("", size.x, size.y);  // empty path: discovery
+            input.sendLine("t 0 0 0 " + size.x + " " + size.y);
         } catch (RemoteException first) {
             // A session left by a previous app process: replace it once.
             try {
                 input.stop();
-                input.start("", RAW_W, RAW_H);
-                input.sendLine("t 0 0 0 " + RAW_W + " " + RAW_H);
+                input.start("", size.x, size.y);
+                input.sendLine("t 0 0 0 " + size.x + " " + size.y);
             } catch (RemoteException second) {
                 Log.e(TAG, "cannot start the input session", second);
                 try { input.stop(); } catch (RemoteException ignored) {}

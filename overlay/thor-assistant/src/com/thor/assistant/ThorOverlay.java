@@ -3,10 +3,10 @@ package com.thor.assistant;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
-import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
@@ -24,7 +24,7 @@ import static android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
 
 public class ThorOverlay {
 
-    private static final int DISPLAY_ID = 4;
+    private static final String TAG = "ThorOverlay";
 
     private final Context context;
     private WebView webView;
@@ -56,10 +56,13 @@ public class ThorOverlay {
 
     private void init() {
         if (initialized) return;
-        Display display4 = getDisplay4();
-        if (display4 == null) return;
+        Display bottom = ThorDisplays.secondary(context);
+        if (bottom == null) {
+            Log.w(TAG, "no secondary display: bottom overlay unavailable");
+            return;
+        }
 
-        windowContext = context.createWindowContext(display4, TYPE_APPLICATION_OVERLAY, null);
+        windowContext = context.createWindowContext(bottom, TYPE_APPLICATION_OVERLAY, null);
         windowManager = windowContext.getSystemService(WindowManager.class);
 
         webView = new WebView(windowContext);
@@ -77,8 +80,8 @@ public class ThorOverlay {
         // width=device-width; these flags cause the renderer to scale down the layout.
 
         webView.addJavascriptInterface(bridge, "ThorBridge");
-        // loadUrl is deferred to show() — the WebView must be attached to the display-4
-        // window before loading so the Chromium sandbox allocates its surface on display 4.
+        // loadUrl is deferred to show() — the WebView must be attached to the bottom
+        // panel window before loading so the Chromium sandbox allocates its surface there.
 
         initialized = true;
     }
@@ -107,7 +110,7 @@ public class ThorOverlay {
         windowManager.addView(webView, params);
         attached = true;
 
-        // Load only after addView so the Chromium sandbox sees the display-4 surface.
+        // Load only after addView so the Chromium sandbox sees the bottom-panel surface.
         if (!pageLoaded) {
             webView.loadUrl("file:///android_asset/assistant.html");
             pageLoaded = true;
@@ -156,14 +159,6 @@ public class ThorOverlay {
         private final ThorOverlay overlay;
         ThorOverlayHider(ThorOverlay o) { overlay = o; }
         @Override public void run() { overlay.hide(); }
-    }
-
-    private Display getDisplay4() {
-        DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
-        for (Display d : dm.getDisplays()) {
-            if (d.getDisplayId() == DISPLAY_ID) return d;
-        }
-        return null;
     }
 
     /** Restores the bottom panel (image + touch) without touching the top screen. */

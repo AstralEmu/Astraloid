@@ -45,6 +45,8 @@ declare global {
       getBatteryVoltageUv(): number
       getDisplayMode(): number
       setDisplayMode(mode: number): void
+      getDisplayWidth(): number
+      getDisplayHeight(): number
       getPeakRefreshRate(): number
       setPeakRefreshRate(hz: number): void
       getScreenFocusLock(): number
@@ -99,9 +101,19 @@ const C_VIOLET = 'hsl(263, 100%, 68%)'
 const C_AMBER  = 'hsl(36, 100%, 50%)'
 const C_TRACK  = 'rgba(0,0,0,0)'
 
-// Virtual touchscreen dimensions (portrait display 0: 1080×1920)
-const DISPLAY_W = 1080
-const DISPLAY_H = 1920
+// Raw panel size in pixels, read from the Display through the bridge. The
+// overlay covers the panel, so CSS coordinates scale linearly to it.
+let panelCache: { w: number; h: number } | null = null
+const panelSize = () => {
+  if (panelCache) return panelCache
+  const b = bridge()
+  const w = b?.getDisplayWidth() ?? 0
+  const h = b?.getDisplayHeight() ?? 0
+  panelCache = w > 0 && h > 0
+    ? { w, h }
+    : { w: window.innerWidth, h: window.innerHeight }
+  return panelCache
+}
 
 type ButtonDef = {
   id: string; label: string; type: number; code: number; mode: string; color: string
@@ -425,15 +437,21 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   }, [popupOpen])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // Coordinate helpers — root div fills the full viewport so clientX/Y are exact
-  const toEntry = (cx: number, cy: number) => ({
-    x0: Math.round(cx / window.innerWidth  * DISPLAY_W),
-    y0: Math.round(cy / window.innerHeight * DISPLAY_H),
-  })
+  const toEntry = (cx: number, cy: number) => {
+    const { w, h } = panelSize()
+    return {
+      x0: Math.round(cx / window.innerWidth  * w),
+      y0: Math.round(cy / window.innerHeight * h),
+    }
+  }
 
-  const toCSS = (x0: number, y0: number) => ({
-    left: `${x0 / DISPLAY_W * 100}%`,
-    top:  `${y0 / DISPLAY_H * 100}%`,
-  })
+  const toCSS = (x0: number, y0: number) => {
+    const { w, h } = panelSize()
+    return {
+      left: `${x0 / w * 100}%`,
+      top:  `${y0 / h * 100}%`,
+    }
+  }
 
   const handleCanvasDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!ready || activeTab !== 'touch') return
@@ -595,7 +613,8 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       return { type: b.srcType, code: b.srcCode, mode: axMode, x0: b.rel, y0: scaledSens, dead: b.dead }
     })
     const slotKey = currentSlot === 'default' ? pkg : pkg + '--' + currentSlot
-    const payload: Record<string, unknown> = { pkg, displayW: DISPLAY_W, displayH: DISPLAY_H, entries: [...touchData, ...remapData, ...keyData] }
+    const { w: displayW, h: displayH } = panelSize()
+    const payload: Record<string, unknown> = { pkg, displayW, displayH, entries: [...touchData, ...remapData, ...keyData] }
     if (!normDpad) payload.normDpad = false
     if (mouseSpeed !== 10) payload.mouseSpeed = mouseSpeed
     const json = JSON.stringify(payload)

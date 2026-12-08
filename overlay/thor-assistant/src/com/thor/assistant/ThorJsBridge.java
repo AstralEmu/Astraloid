@@ -3,6 +3,7 @@ package com.thor.assistant;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Point;
 import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -154,6 +155,20 @@ public class ThorJsBridge {
     @JavascriptInterface
     public int getDisplayMode() {
         return Settings.System.getInt(context.getContentResolver(), "dual_screen_display_mode", 0);
+    }
+
+    /** Raw pixel width of the top panel, or 0 when it cannot be measured. */
+    @JavascriptInterface
+    public int getDisplayWidth() {
+        Point size = ThorDisplays.size(ThorDisplays.primary(context));
+        return size == null ? 0 : size.x;
+    }
+
+    /** Raw pixel height of the top panel, or 0 when it cannot be measured. */
+    @JavascriptInterface
+    public int getDisplayHeight() {
+        Point size = ThorDisplays.size(ThorDisplays.primary(context));
+        return size == null ? 0 : size.y;
     }
 
     /**

@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Color;
 import android.net.Uri;
 import android.graphics.PixelFormat;
-import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -26,7 +25,7 @@ import static android.view.WindowManager.LayoutParams.MATCH_PARENT;
 import static android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
 
 /**
- * Placement overlay on display 0 (top screen, 1080×1920).
+ * Placement overlay on the primary (top) display.
  * Shown in edit mode only — game runs underneath, WebView receives touches to
  * drag and drop button markers.  Disappears completely when done.
  *
@@ -55,12 +54,12 @@ public class ThorTopOverlay {
     public boolean isWhiteMode() { return whiteMode; }
     public String  editingPkg()  { return editingPkg; }
 
-    /** Show a full-white overlay on display 0 for OLED pixel repair. */
+    /** Show a full-white overlay on the primary (top) display for OLED pixel repair. */
     public void showWhiteMode() {
         if (attached) return;
-        Display display0 = getDisplay0();
-        if (display0 == null) return;
-        windowContext = context.createWindowContext(display0, TYPE_APPLICATION_OVERLAY, null);
+        Display top = ThorDisplays.primary(context);
+        if (top == null) return;
+        windowContext = context.createWindowContext(top, TYPE_APPLICATION_OVERLAY, null);
         windowManager = windowContext.getSystemService(WindowManager.class);
         webView = new MappingWebView(windowContext, new PadSink(this));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
@@ -100,10 +99,10 @@ public class ThorTopOverlay {
     public void showEditMode(String pkg) {
         if (attached) return;
 
-        Display display0 = getDisplay0();
-        if (display0 == null) return;
+        Display top = ThorDisplays.primary(context);
+        if (top == null) return;
 
-        windowContext = context.createWindowContext(display0, TYPE_APPLICATION_OVERLAY, null);
+        windowContext = context.createWindowContext(top, TYPE_APPLICATION_OVERLAY, null);
         windowManager = windowContext.getSystemService(WindowManager.class);
 
         webView = new MappingWebView(windowContext, new PadSink(this));
@@ -192,14 +191,6 @@ public class ThorTopOverlay {
         MappingWebView w = webView;
         if (w == null) { if (cb != null) cb.onReceiveValue("no-overlay"); return; }
         w.evaluateJavascript(js, cb);
-    }
-
-    private Display getDisplay0() {
-        DisplayManager dm = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
-        for (Display d : dm.getDisplays()) {
-            if (d.getDisplayId() == Display.DEFAULT_DISPLAY) return d;
-        }
-        return null;
     }
 
     /** Hands the pad's key/motion events to the page.

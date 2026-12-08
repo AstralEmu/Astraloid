@@ -118,6 +118,44 @@ me=$app/src/com/thor/assistant/MappingEntry.java
 has "$me" '(e.code == -1) ? 0 : 3' 'MappingEntry'
 has "$me" '(e.code == -1) ? 1L : 4L' 'MappingEntry'
 
+# Panels are discovered through DisplayManager: ids differ between ROMs (the
+# stock firmware exposes the bottom panel as 4, LineageOS as 1) and a panel
+# resolution can change with a display override. No code may depend on either.
+disp=$app/src/com/thor/assistant/ThorDisplays.java
+ov=$app/src/com/thor/assistant/ThorOverlay.java
+eng=$app/src/com/thor/assistant/ThorMappingEngine.java
+[ -f "$disp" ] || die 'ThorDisplays.java is missing'
+has "$disp" 'dm.getDisplays()' 'ThorDisplays'
+has "$disp" 'dm.getDisplay(Display.DEFAULT_DISPLAY)' 'ThorDisplays'
+has "$disp" 'Display.TYPE_INTERNAL' 'ThorDisplays'
+has "$disp" 'Display.TYPE_VIRTUAL' 'ThorDisplays'
+has "$disp" 'Display.TYPE_OVERLAY' 'ThorDisplays'
+has "$disp" 'd.isValid()' 'ThorDisplays'
+has "$disp" 'display.getRealSize(size)' 'ThorDisplays'
+has "$disp" 'display.getMode()' 'ThorDisplays'
+has "$ov" 'ThorDisplays.secondary(context)' 'ThorOverlay'
+lacks "$ov" 'getDisplay4' 'ThorOverlay'
+has "$ov" 'Log.w(TAG, "no secondary display' 'ThorOverlay'
+has "$top" 'ThorDisplays.primary(context)' 'ThorTopOverlay'
+lacks "$top" 'getDisplay0' 'ThorTopOverlay'
+if grep -Eq 'getDisplayId[[:space:]]*\(\)[[:space:]]*==[[:space:]]*[0-9]' \
+        "$disp" "$ov" "$top"; then
+    die 'a display id is still hardcoded'
+fi
+
+# The virtual touchscreen and the mapping page both use the measured panel size.
+has "$eng" 'ThorDisplays.size(ThorDisplays.primary(context))' 'ThorMappingEngine'
+lacks "$eng" 'RAW_W' 'ThorMappingEngine'
+lacks "$eng" 'RAW_H' 'ThorMappingEngine'
+lacks "$eng" '1080' 'ThorMappingEngine'
+lacks "$eng" '1920' 'ThorMappingEngine'
+has "$js" 'public int getDisplayWidth()' 'ThorJsBridge'
+has "$js" 'public int getDisplayHeight()' 'ThorJsBridge'
+lacks "$app/ui/src/App.tsx" 'DISPLAY_W = 1080' 'App.tsx'
+lacks "$app/ui/src/App.tsx" 'DISPLAY_H = 1920' 'App.tsx'
+has "$app/ui/src/App.tsx" 'getDisplayWidth()' 'App.tsx'
+has "$app/ui/src/App.tsx" 'getDisplayHeight()' 'App.tsx'
+
 # The app is part of the product; the UI bundles are generated, never committed.
 has "$root/overlay/product.mk" 'ThorAssistant' 'product.mk'
 [ -f "$app/assets/white.html" ] || die 'the OLED repair asset is missing'
