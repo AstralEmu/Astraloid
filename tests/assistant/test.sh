@@ -45,6 +45,7 @@ for name in (
     'android.permission.REBOOT',
     'android.permission.MANAGE_ACTIVITY_TASKS',
     'android.permission.WRITE_SECURE_SETTINGS',
+    'android.permission.MODIFY_AUDIO_SETTINGS',
 ):
     assert name in uses, 'missing uses-permission ' + name
 sdk = m.find('uses-sdk')
@@ -54,6 +55,7 @@ perm = m.find('permission')
 assert perm is not None, 'missing app permission declaration'
 assert perm.get(A + 'name') == 'com.thor.assistant.permission.CONTROL_INPUT'
 assert perm.get(A + 'protectionLevel') == 'signature'
+assert m.get(A + 'sharedUserId') == 'android.uid.system', 'the app must share the system UID'
 application = m.find('application')
 assert application.get(A + 'allowBackup') == 'false'
 service = application.find('service')
@@ -173,6 +175,114 @@ lacks "$app/ui/src/App.tsx" 'DISPLAY_W = 1080' 'App.tsx'
 lacks "$app/ui/src/App.tsx" 'DISPLAY_H = 1920' 'App.tsx'
 has "$app/ui/src/App.tsx" 'getDisplayWidth()' 'App.tsx'
 has "$app/ui/src/App.tsx" 'getDisplayHeight()' 'App.tsx'
+
+
+# L14: hardware control without AYN settings keys and without su. The app runs
+# with the system UID, writes only the sysfs nodes proved in docs/hardware.md,
+# and uses framework APIs for the rest.
+for want in \
+    '/sys/class/leds' \
+    'multi_intensity' \
+    '/sys/class/backlight/panel0-backlight/brightness' \
+    '/sys/class/backlight/panel1-backlight/brightness' \
+    '/sys/class/hwmon' \
+    '"pwm-fan"' \
+    '"pwm1"' \
+    'AudioManager' \
+    'Settings.System'; do
+    has "$js" "$want" 'ThorJsBridge (L14)'
+done
+for gone in \
+    'setDisplayMode' 'dual_screen_display_mode' 'sys.temp.disabled.touch' \
+    'screen_focus_lock' 'secondary_screen_volume_level' 'trigger_input_mode' \
+    'global_gamepad_to_mouse_mode' 'tcc_theme_mode' \
+    'Runtime.getRuntime' 'ProcessBuilder' 'exec(' 'shell('; do
+    lacks "$js" "$gone" 'ThorJsBridge (L14)'
+done
+for gone in \
+    'setDisplayMode' 'dual_screen_display_mode' 'sys.temp.disabled.touch' \
+    'screen_focus_lock' 'secondary_screen_volume_level' 'trigger_input_mode' \
+    'global_gamepad_to_mouse_mode' 'tcc_theme_mode'; do
+    lacks "$app/ui/src/App.tsx" "$gone" 'App.tsx (L14)'
+done
+has "$js" 'BatteryManager.BATTERY_PROPERTY_CAPACITY' 'ThorJsBridge (L14)'
+has "$js" 'BatteryManager.EXTRA_VOLTAGE' 'ThorJsBridge (L14)'
+has "$js" 'ACTION_BATTERY_CHANGED' 'ThorJsBridge (L14)'
+lacks "$js" 'gpubusy' 'ThorJsBridge (L14)'
+has "$js" 'getMode().getRefreshRate()' 'ThorJsBridge (L14)'
+lacks "$js" '/sys/class/power_supply' 'ThorJsBridge (L14)'
+lacks "$js" 'gpuclk' 'ThorJsBridge (L14)'
+lacks "$js" 'measured_fps' 'ThorJsBridge (L14)'
+lacks "$app/ui/src/App.tsx" 'getGpuClockHz' 'App.tsx (L14)'
+lacks "$app/ui/src/App.tsx" 'getGpuBusyPct' 'App.tsx (L14)'
+has "$js" 'public int getFanMode()' 'ThorJsBridge (L14)'
+has "$js" 'public void setFanMode(int percent)' 'ThorJsBridge (L14)'
+has "$app/ui/src/App.tsx" 'setFanMode' 'App.tsx (L14)'
+has "$app/ui/src/App.tsx" '>Fan<' 'App.tsx (L14)'
+
+# SELinux: a dedicated app domain, canonical-path labels for backlight and fan,
+# and the one-shot helper that hands the root-owned pwm1 attribute to system.
+for f in \
+    "$root/overlay/sepolicy/thor_assistant.te" \
+    "$root/overlay/sepolicy/thor_hardware.te" \
+    "$root/overlay/sepolicy/genfs_contexts" \
+    "$root/overlay/sepolicy/seapp_contexts" \
+    "$root/overlay/hardware/product.mk" \
+    "$root/overlay/hardware/thor-hardware/Android.bp" \
+    "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" \
+    "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.rc" \
+    "$root/docs/hardware.md"; do
+    [ -f "$f" ] || die "L14 file is missing: $f"
+done
+appte=$root/overlay/sepolicy/thor_assistant.te
+for want in \
+    'type thor_assistant_app, domain, coredomain;' \
+    'type thor_sysfs_hwmon, fs_type, sysfs_type;' \
+    'r_dir_file(thor_assistant_app, thor_sysfs_hwmon)' \
+    'app_domain(thor_assistant_app)' \
+    'rw_dir_file(thor_assistant_app, thor_sysfs_backlight)' \
+    'rw_dir_file(thor_assistant_app, thor_sysfs_fan)' \
+    'vendor_sysfs_ayn_leds_type' \
+    'r_dir_file(thor_assistant_app, sysfs_thermal)' \
+    'allow thor_assistant_app proc_stat:file r_file_perms;' \
+    'allow thor_assistant_app sysfs_leds:lnk_file read;'; do
+    has "$appte" "$want" 'thor_assistant.te'
+done
+lacks "$appte" 'sysfs:dir r_dir_perms' 'thor_assistant.te'
+lacks "$appte" 'sysfs_leds:dir search' 'thor_assistant.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'init_daemon_domain(thor_hardware)' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'r_dir_file(thor_hardware, thor_sysfs_hwmon)' 'thor_hardware.te'
+lacks "$root/overlay/sepolicy/thor_hardware.te" 'sysfs:dir r_dir_perms' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'capability { chown fowner }' 'thor_hardware.te'
+for want in \
+    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/panel0-backlight' \
+    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/panel1-backlight' \
+    'genfscon sysfs /devices/virtual/hwmon' \
+    'genfscon sysfs /devices/platform/soc/c42d000.qcom,spmi/spmi-0/0-01/c42d000.qcom,spmi:qcom,pm8550@1:pwm-fan@0'; do
+    has "$root/overlay/sepolicy/genfs_contexts" "$want" 'genfs_contexts'
+done
+has "$root/overlay/sepolicy/seapp_contexts" 'domain=thor_assistant_app' 'seapp_contexts'
+has "$root/overlay/sepolicy/file_contexts" 'thor_hardware_exec' 'file_contexts'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"pwm-fan"' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'device/driver' 'thor-hardware-permissions'
+has "$js" 'Os.readlink' 'ThorJsBridge (L14)'
+has "$js" 'device/driver' 'ThorJsBridge (L14)'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'chown(' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '0660' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.rc" 'sys.boot_completed=1' 'thor-hardware-permissions.rc'
+has "$root/overlay/hardware/product.mk" 'thor-hardware-permissions' 'hardware/product.mk'
+
+# docs/hardware.md must keep the proofs and the written reasons for every drop.
+hw=$root/docs/hardware.md
+for want in \
+    'ueventd.ayn.rc:15-19' 'init.qcom.rc:220-223' 'sde_connector.c:244' \
+    'kalamap-moorechip-thermal.dtsi:28-40' 'pwm-fan.c:436' \
+    '## Dropped, with reasons' '## Unverified' \
+    'dual_screen_display_mode' 'sys.temp.disabled.touch' 'screen_focus_lock' \
+    'trigger_input_mode' 'global_gamepad_to_mouse_mode' 'tcc_theme_mode' \
+    'secondary_screen_volume_level'; do
+    has "$hw" "$want" 'docs/hardware.md'
+done
 
 # The app is part of the product; the UI bundles are generated, never committed.
 has "$root/overlay/product.mk" 'ThorAssistant' 'product.mk'

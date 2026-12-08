@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MPL-2.0
+# One-shot boot helper. The pwm-fan driver registers a hwmon device with a
+# dynamic index (hwmonN/pwm1) owned root:root and mode 0644. ueventd.rc cannot
+# be extended from this repository, so the helper hands pwm1 to the system UID
+# once per boot.
+
+type thor_hardware, domain;
+type thor_hardware_exec, exec_type, file_type, system_file_type;
+
+init_daemon_domain(thor_hardware)
+
+# List /sys/class/hwmon and read the device/driver symlinks. The class
+# directory is labelled thor_sysfs_hwmon by genfs_contexts; symlinks outside
+# the fan subtree are generic sysfs, already readable by every domain.
+r_dir_file(thor_hardware, thor_sysfs_hwmon)
+
+# The whole pwm-fan device subtree is labelled thor_sysfs_fan, including the
+# device/driver symlinks used for identification. The helper only changes the
+# owner and mode of pwm1; it never reads or writes a duty cycle.
+allow thor_hardware thor_sysfs_fan:dir r_dir_perms;
+allow thor_hardware thor_sysfs_fan:lnk_file read;
+allow thor_hardware thor_sysfs_fan:file setattr;
+
+# chown/chmod on a root-owned attribute.
+allow thor_hardware self:capability { chown fowner };

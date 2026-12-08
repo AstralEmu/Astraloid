@@ -144,8 +144,6 @@ public class ThorAssistantService extends Service {
             overlay.stopWhiteMode();
             ThorJsBridge b = overlay.getBridge();
             if (b != null) b.cancelOledPoweroff();
-        } else if (overlay.isBottomScreenOff()) {
-            overlay.restoreBottom();
         } else {
             overlay.toggle();
         }
