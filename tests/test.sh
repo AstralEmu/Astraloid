@@ -153,5 +153,6 @@ bash "$root/tests/assistant/test.sh"
 
 # Thor media apps built from source (L17).
 bash "$root/tests/media/test.sh"
+bash "$root/tests/apps/test.sh"
 
 echo "tests passed"
