@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: MPL-2.0
+// Obtainium is an upstream-signed GPL-3.0 app. The APK, its license and the
+// optional emulation pack are not committed: fetch-apps.sh downloads them at
+// build time, pins the version and verifies the SHA-256 before Soong parses
+// this file.
+//
+// The APK keeps the upstream signature (presigned: true) and is installed as a
+// normal unprivileged product app. The old Magisk module used an installer
+// override; this overlay does not reproduce that.
+
+android_app_import {
+    name: "Obtainium",
+    apk: "Obtainium.apk",
+    presigned: true,
+    dex_preopt: {
+        enabled: false,
+    },
+    product_specific: true,
+}
+
+prebuilt_etc {
+    name: "obtainium-emulation-pack",
+    src: "obtainium-emulation-pack.json",
+    filename_from_src: true,
+    sub_dir: "obtainium",
+    product_specific: true,
+}
+
+prebuilt_etc {
+    name: "Obtainium-LICENSE",
+    src: "Obtainium-LICENSE.txt",
+    filename_from_src: true,
+    sub_dir: "obtainium",
+    product_specific: true,
+}
+
+prebuilt_etc {
+    name: "obtainium-emulation-pack-LICENSE",
+    src: "emulation-pack-LICENSE.txt",
+    filename_from_src: true,
+    sub_dir: "obtainium",
+    product_specific: true,
+}
+
+prebuilt_etc {
+    name: "obtainium-source-offer",
+    src: "obtainium-source-offer.txt",
+    filename_from_src: true,
+    sub_dir: "obtainium",
+    product_specific: true,
+}

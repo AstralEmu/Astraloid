@@ -1,0 +1,7 @@
+# Fetched at build time by fetch-apps.sh; pinned by obtainium.pin.
+/Obtainium.apk
+/Obtainium-LICENSE.txt
+/obtainium-emulation-pack.json
+/emulation-pack-LICENSE.txt
+# mktemp leftovers from an interrupted fetch.
+/*.??????
