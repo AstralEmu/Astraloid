@@ -10,6 +10,8 @@ aidl_interface {
     visibility: [
         "//vendor/extra/input",
         "//vendor/extra/thor-assistant",
+        // aidl_metadata_json collects every AIDL interface of the tree.
+        "//system/tools/aidl/build",
     ],
     backend: {
         ndk: {
