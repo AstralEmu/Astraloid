@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: MPL-2.0
+// Thor EQ as a platform-signed system_ext app, built by Soong from the sources
+// in this overlay (no prebuilt APK is shipped).
+
+android_app {
+    name: "ThorEq",
+    srcs: ["src/**/*.java"],
+    manifest: "AndroidManifest.xml",
+    resource_dirs: ["res"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    min_sdk_version: "26",
+    // The app implements API 33 behaviour: keep the target explicit so the
+    // boot-time foreground service does not fall under the API 34+ type rule.
+    target_sdk_version: "33",
+    java_version: "11",
+}

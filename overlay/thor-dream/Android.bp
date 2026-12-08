@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: MPL-2.0
+// Thor Screen Shield (DreamService) as a platform-signed system_ext app, built
+// by Soong from the sources in this overlay (no prebuilt APK is shipped).
+
+android_app {
+    name: "ThorDream",
+    srcs: ["src/**/*.java"],
+    manifest: "AndroidManifest.xml",
+    asset_dirs: ["assets"],
+    platform_apis: true,
+    certificate: "platform",
+    system_ext_specific: true,
+    min_sdk_version: "30",
+    // The app implements API 33 behaviour. Soong would otherwise build a
+    // platform_apis app with the platform target SDK (build/soong/java/base.go);
+    // keeping 33 avoids the API 34 foreground-service and receiver changes.
+    target_sdk_version: "33",
+    java_version: "11",
+}
