@@ -1,110 +1,96 @@
 package com.thor.assistant;
 
 import android.content.Context;
+import android.os.IBinder;
+import android.os.RemoteException;
+import android.os.ServiceManager;
 import android.util.Log;
 
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
-import java.io.IOException;
-import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.List;
+
+import thor.input.IThorInput;
 
 public class ThorMappingEngine {
 
     private static final String TAG       = "ThorMapping";
-    private static final String BINARY    = "/data/adb/thor-setup/bin/thor-input";
-    private static final String PAD_PATH  = "/dev/input/event9";
     private static final int    RAW_W     = 1080;
     private static final int    RAW_H     = 1920;
 
     private final Context context;
-    private Process        process;
-    private PrintWriter    stdin;
+    private IThorInput     input;
     private String         currentPkg = "";
     private boolean        grabActive = false;
-    private long           lastStartTime = 0;
     private List<MappingEntry> ctrlStyleEntries = null;
 
     public ThorMappingEngine(Context ctx) {
         this.context = ctx;
-        startProcess();
+        startService();
     }
 
-    private synchronized void startProcess() {
-        lastStartTime = System.currentTimeMillis();
-        try {
-            ProcessBuilder pb = new ProcessBuilder(
-                "su", "-c",
-                BINARY + " map " + PAD_PATH + " " + RAW_W + " " + RAW_H);
-            pb.redirectErrorStream(true);
-            process = pb.start();
-            stdin = new PrintWriter(process.getOutputStream(), true);
-
-            /* Wait for "ready" line (max 3 s) before accepting commands. */
-            BufferedReader out = new BufferedReader(
-                new java.io.InputStreamReader(process.getInputStream()));
-            long deadline = System.currentTimeMillis() + 3000;
-            String line;
-            while (System.currentTimeMillis() < deadline) {
-                if (out.ready()) {
-                    line = out.readLine();
-                    if ("ready".equals(line)) break;
-                    if (line != null && line.startsWith("err")) {
-                        Log.e(TAG, "thor-input: " + line);
-                        return;
-                    }
+    private synchronized void startService() {
+        IBinder binder = null;
+        for (int i = 0; i < 30 && binder == null; i++) {
+            binder = ServiceManager.getService("thor.input");
+            if (binder == null) {
+                try { Thread.sleep(100); }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
                 }
-                Thread.sleep(50);
             }
-
-            /* Virtual device is declared portrait (1080×1920) matching fts_ts — no swap needed. */
-            send("t 0 0 0 1080 1920");
-
-            /* Drain stdout in background to avoid blocking the child's writes.
-               On unexpected exit, wait 2 s and restart (unless it died too fast,
-               which indicates a binary or device error — don't loop-crash). */
-            final BufferedReader drain = out;
-            final long startedAt = lastStartTime;
-            new Thread(() -> {
-                try {
-                    String l;
-                    while ((l = drain.readLine()) != null) {
-                        if (!l.isEmpty()) Log.d(TAG, "engine: " + l);
-                    }
-                } catch (IOException ignored) {}
-                Log.i(TAG, "engine exited");
-                synchronized (ThorMappingEngine.this) {
-                    stdin = null;
-                    process = null;
-                }
-                long uptime = System.currentTimeMillis() - startedAt;
-                if (uptime < 5000) {
-                    Log.w(TAG, "engine died after " + uptime + "ms — not restarting");
-                    return;
-                }
-                try { Thread.sleep(2000); } catch (InterruptedException ignored2) {}
-                Log.i(TAG, "engine restarting");
-                synchronized (ThorMappingEngine.this) {
-                    startProcess();
-                    if (currentPkg != null && !currentPkg.isEmpty()) reloadCurrentPkg();
-                }
-            }, "thor-mapping-drain").start();
-
-        } catch (Exception e) {
-            Log.e(TAG, "startProcess failed", e);
+        }
+        if (binder == null) {
+            Log.e(TAG, "thor.input is not published");
+            return;
+        }
+        input = IThorInput.Stub.asInterface(binder);
+        try {
+            input.start("", RAW_W, RAW_H);  // empty path: discovery
+            input.sendLine("t 0 0 0 " + RAW_W + " " + RAW_H);
+        } catch (RemoteException first) {
+            // A session left by a previous app process: replace it once.
+            try {
+                input.stop();
+                input.start("", RAW_W, RAW_H);
+                input.sendLine("t 0 0 0 " + RAW_W + " " + RAW_H);
+            } catch (RemoteException second) {
+                Log.e(TAG, "cannot start the input session", second);
+                try { input.stop(); } catch (RemoteException ignored) {}
+                input = null;
+            }
         }
     }
 
     private synchronized void send(String cmd) {
-        if (stdin != null) stdin.println(cmd);
+        if (input == null) return;
+        try { input.sendLine(cmd); }
+        catch (RemoteException e) { Log.w(TAG, "sendLine failed", e); }
     }
 
     private synchronized void sendBatch(String batch) {
-        if (stdin == null) return;
-        stdin.print(batch);
-        stdin.flush();
+        if (input == null) return;
+        for (String line : batch.split("\n")) {
+            if (!line.isEmpty()) send(line);
+        }
+    }
+
+    public synchronized void shutdown() {
+        if (input != null) {
+            try { input.stop(); }
+            catch (RemoteException e) { Log.w(TAG, "stop failed", e); }
+            input = null;
+        }
+        grabActive = false;
+    }
+
+    public synchronized boolean isRunning() {
+        if (input == null) return false;
+        try { return input.isRunning(); }
+        catch (RemoteException e) { return false; }
     }
 
     /** Called on every foreground package change. Loads or unloads a layout. */
@@ -183,25 +169,12 @@ public class ThorMappingEngine {
         grabActive = on;
     }
 
-    /** Called when the edit overlay opens. Releases grab AND clears entries in one
-     *  atomic batch so the physical gamepad events reach Android for the Gamepad API,
-     *  without any stale entry firing a spurious touch injection in thor-input. */
+    /** Called when the edit overlay opens. Entries are cleared before the grab is
+     *  released: each line is a separate transaction, and an event read in
+     *  between must not fire a stale mapping. */
     public synchronized void suspendForEdit() {
-        sendBatch("g 0\nl\n");
+        sendBatch("l\ng 0\n");
         grabActive = false;
-    }
-
-    public synchronized void shutdown() {
-        send("q");
-        stdin = null;
-        if (process != null) {
-            try { process.waitFor(); } catch (InterruptedException ignored) {}
-            process = null;
-        }
-    }
-
-    public synchronized boolean isRunning() {
-        return process != null && stdin != null;
     }
 
     /* ---- Layout persistence ---- */

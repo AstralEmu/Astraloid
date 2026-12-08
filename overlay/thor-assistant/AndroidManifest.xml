@@ -19,6 +19,8 @@
         android:protectionLevel="signature"
         android:label="Thor Assistant input control" />
 
+    <uses-permission android:name="com.thor.assistant.permission.CONTROL_INPUT" />
+
     <application
         android:label="Thor Assistant"
         android:allowBackup="false">

@@ -5,6 +5,7 @@
 android_app {
     name: "ThorAssistant",
     srcs: ["src/**/*.java"],
+    static_libs: ["thor_input_aidl-java"],
     manifest: "AndroidManifest.xml",
     asset_dirs: ["assets"],
     platform_apis: true,
