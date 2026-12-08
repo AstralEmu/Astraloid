@@ -230,16 +230,7 @@ static int dev_setup(int fd, u16 vendor, u16 product, const char *name) {
  * associates it with a display through an IDC file installed by the daemon
  * (for example Vendor_5448_Product_0001.idc with
  * touch.displayId=local:<display unique id>), not by the helper itself. */
-static int touch_open_vendor(void) {
-    fd_touch = (int)sys_open("/dev/rstouch", O_RDWR);
-    if (fd_touch < 0) return -1;
-    ui_is_rstouch = 1;
-    return 0;
-}
-
 static int touch_open(int raw_w, int raw_h) {
-    if (touch_open_vendor() == 0) return 0;
-    ui_is_rstouch = 0;
     fd_touch = (int)sys_open("/dev/uinput", O_RDWR | O_NONBLOCK);
     if (fd_touch < 0) return -1;
 
@@ -272,7 +263,7 @@ static int touch_open(int raw_w, int raw_h) {
 
 static void touch_destroy(void) {
     if (fd_touch < 0) return;
-    if (!ui_is_rstouch) sys_ioctl(fd_touch, UI_DEV_DESTROY, 0);
+    sys_ioctl(fd_touch, UI_DEV_DESTROY, 0);
     sys_close(fd_touch);
     fd_touch = -1;
 }

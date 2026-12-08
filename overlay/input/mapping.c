@@ -46,18 +46,11 @@ static void emit_sync(struct mapping *m) {
 }
 
 /* ---- coordinate transform ---- */
-int ui_is_rstouch = 0;
 void transform_to_raw(const struct transform *tf, long lx, long ly, long *rx, long *ry) {
     long a = lx, b = ly;
     if (tf->swap) { long t = a; a = b; b = t; }
     if (tf->flipx) a = tf->logw - 1 - a;
     if (tf->flipy) b = tf->logh - 1 - b;
-    if (ui_is_rstouch) {
-        long lx_log = a * tf->rawh / tf->logw;
-        long ly_log = b * tf->raww / tf->rawh;
-        a = (tf->logw - 1) - ly_log;
-        b = lx_log;
-    }
     if (a < 0) a = 0;
     if (b < 0) b = 0;
     if (a > tf->raww - 1) a = tf->raww - 1;

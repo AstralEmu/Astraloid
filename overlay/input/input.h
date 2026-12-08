@@ -108,7 +108,6 @@ struct transform {
 };
 
 void transform_to_raw(const struct transform *tf, long lx, long ly, long *rx, long *ry);
-extern int ui_is_rstouch;
 
 /* ---- touch mode: line protocol on stdin ---- */
 struct touch_state {
