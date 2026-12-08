@@ -14,6 +14,9 @@ $(call inherit-product, vendor/extra/input/product.mk)
 $(call inherit-product, vendor/extra/thor-dream/product.mk)
 $(call inherit-product, vendor/extra/thor-eq/product.mk)
 
+# Obtainium and its emulation pack, fetched by the build.
+$(call inherit-product, vendor/extra/apps/product.mk)
+
 # Memory and screensaver defaults.
 $(call inherit-product, vendor/extra/defaults/product.mk)
 

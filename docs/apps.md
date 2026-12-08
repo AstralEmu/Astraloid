@@ -79,14 +79,9 @@ after `apply_overlay /astraloid /tree` and before the first `m` invocation:
 
     bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps
 
-The hook is deliberately outside this change: a ROM build was running, so
-`scripts/in-container.sh` was not edited. Without the hook, Soong fails on the
-missing `Obtainium.apk` instead of silently shipping an unverified file.
-
-`tests/test.sh` must run the new contract tests by adding, after the media
-test line:
-
-    bash "$root/tests/apps/test.sh"
+Without that line, Soong fails on the missing `Obtainium.apk` instead of
+silently shipping an unverified file. `tests/test.sh` runs
+`tests/apps/test.sh` with the other contract tests.
 
 ## Verification
 

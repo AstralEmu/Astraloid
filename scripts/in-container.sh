@@ -67,6 +67,9 @@ do_build() {
     [ -f /tree/.repo/astraloid-synced.xml ] \
         || write_synced_manifest /tree /tree/.repo/astraloid-synced.xml
     verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
+    # Downloads pinned by SHA-256; apply_overlay deletes them, so fetch afterwards.
+    bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps \
+        || die "cannot fetch the preinstalled apps"
     build_ui
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
     # envsetup.sh reads unset variables and returns non-zero internally.
