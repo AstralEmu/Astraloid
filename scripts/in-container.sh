@@ -22,8 +22,9 @@ build_ui() {
     local ui=$app/ui
     local assets=$app/assets
     local version major minor
-    [ -f "$ui/package.json" ] && [ -f "$ui/package-lock.json" ] \
-        || die "Thor Assistant UI sources are missing from $ui"
+    if [ ! -f "$ui/package.json" ] || [ ! -f "$ui/package-lock.json" ]; then
+        die "Thor Assistant UI sources are missing from $ui"
+    fi
     command -v node >/dev/null 2>&1 || die "node is missing from the build image"
     command -v npm >/dev/null 2>&1 || die "npm is missing from the build image"
     version=$(node -p 'process.versions.node') \
