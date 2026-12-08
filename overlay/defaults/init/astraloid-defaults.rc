@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MPL-2.0
+# The vendor kernel post-boot service writes 100 to /proc/sys/vm/swappiness
+# (init.kernel.post_boot.sh:131). It is a oneshot service started on
+# sys.boot_completed, so run once its state becomes stopped to win the race.
+service astraloid-swappiness /vendor/bin/sh /vendor/bin/astraloid-defaults.sh
+    class core
+    user root
+    group root
+    disabled
+    oneshot
+
+on property:init.svc.kernel-post-boot=stopped
+    start astraloid-swappiness
