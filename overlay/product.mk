@@ -10,5 +10,9 @@ PRODUCT_PACKAGES += \
 # Unprivileged AIDL input service used by Thor Assistant.
 $(call inherit-product, vendor/extra/input/product.mk)
 
+# Second-screen screensaver and audio equalizer.
+$(call inherit-product, vendor/extra/thor-dream/product.mk)
+$(call inherit-product, vendor/extra/thor-eq/product.mk)
+
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.astraloid.version=$(ASTRALOID_VERSION)
