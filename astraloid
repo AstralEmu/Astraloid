@@ -60,7 +60,13 @@ fi
 cpus=${ASTRALOID_CPUS:-$(( ($(nproc) + 1) / 2 ))}
 
 version=$(git -C "$repo_dir" describe --always --dirty)
-exec "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}" \
+# A sleeping machine stops the build: hold a sleep lock for as long as it runs.
+awake=()
+if command -v systemd-inhibit >/dev/null && systemd-inhibit --what=sleep:idle true 2>/dev/null; then
+    awake=(systemd-inhibit --what=sleep:idle --who=astraloid "--why=ROM ${step} running")
+fi
+
+exec "${awake[@]}" "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}" \
     --security-opt label=disable \
     --cpus "$cpus" --cpu-shares 256 \
     -v "$repo_dir:/astraloid:ro" \
