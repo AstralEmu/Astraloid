@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: MPL-2.0
+# thor-inputd runs in its own domain, private to system_ext. It publishes one
+# binder service, checks the caller's signature permission through system_server,
+# reads and grabs a physical input node, and feeds /dev/uinput.
+
+type thor_input, domain;
+type thor_input_exec, exec_type, file_type, system_file_type;
+type thor_input_service, service_manager_type;
+
+init_daemon_domain(thor_input)
+
+binder_use(thor_input)
+add_service(thor_input, thor_input_service)
+binder_call(thor_input, system_server)
+allow thor_input permission_service:service_manager find;
+
+# Physical gamepad: enumerate /dev/input, then read and EVIOCGRAB the selected
+# event node.
+allow thor_input input_device:dir r_dir_perms;
+allow thor_input input_device:chr_file { rw_file_perms ioctl };
+
+# Virtual touchscreen, gamepad, keyboard and mouse through /dev/uinput.
+allow thor_input uhid_device:chr_file { rw_file_perms ioctl };
+
+# Callers: platform-signed apps that hold
+# com.thor.assistant.permission.CONTROL_INPUT. The daemon re-checks the
+# permission on every transaction; this label only gates service discovery.
+allow { platform_app priv_app } thor_input_service:service_manager find;
+binder_call(platform_app, thor_input)
+binder_call(priv_app, thor_input)

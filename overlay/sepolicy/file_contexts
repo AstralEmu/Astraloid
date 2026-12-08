@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: MPL-2.0
+/system_ext/bin/thor-inputd u:object_r:thor_input_exec:s0

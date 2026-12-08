@@ -59,6 +59,178 @@ display through an IDC file installed by the daemon (for example
 Creating that file and choosing the display is integration work, not part of
 this helper.
 
+## Privileged daemon (L7)
+
+The runtime path is now `thor-inputd`, a system_ext native service. It replaces
+`su -c "thor-input map ..."`: Thor Assistant binds the unstable AIDL interface
+`thor.input` and never spawns a process or touches `/dev/uinput`.
+
+### Packaging
+
+- `Android.bp` declares `aidl_interface thor_input_aidl` (unstable, C++ and
+  Java backends) and `cc_binary thor-inputd` (`system_ext_specific`,
+  `init_rc`). The service links `thor_input_aidl-cpp`.
+- `thor-inputd.rc` runs it as `user nobody`, `group input uhid`, with an empty
+  `capabilities` line (all capabilities dropped) and
+  `interface aidl thor.input`.
+- `product.mk` in this directory adds `thor-inputd` to `PRODUCT_PACKAGES`.
+  It is a fragment: `overlay/product.mk` must inherit it with
+  `$(call inherit-product-if-exists, vendor/extra/input/product.mk)`.
+  That one line is the only wiring left outside this directory.
+- `overlay/BoardConfigExtra.mk` adds `vendor/extra/sepolicy` to
+  `SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS`. `thor_input.te`, `file_contexts` and
+  `service_contexts` define the `thor_input` domain, the
+  `thor_input_exec` file label and the `thor_input_service` service label.
+
+### Security model
+
+- The daemon is unprivileged: `nobody`, groups `input` and `uhid`, no
+  capabilities. SELinux grants only read/ioctl on `input_device`,
+  read/write/ioctl on `uhid_device`, `permission_service` lookup and its own
+  service publication.
+- Every AIDL transaction calls `android::checkPermission()` with the calling
+  pid/uid for `com.thor.assistant.permission.CONTROL_INPUT` (signature). The
+  SELinux label only gates service discovery; it is not the authorization.
+- `start()` accepts an empty path (capability discovery, no hardcoded event
+  number) or `/dev/input/eventN` and nothing else. Dimensions are bounded to
+  1..32768. `sendLine()` accepts one non-empty line of at most 512 bytes with
+  no newline, carriage return or NUL, and the queue is bounded.
+- The daemon never reads `/data/adb`, never invokes `su`, and never opens a
+  caller-supplied path other than a validated event node.
+
+### Client change (ThorMappingEngine.java, not applied here)
+
+`overlay/thor-assistant` still contains the `su` engine. The exact change is:
+
+1. In `AndroidManifest.xml`, request the permission the app already declares:
+
+       <uses-permission android:name="com.thor.assistant.permission.CONTROL_INPUT" />
+
+2. In `overlay/thor-assistant/Android.bp`, add the generated Java backend to
+   the `android_app`:
+
+       static_libs: ["thor_input_aidl-java"],
+
+3. In `ThorMappingEngine.java`, replace the process plumbing with the binder
+   proxy. Remove the `BINARY` and `PAD_PATH` constants, the `Process` and
+   `PrintWriter` fields, `lastStartTime`, the `ProcessBuilder` block and the
+   `thor-mapping-drain` thread (including its restart logic); the daemon now
+   reconnects the gamepad itself.
+
+       import android.os.IBinder;
+       import android.os.RemoteException;
+       import android.os.ServiceManager;
+
+       import thor.input.IThorInput;
+
+       private IThorInput input;
+
+       public ThorMappingEngine(Context ctx) {
+           this.context = ctx;
+           startService();
+       }
+
+       private synchronized void startService() {
+           IBinder binder = null;
+           for (int i = 0; i < 30 && binder == null; i++) {
+               binder = ServiceManager.getService("thor.input");
+               if (binder == null) {
+                   try { Thread.sleep(100); }
+                   catch (InterruptedException e) {
+                       Thread.currentThread().interrupt();
+                       break;
+                   }
+               }
+           }
+           if (binder == null) {
+               Log.e(TAG, "thor.input is not published");
+               return;
+           }
+           input = IThorInput.Stub.asInterface(binder);
+           try {
+               input.start("", RAW_W, RAW_H);  // empty path: discovery
+               input.sendLine("t 0 0 0 " + RAW_W + " " + RAW_H);
+           } catch (RemoteException first) {
+               // A session left by a previous app process: replace it once.
+               try {
+                   input.stop();
+                   input.start("", RAW_W, RAW_H);
+                   input.sendLine("t 0 0 0 " + RAW_W + " " + RAW_H);
+               } catch (RemoteException second) {
+                   Log.e(TAG, "cannot start the input session", second);
+                   try { input.stop(); } catch (RemoteException ignored) {}
+                   input = null;
+               }
+           }
+       }
+
+       private synchronized void send(String cmd) {
+           if (input == null) return;
+           try { input.sendLine(cmd); }
+           catch (RemoteException e) { Log.w(TAG, "sendLine failed", e); }
+       }
+
+       private synchronized void sendBatch(String batch) {
+           if (input == null) return;
+           for (String line : batch.split("\n")) {
+               if (!line.isEmpty()) send(line);
+           }
+       }
+
+       public synchronized void shutdown() {
+           if (input != null) {
+               try { input.stop(); }
+               catch (RemoteException e) { Log.w(TAG, "stop failed", e); }
+               input = null;
+           }
+           grabActive = false;
+       }
+
+       public synchronized boolean isRunning() {
+           if (input == null) return false;
+           try { return input.isRunning(); }
+           catch (RemoteException e) { return false; }
+       }
+
+   `reloadCurrentPkg()` and the layout callers are unchanged: they already go
+   through `send()` and `sendBatch()`. One exception: `suspendForEdit()` must
+   clear the entries before releasing the grab, because each line is now a
+   separate transaction:
+
+       public synchronized void suspendForEdit() {
+           sendBatch("l\ng 0\n");
+           grabActive = false;
+       }
+
+   With the old `g 0\nl\n` order, an event read between the two calls could
+   still fire a stale mapping.
+
+Known limitations: the daemon has no binder death recipient, so a session
+survives a killed client until the next `start()` (which replaces it) or
+`stop()`. Only a holder of the signature permission can drive that session.
+A signature permission is granted to any app signed with the platform
+certificate that requests it; the daemon does not pin the caller package. If
+the platform key is shared with apps that must not control input, add a
+package/UID allowlist to `start()`.
+
+Residual: no ROM build was run, so the SELinux policy and init rc are checked
+against the AOSP conventions but not compiled by `checkpolicy`. the daemon has no binder death recipient, so a session
+survives a killed client until the next `start()` (which replaces it) or
+`stop()`. Only a holder of the signature permission can drive that session.
+
+### Diagnostic helper
+
+`thor-input.c` remains the freestanding reference and test target. No product
+fragment installs it; it is not a runtime dependency of the daemon.
+
+### Build status
+
+No ROM or Soong build was run for this change: a build was already running and
+the source tree is read-only in this worktree. Verified here: the host engine
+and daemon-policy tests, a real AIDL compile for both backends, and a
+`clang++ -fsyntax-only` pass of `thor-inputd.cpp` against the AOSP binder,
+log and utils headers.
+
 ## License
 
 MPL-2.0.
