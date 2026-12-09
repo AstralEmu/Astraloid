@@ -67,6 +67,14 @@ grep -q 'input_device:chr_file' "$root/overlay/sepolicy/thor_input.te" \
     || { echo "FAIL: the daemon cannot read the physical gamepad" >&2; exit 1; }
 grep -q 'uhid_device:chr_file' "$root/overlay/sepolicy/thor_input.te" \
     || { echo "FAIL: the daemon cannot write /dev/uinput" >&2; exit 1; }
+grep -q '^allow thor_assistant_app thor_input_service:service_manager find;$' "$root/overlay/sepolicy/thor_input.te" \
+    || { echo "FAIL: thor_assistant_app cannot discover thor.input" >&2; exit 1; }
+grep -q '^binder_call(thor_assistant_app, thor_input)$' "$root/overlay/sepolicy/thor_input.te" \
+    || { echo "FAIL: thor_assistant_app cannot call the daemon" >&2; exit 1; }
+if grep -Eq '^[^#]*(platform_app|priv_app)' "$root/overlay/sepolicy/thor_input.te"; then
+    echo "FAIL: seapp_contexts maps the assistant to thor_assistant_app, not platform_app or priv_app" >&2
+    exit 1
+fi
 grep -q 'thor-inputd u:object_r:thor_input_exec:s0' "$root/overlay/sepolicy/file_contexts" \
     || { echo "FAIL: thor-inputd has no file label" >&2; exit 1; }
 grep -q 'thor.input u:object_r:thor_input_service:s0' "$root/overlay/sepolicy/service_contexts" \
