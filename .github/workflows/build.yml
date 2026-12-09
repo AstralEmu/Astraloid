@@ -66,6 +66,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Resolve ASTRALOID_HOME
+        # The repository variable wins. Without it a self-hosted runner keeps the tree in the
+        # home directory of its own user, which persists between runs (same default as a
+        # local build); a hosted runner has no such home, but no job runs there anymore.
+        run: |
+          if [ -z "$ASTRALOID_HOME" ]; then
+              echo "ASTRALOID_HOME=$HOME/.cache/astraloid" >> "$GITHUB_ENV"
+          fi
       - name: Check the runner environment
         run: ./astraloid precheck
       - name: Sync, build and package
