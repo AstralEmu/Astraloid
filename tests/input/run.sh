@@ -55,6 +55,8 @@ grep -q '^    capabilities$' "$root/overlay/input/thor-inputd.rc" \
 grep -q '^    interface aidl thor.input$' "$root/overlay/input/thor-inputd.rc" \
     || { echo "FAIL: the AIDL interface is not declared" >&2; exit 1; }
 
+grep -q '^type thor_input, domain, coredomain;$' "$root/overlay/sepolicy/thor_input.te" \
+    || { echo "FAIL: thor_input must be a coredomain (system_ext entrypoint neverallow)" >&2; exit 1; }
 grep -q 'init_daemon_domain(thor_input)' "$root/overlay/sepolicy/thor_input.te" \
     || { echo "FAIL: thor_input is not an init daemon domain" >&2; exit 1; }
 grep -q 'add_service(thor_input, thor_input_service)' "$root/overlay/sepolicy/thor_input.te" \

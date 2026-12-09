@@ -3,7 +3,9 @@
 # binder service, checks the caller's signature permission through system_server,
 # reads and grabs a physical input node, and feeds /dev/uinput.
 
-type thor_input, domain;
+# coredomain: the binary is a system_file_type (system_ext), and domain.te
+# neverallows entrypoint on it for any domain outside coredomain.
+type thor_input, domain, coredomain;
 type thor_input_exec, exec_type, file_type, system_file_type;
 type thor_input_service, service_manager_type;
 
