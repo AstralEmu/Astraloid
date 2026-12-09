@@ -53,6 +53,52 @@ has "$b/Android.bp" 'overrides: ["bootanimation.zip"]' 'Android.bp'
 has "$b/product.mk" 'PRODUCT_PACKAGES += astraloid-bootanimation' 'product fragment'
 has "$root/overlay/product.mk" 'vendor/extra/branding/product.mk' 'overlay/product.mk'
 
+# ROM names (L29): static overlays on the LineageOS platform resources and LineageParts.
+has "$b/product.mk" 'AstraloidSdkOverlay' 'product fragment'
+has "$b/product.mk" 'AstraloidPartsOverlay' 'product fragment'
+has "$b/sdk/Android.bp" 'name: "AstraloidSdkOverlay"' 'sdk Android.bp'
+has "$b/parts/Android.bp" 'name: "AstraloidPartsOverlay"' 'parts Android.bp'
+for m in "sdk lineageos.platform org.astraloid.overlay.sdk" "parts org.lineageos.lineageparts org.astraloid.overlay.parts"; do
+    # shellcheck disable=SC2086
+    set -- $m
+    python3 -I - "$b/$1" "$2" "$3" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+A = "{http://schemas.android.com/apk/res/android}"
+d, target, package = sys.argv[1:]
+root = ET.parse(d + "/AndroidManifest.xml").getroot()
+assert root.get("package") == package, root.get("package")
+overlays = root.findall("overlay")
+assert len(overlays) == 1, len(overlays)
+o = overlays[0]
+assert o.get(A + "targetPackage") == target, o.get(A + "targetPackage")
+assert o.get(A + "isStatic") == "true"
+assert int(o.get(A + "priority")) > 0
+PY
+done
+python3 -I - "$b" <<'PY'
+import glob
+import sys
+import xml.etree.ElementTree as ET
+
+b = sys.argv[1]
+for module in ("sdk", "parts"):
+    default = ET.parse("%s/%s/res/values/strings.xml" % (b, module)).getroot()
+    names = {s.get("name") for s in default.findall("string")}
+    assert names, module
+    for text in (s.text or "" for s in default.findall("string")):
+        assert "Lineage" not in text, "%s: LineageOS still shown: %s" % (module, text)
+    for path in glob.glob("%s/%s/res/values-*/strings.xml" % (b, module)):
+        root = ET.parse(path).getroot()
+        for s in root.findall("string"):
+            assert s.get("name") in names, "%s: %s is not in the default strings" % (path, s.get("name"))
+            assert "Lineage" not in (s.text or ""), "%s: LineageOS still shown" % path
+PY
+python3 -I "$root/scripts/svg-to-vector.py" --plain "$b/logo_couleur.svg" "$tmp/logo.xml"
+cmp "$tmp/logo.xml" "$b/parts/res/drawable/logo_lineage.xml" \
+    || die "logo_lineage.xml is stale: run scripts/svg-to-vector.py --plain"
+
 # Launcher icon: the committed vectors equal what the converter produces from the logos.
 python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_couleur.svg" "$tmp/fg.xml"
 python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_gris.svg" "$tmp/mono.xml"
