@@ -121,6 +121,23 @@ retry_network() { # <attempts> <delay seconds> <command...>
     done
 }
 
+# A repo sync stopped by --fail-fast leaves project git directories that were created but
+# never filled, and every later sync then dies with "not a git repository" on a different
+# project each time. Remove the ones git does not recognise (they are only a cache of the
+# remote, repo recreates and refetches them); a valid one is never touched.
+remove_broken_project_gits() { # <tree>
+    local dir gitdir
+    for dir in "$1/.repo/projects" "$1/.repo/project-objects"; do
+        [ -d "$dir" ] || continue
+        while IFS= read -r gitdir; do
+            if ! git --git-dir="$gitdir" rev-parse --git-dir >/dev/null 2>&1; then
+                printf 'removing the unusable project git directory %s\n' "$gitdir" >&2
+                rm -rf -- "$gitdir"
+            fi
+        done < <(find "$dir" -type d -name '*.git' -prune)
+    done
+}
+
 # Record the exact revisions of this sync for the build artifact.
 write_synced_manifest() { # <tree> <output>
     ( cd "$1" && repo manifest -r -o "$2" ) \

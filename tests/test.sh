@@ -53,6 +53,19 @@ expect_failure "permanent network failure" "failed after 3 attempts" \
     retry_network 3 0 bash "$tmp/flaky.sh" "$tmp/count" 99
 check "attempts bounded" "$(cat "$tmp/count")" 3
 
+# Broken project git directories left by an aborted sync are removed, valid ones are kept.
+mkdir -p "$tmp/tree-gits/.repo/projects/prebuilts" "$tmp/tree-gits/.repo/project-objects/prebuilts"
+git init -q --bare "$tmp/tree-gits/.repo/projects/prebuilts/good.git"
+git init -q --bare "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git"
+mkdir "$tmp/tree-gits/.repo/projects/prebuilts/empty.git"
+mkdir -p "$tmp/tree-gits/.repo/project-objects/prebuilts/half.git/objects"
+remove_broken_project_gits "$tmp/tree-gits" 2>/dev/null
+[ ! -e "$tmp/tree-gits/.repo/projects/prebuilts/empty.git" ] || die "an empty project git directory was kept"
+[ ! -e "$tmp/tree-gits/.repo/project-objects/prebuilts/half.git" ] || die "a half-created object directory was kept"
+[ -f "$tmp/tree-gits/.repo/projects/prebuilts/good.git/HEAD" ] || die "a valid project git directory was removed"
+[ -f "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git/HEAD" ] || die "a valid object directory was removed"
+remove_broken_project_gits "$tmp/no-such-tree"
+
 cat > "$tmp/proxy-check.sh" <<'SH'
 source "$1"
 container_proxy_args

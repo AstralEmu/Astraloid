@@ -47,15 +47,20 @@ build_ui() {
         || die "the third-party notices are missing from the repository"
 }
 
+# One sync attempt: first drop the project git directories a previous aborted attempt left empty.
+repo_sync() {
+    remove_broken_project_gits /tree
+    repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
+        --retry-fetches=3 --force-sync -j"$ASTRALOID_SYNC_JOBS"
+}
+
 do_sync() {
     if [ ! -d .repo/manifests ]; then
         repo init -u https://github.com/LineageOS/android.git -b "$ASTRALOID_BRANCH" \
             --git-lfs --depth=1 --no-clone-bundle
     fi
     apply_overlay /astraloid /tree
-    retry_network "${ASTRALOID_SYNC_ATTEMPTS:-5}" "${ASTRALOID_SYNC_RETRY_DELAY:-60}" \
-        repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
-        --retry-fetches=3 --force-sync -j"$ASTRALOID_SYNC_JOBS"
+    retry_network "${ASTRALOID_SYNC_ATTEMPTS:-5}" "${ASTRALOID_SYNC_RETRY_DELAY:-60}" repo_sync
     verify_overlay_include /tree
     verify_tree_projects /astraloid/manifests/astraloid.xml /tree
     write_synced_manifest /tree /tree/.repo/astraloid-synced.xml
