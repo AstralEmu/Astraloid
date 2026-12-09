@@ -21,9 +21,12 @@ on:
 permissions:
   contents: read
 
+# A push only supersedes the earlier push of the same ref. The ROM builds (manual and scheduled runs)
+# share the one build tree of the runner, so they queue in a single group and are never cancelled:
+# a push made while a build runs used to cancel it in the middle of the sync.
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.event_name == 'push' && format('push-{0}', github.ref) || 'rom-build' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
