@@ -53,8 +53,9 @@ do_sync() {
             --git-lfs --depth=1 --no-clone-bundle
     fi
     apply_overlay /astraloid /tree
-    repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
-        --force-sync -j"$ASTRALOID_SYNC_JOBS"
+    retry_network "${ASTRALOID_SYNC_ATTEMPTS:-5}" "${ASTRALOID_SYNC_RETRY_DELAY:-60}" \
+        repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
+        --retry-fetches=3 --force-sync -j"$ASTRALOID_SYNC_JOBS"
     verify_overlay_include /tree
     verify_tree_projects /astraloid/manifests/astraloid.xml /tree
     write_synced_manifest /tree /tree/.repo/astraloid-synced.xml

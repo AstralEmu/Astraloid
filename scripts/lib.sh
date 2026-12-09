@@ -107,6 +107,20 @@ verify_synced_manifest() { # <our manifest> <repo manifest -r>
     done <<< "$ours"
 }
 
+# Run a resumable network command, retrying when it fails. repo sync keeps what it
+# already fetched, so an attempt after a dropped connection continues instead of
+# restarting; the last failure is fatal, never swallowed.
+retry_network() { # <attempts> <delay seconds> <command...>
+    local attempts=$1 delay=$2 n=1
+    shift 2
+    until "$@"; do
+        (( n < attempts )) || die "$* failed after $attempts attempts"
+        printf 'attempt %d/%d failed, retrying in %ds: %s\n' "$n" "$attempts" "$((delay * n))" "$*" >&2
+        (( delay == 0 )) || sleep "$((delay * n))"
+        n=$((n + 1))
+    done
+}
+
 # Record the exact revisions of this sync for the build artifact.
 write_synced_manifest() { # <tree> <output>
     ( cd "$1" && repo manifest -r -o "$2" ) \

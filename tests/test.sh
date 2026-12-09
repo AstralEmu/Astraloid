@@ -39,6 +39,20 @@ cmp "$root/overlay/product.mk" "$tmp/tree/vendor/extra/product.mk"
 cmp "$root/manifests/astraloid.xml" "$tmp/tree/.repo/local_manifests/astraloid.xml"
 python3 -c 'import sys, xml.dom.minidom; xml.dom.minidom.parse(sys.argv[1])' "$root/manifests/astraloid.xml"
 
+# Network retries: a command that fails twice then succeeds is retried; a permanent failure is fatal.
+cat > "$tmp/flaky.sh" <<'SH'
+n=$(cat "$1" 2>/dev/null || echo 0)
+echo $((n + 1)) > "$1"
+[ "$n" -ge "$2" ]
+SH
+rm -f "$tmp/count"
+retry_network 5 0 bash "$tmp/flaky.sh" "$tmp/count" 2 2>/dev/null
+check "attempts used" "$(cat "$tmp/count")" 3
+rm -f "$tmp/count"
+expect_failure "permanent network failure" "failed after 3 attempts" \
+    retry_network 3 0 bash "$tmp/flaky.sh" "$tmp/count" 99
+check "attempts bounded" "$(cat "$tmp/count")" 3
+
 cat > "$tmp/proxy-check.sh" <<'SH'
 source "$1"
 container_proxy_args

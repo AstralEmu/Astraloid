@@ -99,6 +99,8 @@ exec "${awake[@]}" "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}
     -e ASTRALOID_DEVICE="$(default_device)" \
     -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}" \
     -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-8}" \
+    -e ASTRALOID_SYNC_ATTEMPTS="${ASTRALOID_SYNC_ATTEMPTS:-5}" \
+    -e ASTRALOID_SYNC_RETRY_DELAY="${ASTRALOID_SYNC_RETRY_DELAY:-60}" \
     -e ASTRALOID_JOBS="${ASTRALOID_JOBS:-}" \
     -e ASTRALOID_CPUS="$cpus" \
     "$image" /astraloid/scripts/in-container.sh "$step" "${extra[@]}"
