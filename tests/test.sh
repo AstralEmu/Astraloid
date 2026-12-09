@@ -170,7 +170,7 @@ if command -v shellcheck >/dev/null; then
     shellcheck -x "$root/astraloid" "$root"/scripts/*.sh "$root/tests/test.sh" \
         "$root"/tests/assistant/*.sh "$root"/tests/input/*.sh \
         "$root"/tests/media/*.sh "$root"/tests/defaults/*.sh \
-        "$root"/tests/devloop/*.sh
+        "$root"/tests/devloop/*.sh "$root"/tests/docs/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
@@ -188,5 +188,8 @@ bash "$root/tests/apps/test.sh"
 
 # Incremental module build and adb deploy (L27).
 bash "$root/tests/devloop/test.sh"
+
+# Install guide links and references (L31).
+bash "$root/tests/docs/test.sh"
 
 echo "tests passed"

@@ -23,6 +23,12 @@ The same command runs in CI. Settings are environment variables:
 
 Builds are signed with the public AOSP test keys: for development only.
 
+## Install
+
+See `docs/install.md` for the AYN Thor: bootloader, flashing from recovery, first
+boot, update, backup and known limits. Steps that were not checked on a device are
+marked as unverified there.
+
 ## Dev loop
 
 Build one overlay module incrementally in the existing tree, then push it to a
