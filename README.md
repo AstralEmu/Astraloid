@@ -19,7 +19,7 @@ the host.
 The same command runs in CI. Settings are environment variables:
 `ASTRALOID_HOME` (sources and outputs, absolute path, default `$XDG_CACHE_HOME/astraloid`),
 `ASTRALOID_MIN_DISK_GIB` (default 400), `ASTRALOID_JOBS`, `ASTRALOID_CPUS` (default: half the CPUs),
-`ASTRALOID_SYNC_JOBS`, `ASTRALOID_VARIANT`, `CONTAINER_ENGINE`.
+`ASTRALOID_MEMORY_GIB` (optional container memory cap, the rest goes to swap; unset: no cap), `ASTRALOID_SYNC_JOBS`, `ASTRALOID_VARIANT`, `CONTAINER_ENGINE`.
 
 Builds are signed with the public AOSP test keys: for development only.
 

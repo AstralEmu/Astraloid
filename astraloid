@@ -58,6 +58,14 @@ fi
 
 # Leave half of the machine to its user unless told otherwise.
 cpus=${ASTRALOID_CPUS:-$(( ($(nproc) + 1) / 2 ))}
+# Optional memory cap: the Soong analysis alone peaked at 42 GiB, and without a cap an
+# out-of-memory killer picks the user's applications. With a cap the pages above it go
+# to swap and the rest of the machine keeps its memory. Unset: no cap (CI servers).
+memory_args=()
+if [ -n "${ASTRALOID_MEMORY_GIB:-}" ]; then
+    [[ $ASTRALOID_MEMORY_GIB =~ ^[1-9][0-9]*$ ]] || die "ASTRALOID_MEMORY_GIB must be a positive integer: $ASTRALOID_MEMORY_GIB"
+    memory_args=(--memory "${ASTRALOID_MEMORY_GIB}g" --memory-swap "$(( ASTRALOID_MEMORY_GIB * 2 ))g")
+fi
 
 version=$(git -C "$repo_dir" describe --always --dirty)
 # A sleeping machine stops the build: hold a sleep lock for as long as it runs.
@@ -68,7 +76,7 @@ fi
 
 exec "${awake[@]}" "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}" \
     --security-opt label=disable \
-    --cpus "$cpus" --cpu-shares 256 \
+    --cpus "$cpus" --cpu-shares 256 "${memory_args[@]}" \
     -v "$repo_dir:/astraloid:ro" \
     -v "$ASTRALOID_HOME/tree:/tree" \
     -v "$ASTRALOID_HOME/home:/home/build" \
