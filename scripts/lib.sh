@@ -139,14 +139,15 @@ remove_broken_project_gits() { # <tree>
 }
 
 # Compiler cache: the build image ships ccache and the Android build uses it when USE_CCACHE and
-# CCACHE_EXEC are set (build/make/core/ccache.mk). The cache lives in the build home, which
-# persists between runs, so a second build recompiles only what changed.
-setup_ccache() { # <max size in GiB>
+# CCACHE_EXEC are set (build/make/core/ccache.mk). The cache directory persists between runs,
+# so a second build recompiles only what changed. An empty size leaves the cache's own limit
+# alone: a cache the host already configures (CCACHE_DIR) keeps its settings.
+setup_ccache() { # <max size in GiB, or empty>
     local exec
-    [[ $1 =~ ^[1-9][0-9]*$ ]] || die "the ccache size must be a positive number of GiB: $1"
+    [[ -z $1 || $1 =~ ^[1-9][0-9]*$ ]] || die "the ccache size must be a positive number of GiB: $1"
     exec=$(command -v ccache) || die "ccache is not installed in the build image"
     export USE_CCACHE=1 CCACHE_EXEC=$exec CCACHE_DIR=${CCACHE_DIR:-$HOME/.ccache}
-    "$exec" --max-size "${1}G" >/dev/null || die "cannot set the ccache size"
+    [ -z "$1" ] || "$exec" --max-size "${1}G" >/dev/null || die "cannot set the ccache size"
 }
 
 # Record the exact revisions of this sync for the build artifact.

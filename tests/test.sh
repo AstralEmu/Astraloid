@@ -78,9 +78,16 @@ source "$1"
 setup_ccache 7
 printf '%s %s %s' "$USE_CCACHE" "$CCACHE_EXEC" "$CCACHE_DIR"
 SH
-cc_out=$(env CC_LOG="$tmp/cc.log" HOME="$tmp/cchome" PATH="$tmp/ccbin:$PATH" bash "$tmp/cc-enabled.sh" "$root/scripts/lib.sh")
+cc_out=$(env -u CCACHE_DIR -u CCACHE_EXEC CC_LOG="$tmp/cc.log" HOME="$tmp/cchome" PATH="$tmp/ccbin:$PATH" bash "$tmp/cc-enabled.sh" "$root/scripts/lib.sh")
 check "ccache environment" "$cc_out" "1 $tmp/ccbin/ccache $tmp/cchome/.ccache"
 check "ccache size" "$(cat "$tmp/cc.log")" "--max-size 7G"
+: > "$tmp/cc.log"
+cat > "$tmp/cc-empty.sh" <<'SH'
+source "$1"
+setup_ccache ""
+SH
+env -u CCACHE_DIR CC_LOG="$tmp/cc.log" HOME="$tmp/cchome" PATH="$tmp/ccbin:$PATH" bash "$tmp/cc-empty.sh" "$root/scripts/lib.sh"
+check "ccache size untouched when empty" "$(wc -c < "$tmp/cc.log")" 0
 expect_failure "ccache size not a number" "positive number of GiB" setup_ccache seven
 cat > "$tmp/cc-missing.sh" <<'SH'
 source "$1"

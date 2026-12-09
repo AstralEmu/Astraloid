@@ -79,7 +79,7 @@ do_build() {
     bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps \
         || die "cannot fetch the preinstalled apps"
     build_ui
-    setup_ccache "${ASTRALOID_CCACHE_GIB:-50}"
+    setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
     # envsetup.sh reads unset variables and returns non-zero internally.
     set +e
@@ -132,7 +132,7 @@ do_module() {
         build_ui
     fi
 
-    setup_ccache "${ASTRALOID_CCACHE_GIB:-50}"
+    setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
     # envsetup.sh reads unset variables and returns non-zero internally.
     set +e

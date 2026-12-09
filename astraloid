@@ -80,6 +80,14 @@ if [ -n "${ASTRALOID_MEMORY_GIB:-}" ]; then
     memory_args=(--memory "${ASTRALOID_MEMORY_GIB}g" --memory-swap "$(( ASTRALOID_MEMORY_GIB * 2 ))g")
 fi
 
+# Compiler cache: the host's CCACHE_DIR when it sets one (the CI runner does), otherwise a directory in
+# ASTRALOID_HOME. Our default size only applies to our own directory.
+ccache_host=${CCACHE_DIR:-$ASTRALOID_HOME/ccache}
+[[ $ccache_host = /* ]] || die "CCACHE_DIR must be an absolute path: $ccache_host"
+mkdir -p "$ccache_host" || die "cannot create the ccache directory $ccache_host"
+ccache_gib=${ASTRALOID_CCACHE_GIB:-}
+[ -n "$ccache_gib" ] || [ -n "${CCACHE_DIR:-}" ] || ccache_gib=50
+
 version=$(git -C "$repo_dir" describe --always --dirty)
 # A sleeping machine stops the build: hold a sleep lock for as long as it runs.
 awake=()
@@ -99,7 +107,8 @@ exec "${awake[@]}" "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}
     -e ASTRALOID_DEVICE="$(default_device)" \
     -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}" \
     -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-4}" \
-    -e ASTRALOID_CCACHE_GIB="${ASTRALOID_CCACHE_GIB:-50}" \
+    -v "$ccache_host:/ccache" -e CCACHE_DIR=/ccache \
+    -e ASTRALOID_CCACHE_GIB="$ccache_gib" \
     -e ASTRALOID_SYNC_ATTEMPTS="${ASTRALOID_SYNC_ATTEMPTS:-8}" \
     -e ASTRALOID_SYNC_RETRY_DELAY="${ASTRALOID_SYNC_RETRY_DELAY:-60}" \
     -e ASTRALOID_JOBS="${ASTRALOID_JOBS:-}" \
