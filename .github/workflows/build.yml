@@ -67,12 +67,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Resolve ASTRALOID_HOME
-        # The repository variable wins. Without it a self-hosted runner keeps the tree in the
-        # home directory of its own user, which persists between runs (same default as a
-        # local build); a hosted runner has no such home, but no job runs there anymore.
+        # The repository variable wins. Without it the tree goes next to the runner's checkout
+        # directory: it persists between runs and the container engine sees that path (the home
+        # of the runner user was not visible to it: "statfs /data/.cache/astraloid/tree: no such
+        # file or directory", run 48401082768).
         run: |
           if [ -z "$ASTRALOID_HOME" ]; then
-              echo "ASTRALOID_HOME=$HOME/.cache/astraloid" >> "$GITHUB_ENV"
+              echo "ASTRALOID_HOME=$(dirname "$RUNNER_WORKSPACE")/astraloid" >> "$GITHUB_ENV"
           fi
       - name: Check the runner environment
         run: ./astraloid precheck

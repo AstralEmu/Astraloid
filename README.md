@@ -55,7 +55,7 @@ self-hosted runner: every job runs there, no GitHub-hosted minutes are used. The
 so a fork must not reach it. Workflow permissions are read-only except for the
 disabled release job.
 
-The `ASTRALOID_HOME` repository variable names an absolute persistent directory on the runner with room for the tree (400 GiB free on the first run). Without it the workflow uses `~/.cache/astraloid` of the runner's user, so move it with the variable if that disk is too small; the precheck fails with the free space it found. Each build
+The `ASTRALOID_HOME` repository variable names an absolute persistent directory on the runner with room for the tree (400 GiB free on the first run). Without it the workflow uses an `astraloid` directory next to the runner's checkout directory (visible to the container engine, which the home of the runner user was not), so set the variable if that disk is too small; the precheck fails with the free space it found. Each build
 uploads the ROM zip, `build-info.txt`, `SHA256SUMS` and `manifest-synced.xml`
 (the `repo manifest -r` of the synced revisions). The build fails loudly when
 LineageOS stops including `vendor/extra`, when a project of
