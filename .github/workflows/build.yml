@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 name: build
 # Never add pull_request here: this is a public repository and the build job runs
-# on a self-hosted runner, where a fork could execute arbitrary code.
+# on a self-hosted runner, where a fork could execute arbitrary code. Push triggers are
+# safe: only people with write access can push a branch to this repository.
+# Working branches (feature/fix/chore/refactor/docs/infra) run the tests and the lint on
+# every push; the ROM build runs on main, on the schedule, and on demand for any branch:
+#   gh workflow run build --ref <branch>
 on:
   workflow_dispatch:
     inputs:
@@ -12,14 +16,14 @@ on:
   schedule:
     - cron: "0 3 * * 6"
   push:
-    branches: [main]
+    branches: [main, 'feature/**', 'fix/**', 'chore/**', 'refactor/**', 'docs/**', 'infra/**']
 
 permissions:
   contents: read
 
 concurrency:
-  group: build
-  cancel-in-progress: false
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
@@ -51,6 +55,7 @@ jobs:
 
   rom:
     needs: [test, lint]
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
     runs-on: [self-hosted, astraloid]
     timeout-minutes: 1440
     env:
