@@ -56,7 +56,9 @@ jobs:
   rom:
     needs: [test, lint]
     if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
-    runs-on: [self-hosted, astraloid]
+    # The runner's labels come from the ASTRALOID_RUNNER_LABELS repository variable (a JSON
+    # array); the default matches a runner registered with its default labels.
+    runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
     timeout-minutes: 1440
     env:
       ASTRALOID_HOME: ${{ vars.ASTRALOID_HOME }}

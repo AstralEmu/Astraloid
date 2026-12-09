@@ -26,7 +26,7 @@ Builds are signed with the public AOSP test keys: for development only.
 ## CI
 
 `.github/workflows/build.yml` runs the host tests and lint, then the build on a
-self-hosted runner labelled `astraloid`. The repository never triggers on
+self-hosted runner. Its labels come from the `ASTRALOID_RUNNER_LABELS` repository variable (a JSON array; default `["self-hosted","linux","x64"]`, the labels of a runner registered with its defaults). The repository never triggers on
 `pull_request`: the build executes on that runner and this repository is public,
 so a fork must not reach it. Workflow permissions are read-only except for the
 disabled release job.
