@@ -66,6 +66,29 @@ remove_broken_project_gits "$tmp/tree-gits" 2>/dev/null
 [ -f "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git/HEAD" ] || die "a valid object directory was removed"
 remove_broken_project_gits "$tmp/no-such-tree"
 
+# ccache: enabled with the requested size, refused when absent or when the size is not a number.
+mkdir -p "$tmp/ccbin"
+cat > "$tmp/ccbin/ccache" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$CC_LOG"
+SH
+chmod +x "$tmp/ccbin/ccache"
+cat > "$tmp/cc-enabled.sh" <<'SH'
+source "$1"
+setup_ccache 7
+printf '%s %s %s' "$USE_CCACHE" "$CCACHE_EXEC" "$CCACHE_DIR"
+SH
+cc_out=$(env CC_LOG="$tmp/cc.log" HOME="$tmp/cchome" PATH="$tmp/ccbin:$PATH" bash "$tmp/cc-enabled.sh" "$root/scripts/lib.sh")
+check "ccache environment" "$cc_out" "1 $tmp/ccbin/ccache $tmp/cchome/.ccache"
+check "ccache size" "$(cat "$tmp/cc.log")" "--max-size 7G"
+expect_failure "ccache size not a number" "positive number of GiB" setup_ccache seven
+cat > "$tmp/cc-missing.sh" <<'SH'
+source "$1"
+setup_ccache 7
+SH
+expect_failure "ccache missing" "ccache is not installed" \
+    env PATH="$tmp/no-such-bin" /usr/bin/bash "$tmp/cc-missing.sh" "$root/scripts/lib.sh"
+
 cat > "$tmp/proxy-check.sh" <<'SH'
 source "$1"
 container_proxy_args

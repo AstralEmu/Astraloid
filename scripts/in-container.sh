@@ -60,7 +60,7 @@ do_sync() {
             --git-lfs --depth=1 --no-clone-bundle
     fi
     apply_overlay /astraloid /tree
-    retry_network "${ASTRALOID_SYNC_ATTEMPTS:-5}" "${ASTRALOID_SYNC_RETRY_DELAY:-60}" repo_sync
+    retry_network "${ASTRALOID_SYNC_ATTEMPTS:-8}" "${ASTRALOID_SYNC_RETRY_DELAY:-60}" repo_sync
     verify_overlay_include /tree
     verify_tree_projects /astraloid/manifests/astraloid.xml /tree
     write_synced_manifest /tree /tree/.repo/astraloid-synced.xml
@@ -79,6 +79,7 @@ do_build() {
     bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps \
         || die "cannot fetch the preinstalled apps"
     build_ui
+    setup_ccache "${ASTRALOID_CCACHE_GIB:-50}"
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
     # envsetup.sh reads unset variables and returns non-zero internally.
     set +e
@@ -131,6 +132,7 @@ do_module() {
         build_ui
     fi
 
+    setup_ccache "${ASTRALOID_CCACHE_GIB:-50}"
     jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
     # envsetup.sh reads unset variables and returns non-zero internally.
     set +e
