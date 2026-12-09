@@ -79,6 +79,7 @@ assert pp.get('package') == 'com.thor.assistant'
 assert {p.get('name') for p in pp.findall('permission')} == {
     'android.permission.REBOOT',
     'android.permission.SYSTEM_ALERT_WINDOW',
+    'android.permission.WRITE_SECURE_SETTINGS',
     'android.permission.WRITE_SETTINGS',
 }
 dflt = ET.parse(app + '/permissions/default-permissions-thor-assistant.xml').getroot()
