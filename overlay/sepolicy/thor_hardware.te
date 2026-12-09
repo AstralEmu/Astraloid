@@ -4,7 +4,9 @@
 # be extended from this repository, so the helper hands pwm1 to the system UID
 # once per boot.
 
-type thor_hardware, domain;
+# coredomain: the binary is a system_file_type (system_ext), and domain.te
+# neverallows entrypoint on it for any domain outside coredomain.
+type thor_hardware, domain, coredomain;
 type thor_hardware_exec, exec_type, file_type, system_file_type;
 
 init_daemon_domain(thor_hardware)

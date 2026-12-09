@@ -68,9 +68,12 @@ public class ThorAssistantService extends Service {
 
         dbgReceiver = new DebugReceiver(mappingEngine, topOverlay, overlay.getBridge(), overlay);
         // The debug receiver evaluates JavaScript and drives the overlays: restrict it
-        // to ADB shell (DUMP) so no third-party app can reach it.
+        // to ADB shell (DUMP) so no third-party app can reach it. The app targets the
+        // current SDK, so the export state is mandatory for a non-system action
+        // (BroadcastController.registerReceiverWithFeatureTraced); EXPORTED keeps the
+        // shell reachable, the DUMP permission is the access control.
         registerReceiver(dbgReceiver, new IntentFilter(ACTION_DEBUG),
-            android.Manifest.permission.DUMP, null);
+            android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
 
         // Hide overlays while the screensaver is active so they don't occlude it.
         dreamReceiver = new DreamReceiver(overlay, topOverlay);

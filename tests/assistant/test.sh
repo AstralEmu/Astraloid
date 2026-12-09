@@ -79,6 +79,7 @@ assert pp.get('package') == 'com.thor.assistant'
 assert {p.get('name') for p in pp.findall('permission')} == {
     'android.permission.REBOOT',
     'android.permission.SYSTEM_ALERT_WINDOW',
+    'android.permission.WRITE_SECURE_SETTINGS',
     'android.permission.WRITE_SETTINGS',
 }
 dflt = ET.parse(app + '/permissions/default-permissions-thor-assistant.xml').getroot()
@@ -100,6 +101,7 @@ lacks "$js" 'pm.reboot("shutdown")' 'ThorJsBridge'
 lacks "$js" 'reboot -p' 'ThorJsBridge'
 lacks "$js" '"/product/bin/su", "-c"' 'ThorJsBridge'
 has "$svc" 'ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE' 'ThorAssistantService'
+has "$svc" 'android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);' 'ThorAssistantService'
 has "$svc" 'ActivityTaskManager.getInstance().registerTaskStackListener' 'ThorAssistantService'
 has "$svc" 'onTaskMovedToFront' 'ThorAssistantService'
 has "$svc" 'taskInfo.topActivity' 'ThorAssistantService'
@@ -250,6 +252,7 @@ for want in \
 done
 lacks "$appte" 'sysfs:dir r_dir_perms' 'thor_assistant.te'
 lacks "$appte" 'sysfs_leds:dir search' 'thor_assistant.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'type thor_hardware, domain, coredomain;' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'init_daemon_domain(thor_hardware)' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'r_dir_file(thor_hardware, thor_sysfs_hwmon)' 'thor_hardware.te'
 lacks "$root/overlay/sepolicy/thor_hardware.te" 'sysfs:dir r_dir_perms' 'thor_hardware.te'
