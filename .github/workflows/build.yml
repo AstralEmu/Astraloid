@@ -25,7 +25,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # The Thor Assistant UI test builds the bundle with Vite 8.
@@ -41,7 +41,7 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: shellcheck
@@ -57,7 +57,7 @@ jobs:
       ASTRALOID_HOME: ${{ vars.ASTRALOID_HOME }}
       ASTRALOID_REQUIRE_PERSISTENT_HOME: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
