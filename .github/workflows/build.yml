@@ -124,15 +124,21 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: rom
           path: dist
       - name: Verify the checksums
         run: (cd dist && sha256sum --check --strict SHA256SUMS)
+      - name: Split the assets below the 2 GiB release asset limit
+        # Writes the parts, SHA256SUMS and SHA256SUMS.whole; scripts/reassemble.sh rebuilds the ROM.
+        run: scripts/split-release.sh dist release-assets
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.release_tag }}
-        run: gh release create "$TAG" dist/* --title "$TAG" --notes-file dist/build-info.txt
+        run: gh release create "$TAG" release-assets/* --title "$TAG" --notes-file release-assets/build-info.txt
