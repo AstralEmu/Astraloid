@@ -45,9 +45,9 @@ for path in "${paths[@]}"; do
         || die "artifact not found: $host (run ./astraloid module $name first)"
 done
 
-state=$("$ADB" get-state 2>/dev/null || true)
-[ "$state" = device ] \
-    || die "no adb device: connect the Thor console with USB debugging enabled (adb get-state: ${state:-no output})"
+if ! state=$("$ADB" get-state 2>/dev/null) || [ "$state" != device ]; then
+    die "no adb device: connect the Thor console with USB debugging enabled (adb get-state: ${state:-no output})"
+fi
 
 root_output=$("$ADB" root 2>&1) || die "adb root failed: $root_output"
 "$ADB" wait-for-device >/dev/null 2>&1 || die "the device disappeared after adb root"
@@ -67,9 +67,10 @@ for path in "${paths[@]}"; do
     partitions[${rest%%/*}]=1
 done
 for partition in "${!partitions[@]}"; do
-    writable=$("$ADB" shell "touch /$partition/.astraloid-write-test && rm -f /$partition/.astraloid-write-test && echo writable" 2>/dev/null || true)
-    [ "$writable" = writable ] \
-        || die "adb remount refused: /$partition is still read-only (run adb disable-verity, reboot, then retry)"
+    if ! writable=$("$ADB" shell "touch /$partition/.astraloid-write-test && rm -f /$partition/.astraloid-write-test && echo writable" 2>/dev/null) \
+        || [ "$writable" != writable ]; then
+        die "adb remount refused: /$partition is still read-only (run adb disable-verity, reboot, then retry)"
+    fi
 done
 
 for index in "${!paths[@]}"; do
@@ -97,17 +98,25 @@ restart_app() {
             esac
         done
         [ -n "$apk" ] || die "cannot find the installed APK of $name to resolve its package"
-        pkg=$("$ADB" shell pm list packages -f 2>/dev/null | tr -d '\r' \
-            | awk -F= -v wanted="package:$apk" '$1 == wanted { print $2; exit }' || true)
-        [ -n "$pkg" ] || die "cannot determine the package installed at $apk"
+        if ! pkg=$("$ADB" shell pm list packages -f 2>/dev/null | tr -d '\r' \
+            | awk -F= -v wanted="package:$apk" '$1 == wanted { print $2; exit }') || [ -z "$pkg" ]; then
+            die "cannot determine the package installed at $apk"
+        fi
     fi
-    activity=$("$ADB" shell cmd package resolve-activity --brief "$pkg" 2>/dev/null \
-        | tr -d '\r' | tail -n 1 || true)
+    # resolve-activity fails for a package without a launcher activity: that is a
+    # normal answer here (handled by the empty case below), not an error.
+    if ! activity=$("$ADB" shell cmd package resolve-activity --brief "$pkg" 2>/dev/null \
+        | tr -d '\r' | tail -n 1); then
+        activity=
+    fi
     case $activity in
         ''|*"No activity found"*|*"Error"*)
             # force-stop marks the package stopped and blocks its receivers; a
             # killed process lets the system restart the sticky services.
-            pids=$("$ADB" shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true)
+            # pidof exits 1 when the process is not running: that is a normal answer.
+            if ! pids=$("$ADB" shell pidof "$pkg" 2>/dev/null | tr -d '\r'); then
+                pids=
+            fi
             if [ -z "$pids" ]; then
                 printf 'restarted: %s (not running; the next start loads the new build)\n' "$pkg"
                 return
@@ -116,7 +125,9 @@ restart_app() {
                 || die "cannot restart the app process $pkg"
             now=
             for _ in 1 2 3 4 5; do
-                now=$("$ADB" shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true)
+                if ! now=$("$ADB" shell pidof "$pkg" 2>/dev/null | tr -d '\r'); then
+                    now=
+                fi
                 [ "$now" != "$pids" ] && break
                 sleep 1
             done
