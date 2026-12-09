@@ -112,3 +112,20 @@ write_synced_manifest() { # <tree> <output>
     ( cd "$1" && repo manifest -r -o "$2" ) \
         || die "repo manifest -r failed: cannot record the synced revisions"
 }
+
+# The Thor product. The build entry point and the deploy helper share this
+# single default; ASTRALOID_DEVICE overrides it.
+default_device() { printf '%s\n' "${ASTRALOID_DEVICE:-odin2thor}"; }
+
+# ASTRALOID_HOME default, shared by the entry point and the deploy helper.
+default_astraloid_home() { printf '%s\n' "${ASTRALOID_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/astraloid}"; }
+
+# Product output directory of the configured build.
+product_out_dir() { # <astraloid home>
+    printf '%s/tree/out/target/product/%s\n' "$1" "$(default_device)"
+}
+
+# Records of an overlay module: installed files, package, init service.
+module_info() { # <repository> <module>
+    python3 "$1/scripts/module-info.py" "$1" "$2"
+}

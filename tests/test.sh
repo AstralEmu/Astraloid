@@ -142,7 +142,8 @@ for script in "$root/astraloid" "$root"/scripts/*.sh; do bash -n "$script"; done
 if command -v shellcheck >/dev/null; then
     shellcheck -x "$root/astraloid" "$root"/scripts/*.sh "$root/tests/test.sh" \
         "$root"/tests/assistant/*.sh "$root"/tests/input/*.sh \
-        "$root"/tests/media/*.sh "$root"/tests/defaults/*.sh
+        "$root"/tests/media/*.sh "$root"/tests/defaults/*.sh \
+        "$root"/tests/devloop/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
@@ -157,5 +158,8 @@ bash "$root/tests/media/test.sh"
 # Old module system defaults (L20).
 bash "$root/tests/defaults/test.sh"
 bash "$root/tests/apps/test.sh"
+
+# Incremental module build and adb deploy (L27).
+bash "$root/tests/devloop/test.sh"
 
 echo "tests passed"

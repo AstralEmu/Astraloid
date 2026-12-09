@@ -297,12 +297,25 @@ has "$root/container/Containerfile" 'apt-get install -y --no-install-recommends 
 has "$root/scripts/in-container.sh" 'npm ci --no-audit --no-fund' 'in-container.sh'
 has "$root/scripts/in-container.sh" 'npm run build' 'in-container.sh'
 has "$root/scripts/in-container.sh" 'major < 22 || (major == 22 && minor < 12)' 'in-container.sh'
-mapfile -t lines < <(grep -n -e '^    build_ui$' -e 'apply_overlay /astraloid /tree' -e 'm -j' "$root/scripts/in-container.sh")
-build_line=$(printf '%s\n' "${lines[@]}" | awk -F: '$2 == "    build_ui" { print $1 }')
-overlay_line=$(printf '%s\n' "${lines[@]}" | awk -F: '$2 ~ /apply_overlay/ { print $1 }' | tail -1)
-m_line=$(printf '%s\n' "${lines[@]}" | awk -F: '$2 ~ /m -j/ { print $1 }')
-(( overlay_line < build_line && build_line < m_line )) \
-    || die "build_ui must run after apply_overlay and before m ($overlay_line/$build_line/$m_line)"
+# Every build path that can build the assistant must refresh the UI bundles
+# after apply_overlay and before m: do_build for the ROM, do_module for the
+# incremental dev loop.
+python3 - "$root/scripts/in-container.sh" <<'PY'
+import re
+import sys
+
+text = open(sys.argv[1], encoding="utf-8").read()
+for function in ("do_build", "do_module"):
+    match = re.search(r"^%s\(\) \{\n(.*?)^\}" % function, text, re.M | re.S)
+    if match is None:
+        raise SystemExit("%s is missing from in-container.sh" % function)
+    body = match.group(1)
+    overlay = body.rfind("apply_overlay /astraloid /tree")
+    ui = body.find("build_ui")
+    build = body.find("m -j")
+    if not (-1 < overlay < ui < build):
+        raise SystemExit("%s: build_ui must run after apply_overlay and before m" % function)
+PY
 
 # Build-only tooling is a devDependency; the lockfile agrees.
 python3 - "$app/ui" <<'PY'

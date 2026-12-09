@@ -6,6 +6,7 @@ set -eo pipefail
 source /astraloid/scripts/lib.sh
 
 step=${1:?step}
+name=${2:-}
 cd /tree
 
 # repo insists on an identity; this one never reaches any commit of ours.
@@ -88,9 +89,63 @@ do_build() {
     m -j"$jobs" bacon
 }
 
+# Build one overlay module incrementally in the existing tree (m <module>).
+# The installed files are derived from the module's Android.bp, so the deploy
+# helper on the host uses the same records.
+do_module() {
+    local module=${1:-} records bp dir script jobs key mode path
+    [ -n "$module" ] || die "module requires a name"
+    [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
+    apply_overlay /astraloid /tree
+    verify_overlay_include /tree
+    verify_tree_projects /astraloid/manifests/astraloid.xml /tree
+    [ -f /tree/.repo/astraloid-synced.xml ] \
+        || write_synced_manifest /tree /tree/.repo/astraloid-synced.xml
+    verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
+
+    records=$(python3 /astraloid/scripts/module-info.py /astraloid "$module") \
+        || die "cannot resolve the overlay module $module"
+    # apply_overlay removed the downloads of a fetched prebuilt module: run the
+    # fetch-*.sh script that sits next to its Android.bp before Soong reads it.
+    bp=$(printf '%s\n' "$records" | awk -F '\t' '$1 == "BP" { print $2; exit }')
+    if [ -n "$bp" ]; then
+        dir=$(dirname -- "$bp")
+        case $dir in
+            overlay/*)
+                for script in "/astraloid/$dir"/fetch-*.sh; do
+                    [ -f "$script" ] || continue
+                    bash "$script" "/tree/vendor/extra/${dir#overlay/}" \
+                        || die "cannot fetch the prebuilt sources of $module"
+                done
+                ;;
+        esac
+    fi
+    # A module whose directory holds a ui/package.json needs the generated UI.
+    if printf '%s\n' "$records" | awk -F '\t' '$1 == "UI" { found = 1 } END { exit !found }'; then
+        build_ui
+    fi
+
+    jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
+    # envsetup.sh reads unset variables and returns non-zero internally.
+    set +e
+    # shellcheck source=/dev/null
+    source build/envsetup.sh
+    breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
+    set -e
+    m -j"$jobs" "$module" || die "incremental build of $module failed"
+
+    while IFS=$'\t' read -r key mode path; do
+        [ "$key" = INSTALL ] || continue
+        [ -f "$ANDROID_PRODUCT_OUT/${path#/}" ] \
+            || die "the build did not produce ${path#/}: check the install rules of $module"
+        printf 'built: %s (mode %s)\n' "$path" "$mode"
+    done <<< "$records"
+}
+
 case $step in
     sync) do_sync ;;
     build) do_build ;;
+    module) do_module "$name" ;;
     all) do_sync; do_build ;;
     *) die "unknown step: $step" ;;
 esac

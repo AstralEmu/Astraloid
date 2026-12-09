@@ -23,6 +23,30 @@ The same command runs in CI. Settings are environment variables:
 
 Builds are signed with the public AOSP test keys: for development only.
 
+## Dev loop
+
+Build one overlay module incrementally in the existing tree, then push it to a
+connected Thor console without rebuilding the ROM image:
+
+    ./astraloid module ThorAssistant   # m ThorAssistant in the build container
+    ./astraloid deploy ThorAssistant   # adb root, remount, push, restart
+
+`module` takes a Soong module name declared in `overlay/**/Android.bp`. The
+installed device path is derived from that file, so a new module works without
+editing the scripts. `deploy` also runs standalone as
+`scripts/deploy-module.sh <module>`.
+
+The console must be connected with USB debugging enabled. `deploy` runs
+`adb root`, `adb remount`, pushes every installed file of the module
+(including its required permission files) to the derived path, and restarts
+the app (starting its launcher activity, or killing its process when it has
+none) or the init service. It fails with a clear message when adb reports no
+device, when root is refused (production build), or when `adb remount` is
+refused: run `adb disable-verity` once, reboot, then retry. A changed init
+`.rc`, permission XML or app manifest still needs a reboot; replacing a binary
+or APK body restarts live. `ADB` overrides the adb binary. See
+`docs/dev-loop.md`.
+
 ## CI
 
 `.github/workflows/build.yml` runs the host tests and lint, then the build on a
