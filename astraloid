@@ -1,13 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Single entry point for local builds and CI: ./astraloid [sync|build|all]
+# Single entry point for local builds and CI: ./astraloid [sync|build|all|precheck|module <name>|deploy <name>]
 set -euo pipefail
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/lib.sh
 source "$repo_dir/scripts/lib.sh"
 
 step=${1:-all}
-case $step in sync|build|all|precheck) ;; *) die "usage: $0 [sync|build|all|precheck]" ;; esac
+extra=()
+case $step in
+    sync|build|all|precheck) ;;
+    module)
+        [ "$#" -eq 2 ] || die "usage: $0 module <module>"
+        module_info "$repo_dir" "$2" >/dev/null || exit 1
+        extra=("$2")
+        ;;
+    deploy)
+        [ "$#" -eq 2 ] || die "usage: $0 deploy <module>"
+        exec bash "$repo_dir/scripts/deploy-module.sh" "$2"
+        ;;
+    *) die "usage: $0 [sync|build|all|precheck|module <module>|deploy <module>]" ;;
+esac
 
 # CI sets ASTRALOID_REQUIRE_PERSISTENT_HOME=1: a self-hosted build must reuse
 # its 400 GB tree instead of silently starting from an ephemeral cache.
@@ -15,7 +28,7 @@ if [ -z "${ASTRALOID_HOME:-}" ]; then
     if [ "${ASTRALOID_REQUIRE_PERSISTENT_HOME:-0}" = 1 ]; then
         die "ASTRALOID_HOME must point to a persistent directory (CI: set the ASTRALOID_HOME repository variable)"
     fi
-    ASTRALOID_HOME=${XDG_CACHE_HOME:-$HOME/.cache}/astraloid
+    ASTRALOID_HOME=$(default_astraloid_home)
 fi
 case $ASTRALOID_HOME in
     /*) ;;
@@ -75,9 +88,9 @@ exec "${awake[@]}" "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}
     -e HOME=/home/build -e USER=build \
     -e ASTRALOID_VERSION="$version" \
     -e ASTRALOID_BRANCH="${ASTRALOID_BRANCH:-lineage-24.0}" \
-    -e ASTRALOID_DEVICE="${ASTRALOID_DEVICE:-odin2thor}" \
+    -e ASTRALOID_DEVICE="$(default_device)" \
     -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}" \
     -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-8}" \
     -e ASTRALOID_JOBS="${ASTRALOID_JOBS:-}" \
     -e ASTRALOID_CPUS="$cpus" \
-    "$image" /astraloid/scripts/in-container.sh "$step"
+    "$image" /astraloid/scripts/in-container.sh "$step" "${extra[@]}"
