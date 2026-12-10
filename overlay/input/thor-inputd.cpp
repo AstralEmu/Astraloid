@@ -59,6 +59,9 @@ constexpr const char* kServiceName = "thor.input";
 constexpr size_t kMaxQueuedLines = 4096;
 constexpr auto kTickPeriod = std::chrono::milliseconds(16);
 constexpr auto kReconnectPeriod = std::chrono::seconds(1);
+/* A layout reload is 'l' followed by one transaction per entry: wait this long
+ * before removing the keyboard so a reload does not unplug and replug it. */
+constexpr auto kKeyboardLinger = std::chrono::milliseconds(200);
 
 /* Linux input/uinput ioctls, derived from the ABI structs in input.h instead of
  * hardcoded numbers so the values stay correct if the struct layout is checked
@@ -274,7 +277,9 @@ void gp_destroy() {
     close_device(&g_gp_fd);
 }
 
-/* Virtual keyboard for key-mapping mode. */
+/* Virtual keyboard for key-mapping mode. Android treats it as a hardware
+ * keyboard (configuration change, no touch keyboard by default), so it only
+ * exists while the loaded layout binds a key. */
 int kb_open() {
     g_kb_fd = open_uinput();
     if (g_kb_fd < 0) return -1;
@@ -424,6 +429,7 @@ private:
     void try_reconnect();
     void prime_abs_entries();
     void set_grab(int on);
+    void sync_keyboard(bool commands_applied);
     void destroy_devices();
 
     std::mutex state_mutex_;
@@ -443,6 +449,8 @@ private:
     std::string pad_path_;
     struct pad_caps pad_caps_;
     std::chrono::steady_clock::time_point next_reconnect_;
+    bool keyboard_unused_ = false;
+    std::chrono::steady_clock::time_point keyboard_deadline_;
 };
 
 MappingSession::StartResult MappingSession::start(const std::string& event_path,
@@ -464,7 +472,6 @@ MappingSession::StartResult MappingSession::start(const std::string& event_path,
         return StartResult::kNoDevices;
     }
     mapping_.have_touch = 1;
-    mapping_.have_kb = kb_open() == 0;
     mapping_.have_ms = ms_open() == 0;
 
     explicit_path_ = event_path;
@@ -493,6 +500,7 @@ MappingSession::StartResult MappingSession::start(const std::string& event_path,
     }
     quit_ = false;
     grabbed_ = 0;
+    keyboard_unused_ = false;
     stop_requested_ = false;
     stopping_ = false;
     next_reconnect_ = std::chrono::steady_clock::now() + kReconnectPeriod;
@@ -549,6 +557,7 @@ void MappingSession::loop() {
             }
         }
         if (quit_ || stop_requested_.load()) break;
+        sync_keyboard(!pending.empty());
 
         auto now = std::chrono::steady_clock::now();
         if (pad_fd_ < 0 && now >= next_reconnect_) {
@@ -678,6 +687,28 @@ void MappingSession::set_grab(int on) {
     grabbed_ = mapping_.grab_want;
 }
 
+/* Creation is attempted only after new commands, so a failing uinput is not
+ * retried (and logged) on every tick. */
+void MappingSession::sync_keyboard(bool commands_applied) {
+    if (mapping_needs_keyboard(&mapping_)) {
+        keyboard_unused_ = false;
+        if (g_kb_fd >= 0 || !commands_applied) return;
+        mapping_.have_kb = kb_open() == 0;
+        if (!mapping_.have_kb) ALOGW("cannot create the virtual keyboard");
+        return;
+    }
+    if (g_kb_fd < 0) return;
+    auto now = std::chrono::steady_clock::now();
+    if (!keyboard_unused_) {
+        keyboard_unused_ = true;
+        keyboard_deadline_ = now + kKeyboardLinger;
+    } else if (now >= keyboard_deadline_) {
+        kb_destroy();
+        mapping_.have_kb = 0;
+        keyboard_unused_ = false;
+    }
+}
+
 void MappingSession::destroy_devices() {
     touch_destroy();
     gp_destroy();
@@ -687,9 +718,11 @@ void MappingSession::destroy_devices() {
     grabbed_ = 0;
 }
 
-class ThorInputService final : public thor::input::BnThorInput {
+class ThorInputService final : public thor::input::BnThorInput,
+                               public android::IBinder::DeathRecipient {
 public:
-    android::binder::Status start(const std::string& event_path, int32_t width,
+    android::binder::Status start(const android::sp<android::IBinder>& client,
+                                  const std::string& event_path, int32_t width,
                                   int32_t height) override {
         android::binder::Status permission = require_permission();
         if (!permission.isOk()) return permission;
@@ -705,8 +738,23 @@ public:
                     "panel dimensions out of range");
         }
 
+        if (client == nullptr) {
+            return android::binder::Status::fromExceptionCode(
+                    android::binder::Status::EX_ILLEGAL_ARGUMENT,
+                    "a client token is required");
+        }
+
+        std::lock_guard<std::mutex> lock(client_mutex_);
         switch (session_.start(event_path, width, height)) {
             case MappingSession::StartResult::kOk:
+                release_client();
+                if (client->linkToDeath(this) != android::OK) {
+                    session_.stop();
+                    return android::binder::Status::fromExceptionCode(
+                            android::binder::Status::EX_ILLEGAL_STATE,
+                            "cannot watch the client process");
+                }
+                client_ = client;
                 return android::binder::Status::ok();
             case MappingSession::StartResult::kAlreadyRunning:
                 return android::binder::Status::fromExceptionCode(
@@ -748,7 +796,9 @@ public:
     android::binder::Status stop() override {
         android::binder::Status permission = require_permission();
         if (!permission.isOk()) return permission;
+        std::lock_guard<std::mutex> lock(client_mutex_);
         session_.stop();
+        release_client();
         return android::binder::Status::ok();
     }
 
@@ -759,7 +809,24 @@ public:
         return android::binder::Status::ok();
     }
 
+    /* A client that dies without stop() must not leave the pad grabbed and the
+     * virtual devices plugged. A late notice from a replaced client is ignored. */
+    void binderDied(const android::wp<android::IBinder>& who) override {
+        std::lock_guard<std::mutex> lock(client_mutex_);
+        if (client_ == nullptr || who != android::wp<android::IBinder>(client_)) return;
+        ALOGW("client died; stopping its mapping session");
+        session_.stop();
+        client_ = nullptr;
+    }
+
 private:
+    /* Caller holds client_mutex_. */
+    void release_client() {
+        if (client_ == nullptr) return;
+        client_->unlinkToDeath(this);
+        client_ = nullptr;
+    }
+
     static android::binder::Status require_permission() {
         pid_t pid = android::IPCThreadState::self()->getCallingPid();
         uid_t uid = android::IPCThreadState::self()->getCallingUid();
@@ -772,6 +839,8 @@ private:
                 "com.thor.assistant.permission.CONTROL_INPUT is required");
     }
 
+    std::mutex client_mutex_;
+    android::sp<android::IBinder> client_;
     MappingSession session_;
 };
 

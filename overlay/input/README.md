@@ -98,6 +98,30 @@ The runtime path is now `thor-inputd`, a system_ext native service. It replaces
 - The daemon never reads `/data/adb`, never invokes `su`, and never opens a
   caller-supplied path other than a validated event node.
 
+### Virtual keyboard and the touch keyboard
+
+An alphabetic uinput device is a hardware keyboard to Android: the
+configuration becomes `qwerty`
+(`DisplayContent#computeScreenConfiguration`) and the touch keyboard is hidden
+(`InputMethodService#onEvaluateInputViewShown`). Therefore:
+
+- the daemon creates `Thor Virtual Keyboard` only while the loaded layout has a
+  `k` entry, and removes it 200 ms after the last one is gone (a reload is
+  sent line by line) or at once when the session stops;
+- while such a layout is loaded, Thor Assistant sets
+  `Settings.Secure.show_ime_with_hard_keyboard` to 1 (`ImeOverride`), then
+  restores the user's value, also at its next start after a crash. A value the
+  user changed in between is kept.
+
+The other virtual devices stay for the whole session: the touchscreen, gamepad
+and mouse are not alphabetic keyboards, so they do not change that part of the
+configuration.
+
+### Client death
+
+`start()` takes a binder token owned by the caller. The daemon links a death
+recipient to it and stops the session when the caller process dies.
+
 ### Client change (ThorMappingEngine.java, not applied here)
 
 `overlay/thor-assistant` still contains the `su` engine. The exact change is:
@@ -148,13 +172,13 @@ The runtime path is now `thor-inputd`, a system_ext native service. It replaces
            }
            input = IThorInput.Stub.asInterface(binder);
            try {
-               input.start("", RAW_W, RAW_H);  // empty path: discovery
+               input.start(clientToken, "", RAW_W, RAW_H);  // empty path: discovery
                input.sendLine("t 0 0 0 " + RAW_W + " " + RAW_H);
            } catch (RemoteException first) {
                // A session left by a previous app process: replace it once.
                try {
                    input.stop();
-                   input.start("", RAW_W, RAW_H);
+                   input.start(clientToken, "", RAW_W, RAW_H);
                    input.sendLine("t 0 0 0 " + RAW_W + " " + RAW_H);
                } catch (RemoteException second) {
                    Log.e(TAG, "cannot start the input session", second);
@@ -205,18 +229,13 @@ The runtime path is now `thor-inputd`, a system_ext native service. It replaces
    With the old `g 0\nl\n` order, an event read between the two calls could
    still fire a stale mapping.
 
-Known limitations: the daemon has no binder death recipient, so a session
-survives a killed client until the next `start()` (which replaces it) or
-`stop()`. Only a holder of the signature permission can drive that session.
-A signature permission is granted to any app signed with the platform
-certificate that requests it; the daemon does not pin the caller package. If
-the platform key is shared with apps that must not control input, add a
-package/UID allowlist to `start()`.
+Known limitation: a signature permission is granted to any app signed with the
+platform certificate that requests it; the daemon does not pin the caller
+package. If the platform key is shared with apps that must not control input,
+add a package/UID allowlist to `start()`.
 
 Residual: no ROM build was run, so the SELinux policy and init rc are checked
-against the AOSP conventions but not compiled by `checkpolicy`. the daemon has no binder death recipient, so a session
-survives a killed client until the next `start()` (which replaces it) or
-`stop()`. Only a holder of the signature permission can drive that session.
+against the AOSP conventions but not compiled by `checkpolicy`.
 
 ### Diagnostic helper
 

@@ -2,6 +2,7 @@ package com.thor.assistant;
 
 import android.content.Context;
 import android.graphics.Point;
+import android.os.Binder;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.ServiceManager;
@@ -20,6 +21,9 @@ public class ThorMappingEngine {
     private static final String TAG = "ThorMapping";
 
     private final Context context;
+    private final ImeOverride imeOverride;
+    /** Dies with this process, which makes the daemon end the session. */
+    private final IBinder  clientToken = new Binder();
     private IThorInput     input;
     private String         currentPkg = "";
     private boolean        grabActive = false;
@@ -27,6 +31,8 @@ public class ThorMappingEngine {
 
     public ThorMappingEngine(Context ctx) {
         this.context = ctx;
+        this.imeOverride = new ImeOverride(new SecureImeStore(ctx));
+        imeOverride.update(false);  // restore what a dead process left overridden
         startService();
     }
 
@@ -54,15 +60,15 @@ public class ThorMappingEngine {
             return;
         }
         try {
-            input.start("", size.x, size.y);  // empty path: discovery
+            input.start(clientToken, "", size.x, size.y);  // empty path: discovery
             input.sendLine("t 0 0 0 " + size.x + " " + size.y);
-        } catch (RemoteException first) {
+        } catch (RemoteException | IllegalStateException first) {
             // A session left by a previous app process: replace it once.
             try {
                 input.stop();
-                input.start("", size.x, size.y);
+                input.start(clientToken, "", size.x, size.y);
                 input.sendLine("t 0 0 0 " + size.x + " " + size.y);
-            } catch (RemoteException second) {
+            } catch (RemoteException | RuntimeException second) {
                 Log.e(TAG, "cannot start the input session", second);
                 try { input.stop(); } catch (RemoteException ignored) {}
                 input = null;
@@ -90,6 +96,7 @@ public class ThorMappingEngine {
             input = null;
         }
         grabActive = false;
+        imeOverride.update(false);
     }
 
     public synchronized boolean isRunning() {
@@ -153,6 +160,7 @@ public class ThorMappingEngine {
         if (!normDpad) sb.append("opt norm 0\n");
         for (MappingEntry e : entries) sb.append(e.toProtocolLine()).append('\n');
         if (!grabActive) sb.append("g 1\n");
+        imeOverride.update(input != null && entries.stream().anyMatch(e -> e.mode == 'k'));
         sendBatch(sb.toString());
         grabActive = true;
         Log.d(TAG, "layout loaded: " + entries.size() + " entries, normDpad=" + normDpad);
@@ -165,6 +173,7 @@ public class ThorMappingEngine {
         } else {
             sendBatch("c\nl\n");
         }
+        imeOverride.update(false);
         Log.d(TAG, "layout unloaded");
     }
 
@@ -180,6 +189,7 @@ public class ThorMappingEngine {
     public synchronized void suspendForEdit() {
         sendBatch("l\ng 0\n");
         grabActive = false;
+        imeOverride.update(false);
     }
 
     /* ---- Layout persistence ---- */

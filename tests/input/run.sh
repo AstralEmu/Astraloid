@@ -19,6 +19,25 @@ echo "[host] compiling pure logic"
     -o "$work/test_mapping"
 "$work/test_mapping"
 
+echo "[host] daemon lifecycle (real thor-inputd.cpp, fake uinput and binder)"
+for unit in daemon_policy mapping discovery; do
+    "$cc" -std=c99 -O2 -Wall -Wextra -Werror -I"$root/overlay/input" \
+        -c "$root/overlay/input/$unit.c" -o "$work/$unit.o"
+done
+"${CXX:-c++}" -std=c++17 -O2 -U_FORTIFY_SOURCE -Wall -Wextra -Werror -pthread \
+    -I"$root/tests/input/stubs" -I"$root/overlay/input" \
+    "$root/tests/input/test_daemon.cpp" \
+    "$work/daemon_policy.o" "$work/mapping.o" "$work/discovery.o" \
+    -Wl,--wrap=open,--wrap=close,--wrap=ioctl,--wrap=opendir \
+    -o "$work/test_daemon"
+"$work/test_daemon"
+
+echo "[host] touch keyboard override"
+javac -Xlint:all -Werror -d "$work/java" \
+    "$root/overlay/thor-assistant/src/com/thor/assistant/ImeOverride.java" \
+    "$root/tests/input/ImeOverrideTest.java"
+java -cp "$work/java" com.thor.assistant.ImeOverrideTest
+
 echo "[host] compiling daemon policy"
 "$cc" -std=c99 -O2 -Wall -Wextra -Werror -I"$root/overlay/input" \
     "$root/tests/input/test_daemon_policy.c" \
