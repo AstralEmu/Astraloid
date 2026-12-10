@@ -64,7 +64,7 @@ expect_failure "upstream recovery logo" "is not the Astraloid one" "$check" "$bu
 cp "$fixture/overlay/branding/recovery/res-xxhdpi/logo_image.png" "$built/recovery/root/res/images/logo_image.png"
 
 mv "$built/recovery/root/res/images/logo_image.png" "$tmp/logo.png"
-expect_failure "recovery logo missing" "the recovery is missing logo_image.png" "$check" "$built" "$fixture"
+expect_failure "recovery logo missing" "the build installed no Astraloid recovery picture" "$check" "$built" "$fixture"
 mv "$tmp/logo.png" "$built/recovery/root/res/images/logo_image.png"
 
 rm "$built/recovery.img"

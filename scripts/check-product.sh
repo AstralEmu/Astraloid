@@ -35,16 +35,22 @@ built_zip=$out/product/media/bootanimation.zip
 [ "$(sha256sum -- "$built_zip" | cut -d' ' -f1)" = "$(sha256sum -- "$source_zip" | cut -d' ' -f1)" ] \
     || die "product/media/bootanimation.zip is not the Astraloid animation: TARGET_BOOTANIMATION did not apply"
 
-# Recovery: every picture of the overlay is in the built ramdisk, byte for byte.
+# Recovery: the built ramdisk carries the Astraloid pictures, byte for byte. Only one
+# density is installed, so a built picture must equal one of our versions of that name.
 art=$repo_dir/overlay/branding/recovery
+images=$out/recovery/root/res/images
 [ -d "$art" ] || die "overlay/branding/recovery is missing"
-for picture in "$art"/res-*/*.png; do
-    density=${picture#"$art"/}
-    name=${density#*/}
-    built_picture=$out/recovery/root/res/images/$name
-    [ -f "$built_picture" ] || die "the recovery is missing $name"
-    cmp -s -- "$picture" "$built_picture" || die "the recovery picture $name is not the Astraloid one"
+[ -d "$images" ] || die "the recovery ramdisk has no images directory"
+branded=0
+for built_picture in "$images"/*.png; do
+    name=${built_picture##*/}
+    ours=$(sha256sum -- "$art"/res-*/"$name" 2>/dev/null | cut -d' ' -f1) || continue
+    [ -n "$ours" ] || continue
+    got=$(sha256sum -- "$built_picture" | cut -d' ' -f1)
+    grep -qx -- "$got" <<< "$ours" || die "the recovery picture $name is not the Astraloid one"
+    branded=$((branded + 1))
 done
+(( branded > 0 )) || die "the build installed no Astraloid recovery picture"
 
 # The images the release publishes must all exist.
 for image in boot dtbo vbmeta vendor_boot recovery; do
