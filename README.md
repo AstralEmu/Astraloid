@@ -89,6 +89,8 @@ unless `TMPDIR` says otherwise.
   built from source; its UI bundles are generated during the build.
 - `manifests/`: device sources added to the LineageOS manifest.
 - `container/`, `scripts/`: build environment and steps.
+- `docs/`: design notes and proofs per feature; `docs/compile-audit.md` is the
+  overlay compile audit.
 - `docs/thor-assistant-third-party-notices.md`: licences and AYN interop facts
   for the bundled assistant UI.
 
