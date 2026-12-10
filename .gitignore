@@ -1,2 +1,4 @@
 .claude/
 edl_config.json
+.coverage
+__pycache__/

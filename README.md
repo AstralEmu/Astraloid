@@ -68,11 +68,18 @@ or APK body restarts live. `ADB` overrides the adb binary. See
 
 ## CI
 
-`.github/workflows/build.yml` runs the host tests and lint, then the build on a
-self-hosted runner: every job runs there, no GitHub-hosted minutes are used. The runner needs docker (the lint runs the shellcheck and actionlint images) and podman or docker for the build. Its labels come from the `ASTRALOID_RUNNER_LABELS` repository variable (a JSON array; default `["self-hosted","linux","x64"]`, the labels of a runner registered with its defaults). The repository never triggers on
-`pull_request`: the build executes on that runner and this repository is public,
-so a fork must not reach it. Workflow permissions are read-only except for the
-disabled release job.
+`.github/workflows/tk.yml` runs the gate (rules, lint, test, audit, e2e) on
+GitHub-hosted runners, free for this public repository.
+`.github/workflows/build.yml` runs the host tests and the lint on GitHub-hosted
+runners too, then the ROM build and the release on the self-hosted runner. Its
+labels come from the `ASTRALOID_RUNNER_LABELS` repository variable (a JSON
+array; default `["self-hosted","linux","x64"]`, the labels of a runner
+registered with its defaults). The repository never triggers on `pull_request`:
+the ROM build executes on that runner and this repository is public, so a fork
+must not reach it. Workflow permissions are read-only except for the disabled
+release job. `docs/` is a symlink to the wiki checkout kept next to the
+repository, so CI clones it there; for a local clone, clone
+`https://github.com/AstralEmu/Astraloid.wiki.git` next to it.
 
 The `ASTRALOID_HOME` repository variable names an absolute persistent directory on the runner with room for the tree (400 GiB free on the first run). Without it the workflow uses an `astraloid` directory next to the runner's checkout directory (visible to the container engine, which the home of the runner user was not), so set the variable if that disk is too small; the precheck fails with the free space it found. Each build
 uploads the ROM zip, `build-info.txt`, `SHA256SUMS` and `manifest-synced.xml`

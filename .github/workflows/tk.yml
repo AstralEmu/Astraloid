@@ -5,7 +5,8 @@
 # or token is written here; tk and the runner environment supply them.
 #
 # Jobs (all run in parallel; a run is green only when EVERY gate job is):
-#   rules      RULES.md (the code-law rulebook) must exist.
+#   rules      docs/Technique-Rules.md (the code-law rulebook) and the
+#              documentation index must exist; the wiki checkout provides them.
 #   lint       tk gate --only lint: format, lint, types, docs, dead code.
 #   test       tk gate --only test: the test suite with 100% coverage.
 #   audit      tk gate --only audit: security scan and dependency audit.
@@ -52,25 +53,37 @@ concurrency:
 
 jobs:
   rules:
-    name: "rules (RULES.md present)"
+    name: "rules (rulebook and documentation present)"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: RULES.md present
+      - name: Wiki checkout
+        # docs/ is a symlink to the wiki checkout kept next to the repository;
+        # the rulebook lives there with the rest of the documentation.
         run: |
           set -eu
-          if [ ! -f RULES.md ]; then
-            echo "::error::RULES.md is missing: the code-law rulebook must be in the repository"
-            exit 1
+          target=$(readlink docs 2>/dev/null || true)
+          if [ -z "$target" ] || [ -e "$target" ]; then
+            exit 0
           fi
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.wiki.git" "$target"
+      - name: Rulebook and documentation present
+        run: |
+          set -eu
+          for page in Technique-Rules.md Technique-Index.md Technique-OTA.md Technique-Rolling-Release.md; do
+            if [ ! -f "docs/$page" ]; then
+              echo "::error::docs/$page is missing from the wiki"
+              exit 1
+            fi
+          done
 
   lint:
     name: "lint (format, lint, types, docs, dead code)"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Toolchain of the detected languages
@@ -88,7 +101,7 @@ jobs:
     name: "test (tests at 100% coverage)"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Toolchain of the detected languages
@@ -106,7 +119,7 @@ jobs:
     name: "audit (security scan and dependency audit)"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Toolchain of the detected languages
@@ -124,7 +137,7 @@ jobs:
     name: "e2e (end-to-end, when the project defines it)"
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Toolchain of the detected languages
@@ -150,7 +163,7 @@ jobs:
       startsWith(github.ref_name, 'infra/'))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: ticket to in-progress
@@ -181,7 +194,7 @@ jobs:
       startsWith(github.ref_name, 'infra/'))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: review column naming the jobs that did not succeed
@@ -218,7 +231,7 @@ jobs:
       checks: read
       statuses: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Open the pull request and merge it

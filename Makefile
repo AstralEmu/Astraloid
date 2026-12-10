@@ -31,24 +31,30 @@ wt-prune:
 wt-list:
 	git worktree list
 
-# tk gate knows no stage family for every language of this repository: Java is
-# Android platform code, and the C and C++ sources need the architecture, the
-# binder and the AIDL headers that only the ROM build generates. These targets
-# judge those languages with the checks the project already runs, so a branch
-# push never reports a green gate over unjudged code. The compile of the
-# platform sources themselves stays where it belongs, in the Soong build.
+# tk gate has no built-in stage family for the languages of this repository:
+# the Java and C++ sources are Android platform code, and the C sources include
+# freestanding code for the device. These targets judge them with the checks
+# the project already runs (scripts/gate.sh, tests/), so a branch push never
+# reports a green gate over unjudged code. The ROM build (Soong) stays the
+# compiler of record for the platform headers and the generated AIDL code.
 gate-lint-shell:
 	scripts/lint.sh
 
-gate-lint-c gate-tests-c:
-	bash tests/input/run.sh
-	bash tests/performance/test.sh
+gate-lint-c:
+	scripts/gate.sh c
 
 gate-lint-c++:
-	clang++ -std=c++17 -Wall -Wextra -Werror -fsyntax-only overlay/hardware/thor-hardware/thor-hardware-permissions.cpp
+	scripts/gate.sh c++
+
+gate-lint-java:
+	scripts/gate.sh java
+
+gate-tests-c:
+	bash tests/input/run.sh
+	bash tests/performance/test.sh
 
 gate-tests-c++:
 	bash tests/input/run.sh
 
-gate-lint-java gate-tests-java:
+gate-tests-java:
 	bash tests/pixel-shift/test.sh
