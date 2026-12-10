@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Contract tests for the branding (L28): the boot animation replaces the
+# LineageOS one, and the launcher icon is generated from the two SVG logos.
+# Run from tests/test.sh or directly.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+b=$root/overlay/branding
+app=$root/overlay/thor-assistant
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
+
+TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
+mkdir -p "$TMPDIR"
+tmp=$(mktemp -d "$TMPDIR/branding.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+# Boot animation: desc.txt grammar, and every frame of every part is present.
+python3 -I - "$b/bootanimation.zip" <<'PY'
+import re
+import sys
+import zipfile
+
+z = zipfile.ZipFile(sys.argv[1])
+names = set(z.namelist())
+lines = z.read("desc.txt").decode().split("\n")
+head = lines[0].split()
+if len(head) != 3 or not all(v.isdigit() for v in head) or int(head[2]) <= 0:
+    raise SystemExit("desc.txt header must be: <width> <height> <fps>")
+parts = []
+for line in lines[1:]:
+    if not line.strip():
+        continue
+    fields = line.split()
+    if len(fields) < 4 or fields[0] not in ("p", "c") or not fields[1].isdigit() or not fields[2].isdigit():
+        raise SystemExit("bad part line: %r" % line)
+    parts.append(fields[3])
+if not parts:
+    raise SystemExit("desc.txt declares no part")
+for part in parts:
+    frames = sorted(n for n in names if re.fullmatch(re.escape(part) + r"/[^/]+\.(png|jpg)", n))
+    if not frames:
+        raise SystemExit("part %s has no frame" % part)
+bad = z.testzip()
+if bad:
+    raise SystemExit("corrupt member: %s" % bad)
+PY
+
+# Soong module and product wiring.
+has "$b/Android.bp" 'prebuilt_media {' 'Android.bp'
+has "$b/Android.bp" 'src: "bootanimation.zip"' 'Android.bp'
+has "$b/Android.bp" 'overrides: ["bootanimation.zip"]' 'Android.bp'
+has "$b/product.mk" 'PRODUCT_PACKAGES += astraloid-bootanimation' 'product fragment'
+has "$root/overlay/product.mk" 'vendor/extra/branding/product.mk' 'overlay/product.mk'
+
+# Launcher icon: the committed vectors equal what the converter produces from the logos.
+python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_couleur.svg" "$tmp/fg.xml"
+python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_gris.svg" "$tmp/mono.xml"
+cmp "$tmp/fg.xml" "$app/res/drawable/ic_launcher_foreground.xml" \
+    || die "ic_launcher_foreground.xml is stale: run scripts/svg-to-vector.py"
+cmp "$tmp/mono.xml" "$app/res/drawable/ic_launcher_monochrome.xml" \
+    || die "ic_launcher_monochrome.xml is stale: run scripts/svg-to-vector.py"
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="1" height="1"/></svg>' > "$tmp/bad.svg"
+if python3 -I "$root/scripts/svg-to-vector.py" "$tmp/bad.svg" "$tmp/bad.xml" 2>/dev/null; then
+    die "the converter accepted an SVG without a path"
+fi
+
+has "$app/AndroidManifest.xml" 'android:icon="@mipmap/ic_launcher"' 'manifest'
+for f in "$app/res/mipmap-anydpi-v26/ic_launcher.xml" "$app/res/drawable/ic_launcher_background.xml"; do
+    python3 -I -c 'import sys, xml.etree.ElementTree as E; E.parse(sys.argv[1])' "$f"
+done
+has "$app/res/mipmap-anydpi-v26/ic_launcher.xml" '<monochrome android:drawable="@drawable/ic_launcher_monochrome" />' 'adaptive icon'
+printf 'branding: ok\n'

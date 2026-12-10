@@ -20,6 +20,9 @@ $(call inherit-product, vendor/extra/apps/product.mk)
 # Stick LEDs, fan and backlight helpers.
 $(call inherit-product, vendor/extra/hardware/product.mk)
 
+# Boot animation and logos.
+$(call inherit-product, vendor/extra/branding/product.mk)
+
 # Memory and screensaver defaults.
 $(call inherit-product, vendor/extra/defaults/product.mk)
 
