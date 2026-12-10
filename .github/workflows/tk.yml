@@ -64,7 +64,11 @@ jobs:
         # the rulebook lives there with the rest of the documentation.
         run: |
           set -eu
-          target=$(readlink docs 2>/dev/null || true)
+          # A symlink without a readable target is a broken checkout: fail loud.
+          target=
+          if [ -L docs ]; then
+            target=$(readlink docs)
+          fi
           if [ -z "$target" ] || [ -e "$target" ]; then
             exit 0
           fi
