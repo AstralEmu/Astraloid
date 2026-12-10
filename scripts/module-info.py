@@ -326,6 +326,9 @@ def installs_for(module_type, props, bp_path):
         records.append(("0755", bindir + "/" + stem))
         for rc in listify(props.get("init_rc")):
             records.append(("0644", "/%s/etc/init/%s" % (partition, os.path.basename(rc))))
+    elif module_type == "java_library" and props.get("installable"):
+        # An installable java_library is a jar in <partition>/framework.
+        records.append(("0644", "/%s/framework/%s.jar" % (partition, stem)))
     elif module_type == "prebuilt_etc":
         sources = listify(props.get("src")) + listify(props.get("srcs"))
         filename = props.get("filename")

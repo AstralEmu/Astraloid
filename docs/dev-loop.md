@@ -24,6 +24,7 @@ installed path is derived from the module's own Blueprint properties by
 | `cc_binary` | `/<partition>/bin/[<relative_install_path>/]<name>` |
 | `cc_binary` with `init_rc` | also `/<partition>/etc/init/<rc basename>` |
 | `prebuilt_etc` | `/<partition>/etc/[<sub_dir>/]<filename, src basename or name>` |
+| `java_library` with `installable: true` | `/<partition>/framework/<name>.jar` |
 | `required: [...]` | the required modules' files are pushed too |
 
 The same records carry the app package from its `AndroidManifest.xml`, the init

@@ -223,7 +223,8 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/devloop/*.sh "$root"/tests/release/*.sh "$root"/tests/image/*.sh \
         "$root"/tests/docs/*.sh \
         "$root"/tests/backup/*.sh \
-        "$root"/tests/branding/*.sh "$root"/tests/performance/*.sh
+        "$root"/tests/branding/*.sh "$root"/tests/performance/*.sh \
+        "$root"/tests/pixel-shift/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
@@ -259,5 +260,8 @@ bash "$root/tests/backup/test.sh"
 
 # Performance governor of the old module (L18).
 bash "$root/tests/performance/test.sh"
+
+# Pixel shift service (L16).
+bash "$root/tests/pixel-shift/test.sh"
 
 echo "tests passed"

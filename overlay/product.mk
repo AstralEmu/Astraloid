@@ -29,5 +29,8 @@ $(call inherit-product, vendor/extra/defaults/product.mk)
 # CPU and GPU performance governor.
 $(call inherit-product, vendor/extra/performance/product.mk)
 
+# Pixel shift of the OLED panels.
+$(call inherit-product, vendor/extra/pixel-shift/product.mk)
+
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.astraloid.version=$(ASTRALOID_VERSION)

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: MPL-2.0
+-->
+<resources>
+    <!-- An overlay replaces the whole array. No other overlay of this device sets it. -->
+    <string-array translatable="false" name="config_deviceSpecificSystemServices">
+        <item>org.astraloid.server.pixelshift.PixelShiftService</item>
+    </string-array>
+</resources>
