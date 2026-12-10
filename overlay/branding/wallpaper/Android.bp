@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: MPL-2.0
+// Static runtime resource overlay on the framework: the default wallpaper.
+
+runtime_resource_overlay {
+    name: "AstraloidWallpaperOverlay",
+    vendor: true,
+}

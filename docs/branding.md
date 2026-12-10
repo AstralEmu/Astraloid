@@ -90,6 +90,15 @@ LineageOS: open point, it needs per-locale overlays.
 
 Not verified: Soong build and rendering on a console.
 
+### Default wallpaper
+
+`AstraloidWallpaperOverlay` (`overlay/branding/wallpaper/`) replaces `drawable/default_wallpaper` of the
+framework with the owner's picture (2560x1440, stored as a quality 95 JPEG). LineageOS ships its own under
+`vendor/lineage/overlay/common/frameworks/base/core/res/res/` in several qualifiers, so the same file is
+given for each of them. It applies while the user has not chosen a wallpaper.
+
+Not verified: Soong build, which panels show it, and the crop on each.
+
 ### Recovery
 
 Black background, midnight blue as primary color (frame, menu selection), the yellow of the logo as

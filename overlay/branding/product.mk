@@ -7,4 +7,5 @@
 PRODUCT_PACKAGES += \
     AstraloidSdkOverlay \
     AstraloidPartsOverlay \
-    AstraloidSetupWizardOverlay
+    AstraloidSetupWizardOverlay \
+    AstraloidWallpaperOverlay

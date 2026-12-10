@@ -111,6 +111,15 @@ cmp "$tmp/logo.xml" "$b/setupwizard/res/drawable/logo.xml" \
     || die "setupwizard logo.xml is stale: run scripts/svg-to-vector.py --plain"
 python3 -I "$root/tests/branding/check_lottie.py" "$b/setupwizard/res/raw/lottie_welcome.json"
 
+# Default wallpaper: the same picture under every qualifier LineageOS ships one for,
+# so that none of the upstream variants is picked instead.
+has "$b/product.mk" 'AstraloidWallpaperOverlay' 'product fragment'
+has "$b/wallpaper/AndroidManifest.xml" 'android:targetPackage="android"' 'wallpaper manifest'
+for q in nodpi sw600dp-nodpi sw720dp-nodpi hdpi xhdpi xxhdpi xxxhdpi; do
+    cmp "$b/wallpaper/res/drawable-nodpi/default_wallpaper.jpg" \
+        "$b/wallpaper/res/drawable-$q/default_wallpaper.jpg" || die "wallpaper missing or different: $q"
+done
+
 # Launcher icon: the committed vectors equal what the converter produces from the logos.
 python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_couleur.svg" "$tmp/fg.xml"
 python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_gris.svg" "$tmp/mono.xml"
