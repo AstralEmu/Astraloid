@@ -40,10 +40,10 @@ printf 'animation\n' > "$fixture/overlay/branding/bootanimation.zip"
 check=$fixture/scripts/check-product.sh
 
 built=$tmp/out
-mkdir -p "$built/system_ext/etc" "$built/product/media"
+mkdir -p "$built/system_ext/etc" "$built/product/media" "$built/product/etc"
 cp "$fixture/overlay/widget/configs/widget.conf" "$built/system_ext/etc/widget.conf"
 cp "$fixture/overlay/branding/bootanimation.zip" "$built/product/media/bootanimation.zip"
-printf 'ro.astraloid.version=test\n' > "$built/product/build.prop"
+printf 'ro.astraloid.version=test\n' > "$built/product/etc/build.prop"
 
 "$check" "$built" "$fixture" >/dev/null || die "a complete image was rejected"
 
@@ -55,10 +55,10 @@ printf 'upstream animation\n' > "$built/product/media/bootanimation.zip"
 expect_failure "upstream boot animation" "TARGET_BOOTANIMATION did not apply" "$check" "$built" "$fixture"
 cp "$fixture/overlay/branding/bootanimation.zip" "$built/product/media/bootanimation.zip"
 
-mv "$built/product/build.prop" "$tmp/build.prop"
-printf 'ro.build.type=userdebug\n' > "$built/product/build.prop"
+mv "$built/product/etc/build.prop" "$tmp/build.prop"
+printf 'ro.build.type=userdebug\n' > "$built/product/etc/build.prop"
 expect_failure "overlay not applied" "ro.astraloid.version is missing" "$check" "$built" "$fixture"
-mv "$tmp/build.prop" "$built/product/build.prop"
+mv "$tmp/build.prop" "$built/product/etc/build.prop"
 
 expect_failure "no product output" "no such product output directory" "$check" "$tmp/absent" "$fixture"
 

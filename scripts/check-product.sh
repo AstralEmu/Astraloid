@@ -36,7 +36,7 @@ built_zip=$out/product/media/bootanimation.zip
     || die "product/media/bootanimation.zip is not the Astraloid animation: TARGET_BOOTANIMATION did not apply"
 
 # The overlay only counts if the product configuration consumed it.
-grep -q 'ro\.astraloid\.version' "$out/product/build.prop" \
-    || die "ro.astraloid.version is missing from product/build.prop: the overlay product fragment was not inherited"
+grep -q 'ro\.astraloid\.version' "$out/product/etc/build.prop" \
+    || die "ro.astraloid.version is missing from product/etc/build.prop: the overlay product fragment was not inherited"
 
 printf 'image: %d overlay files present, Astraloid boot animation in place\n' "$checked"
