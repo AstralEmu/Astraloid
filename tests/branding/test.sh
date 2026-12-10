@@ -119,4 +119,42 @@ for f in "$app/res/mipmap-anydpi-v26/ic_launcher.xml" "$app/res/drawable/ic_laun
     python3 -I -c 'import sys, xml.etree.ElementTree as E; E.parse(sys.argv[1])' "$f"
 done
 has "$app/res/mipmap-anydpi-v26/ic_launcher.xml" '<monochrome android:drawable="@drawable/ic_launcher_monochrome" />' 'adaptive icon'
+# Recovery branding: applied on a git checkout, repeatable, undone before a sync, loud when stale.
+# shellcheck source=scripts/lib.sh
+source "$root/scripts/lib.sh"
+fake=$tmp/repo
+rec=$tmp/tree/bootable/recovery
+mkdir -p "$fake/scripts" "$fake/overlay/branding/recovery/res-xxhdpi" "$rec/res-xxhdpi/images"
+cp "$root/scripts/recovery-images.py" "$fake/scripts/"
+python3 -I - "$rec/res-xxhdpi/images" <<'PY'
+import struct, sys, zlib
+def chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 3, 0, 0, 0))
+       + chunk(b"PLTE", bytes((0, 0, 0))) + chunk(b"IDAT", zlib.compress(b"\0\0")) + chunk(b"IEND", b""))
+for name in ("icon.png", "logo_image.png"):
+    open(sys.argv[1] + "/" + name, "wb").write(png)
+PY
+printf 'black\n' > "$rec/ui.cpp"
+git -C "$rec" init -q
+git -C "$rec" add .
+git -C "$rec" -c user.name=t -c user.email=t@localhost commit -qm upstream
+printf 'ours\n' > "$fake/overlay/branding/recovery/res-xxhdpi/logo_image.png"
+printf -- '--- a/ui.cpp\n+++ b/ui.cpp\n@@ -1 +1 @@\n-black\n+night\n' > "$fake/overlay/branding/recovery/colors.patch"
+brand_recovery "$fake" "$tmp/tree"
+brand_recovery "$fake" "$tmp/tree"
+[ "$(cat "$rec/ui.cpp")" = night ] || die 'the recovery color patch was not applied'
+[ "$(cat "$rec/res-xxhdpi/images/logo_image.png")" = ours ] || die 'the recovery logo was not replaced'
+LC_ALL=C grep -q "PLTE$(printf '\013\022')0" "$rec/res-xxhdpi/images/icon.png" || die 'the icon background was not recolored'
+restore_recovery "$tmp/tree"
+[ -z "$(git -C "$rec" status --porcelain)" ] || die 'restore_recovery left changes behind'
+printf -- '--- a/ui.cpp\n+++ b/ui.cpp\n@@ -1 +1 @@\n-white\n+night\n' > "$fake/overlay/branding/recovery/colors.patch"
+if (brand_recovery "$fake" "$tmp/tree") 2>/dev/null; then die 'a stale recovery patch was accepted'; fi
+head -n 1 "$b/recovery/colors.patch" | grep -q '^--- a/recovery_ui/screen_ui.cpp' \
+    || die 'colors.patch is not a unified diff of the recovery'
+for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+    for name in logo_image logo_image_switch fastbootd; do
+        [ -s "$b/recovery/res-$density/$name.png" ] || die "missing recovery picture: $density/$name"
+    done
+done
 printf 'branding: ok\n'

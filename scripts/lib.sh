@@ -58,6 +58,23 @@ apply_overlay() { # <repository> <tree>
     rsync -a --delete "$1/overlay/" "$2/vendor/extra/"
 }
 
+# Undo the recovery branding: repo sync refuses to update a project with local changes.
+restore_recovery() { # <tree>
+    [ -e "$1/bootable/recovery/.git" ] || return 0
+    git -C "$1/bootable/recovery" checkout -q -- . || die "cannot restore bootable/recovery"
+}
+
+# The recovery colors are constants of its C++ code and LineageOS offers no overlay for
+# them, so this is the one place Astraloid patches upstream sources.
+brand_recovery() { # <repository> <tree>
+    local art=$1/overlay/branding/recovery rec=$2/bootable/recovery
+    [ -e "$rec/.git" ] || die "bootable/recovery is missing from $2: the sync did not complete"
+    restore_recovery "$2"
+    git -C "$rec" apply "$art/colors.patch" \
+        || die "the recovery color patch no longer applies: update overlay/branding/recovery/colors.patch"
+    python3 "$1/scripts/recovery-images.py" "$art" "$rec" || die "cannot brand the recovery pictures"
+}
+
 # Print name, path and revision of every <project> of a manifest, as TSV.
 manifest_projects() { # <manifest.xml>
     python3 - "$1" <<'PY'

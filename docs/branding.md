@@ -77,19 +77,20 @@ the repository guard refuses French text in tracked files. Per-locale overlays n
 Left unchanged on purpose: the "LineageOS statistics" screen (`anonymous_statistics_*`). It names the LineageOS
 statistics service that receives the data, so renaming it would misdescribe where the data goes.
 
-### Recovery: not done
+### Recovery
 
-The recovery shows the LineageOS logo, `logo_image.png` and `logo_image_switch.png`
-(`bootable/recovery/recovery_ui/screen_ui.cpp:1209-1212`, 768 x 480 PNG in each `res-*dpi/images`). The title text has
-no distribution name: it prints the version and the product name (`bootable/recovery/recovery.cpp:894-897`). The images
-are installed by one `prebuilt_res` module per density (`bootable/recovery/Android.bp:323-377`, for example
-`recovery-resources-common-xxhdpi`), which Soong filesystem generation adds to the recovery image by name
-(`build/soong/fsgen/fsgen_mutators.go:330`). Changing one file therefore means replacing the whole module with
-`overrides`, with every other image of that directory (menu font, error icons, localized text images, animation
-frames) copied into this repository, because a `prebuilt_res` cannot reference files outside its own directory and
-upstream exposes no filegroup of them. That is a copy of upstream assets, not an overlay. It is not implemented.
-Options: (a) vendor the upstream images with their Apache-2.0 notice and generate the logo PNGs with `rsvg-convert`;
-(b) a patch on `bootable/recovery`; (c) accept the upstream logo in recovery. The decision belongs to the owner.
+Midnight blue with the Astraloid logo. The colors are constants of the recovery C++ code
+(`bootable/recovery/recovery_ui/screen_ui.cpp`, `SetColor`) and the pictures belong to one
+`prebuilt_res` module per density, so no overlay can change them. The owner chose to patch upstream
+here: `brand_recovery` (`scripts/lib.sh`), run before the build, applies
+`overlay/branding/recovery/colors.patch`, copies the pictures of that directory and recolors the
+other palette pictures (`scripts/recovery-images.py`). The sync restores the upstream files first.
+The build stops when the patch no longer applies.
+
+The committed pictures derive from the LineageOS ones (Apache-2.0); regenerate them with
+`scripts/recovery-art.py <tree>/bootable/recovery overlay/branding/logo_couleur.svg overlay/branding/recovery`.
+
+Not verified: the look on a console.
 
 ### Not verified
 

@@ -50,6 +50,7 @@ build_ui() {
 # One sync attempt: first drop the project git directories a previous aborted attempt left empty.
 repo_sync() {
     remove_broken_project_gits /tree
+    restore_recovery /tree
     repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
         --retry-fetches=3 --force-sync -j"$ASTRALOID_SYNC_JOBS"
 }
@@ -78,6 +79,7 @@ do_build() {
     # Downloads pinned by SHA-256; apply_overlay deletes them, so fetch afterwards.
     bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps \
         || die "cannot fetch the preinstalled apps"
+    brand_recovery /astraloid /tree
     build_ui
     setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
