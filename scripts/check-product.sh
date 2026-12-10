@@ -35,8 +35,24 @@ built_zip=$out/product/media/bootanimation.zip
 [ "$(sha256sum -- "$built_zip" | cut -d' ' -f1)" = "$(sha256sum -- "$source_zip" | cut -d' ' -f1)" ] \
     || die "product/media/bootanimation.zip is not the Astraloid animation: TARGET_BOOTANIMATION did not apply"
 
+# Recovery: every picture of the overlay is in the built ramdisk, byte for byte.
+art=$repo_dir/overlay/branding/recovery
+[ -d "$art" ] || die "overlay/branding/recovery is missing"
+for picture in "$art"/res-*/*.png; do
+    density=${picture#"$art"/}
+    name=${density#*/}
+    built_picture=$out/recovery/root/res/images/$name
+    [ -f "$built_picture" ] || die "the recovery is missing $name"
+    cmp -s -- "$picture" "$built_picture" || die "the recovery picture $name is not the Astraloid one"
+done
+
+# The images the release publishes must all exist.
+for image in boot dtbo vbmeta vendor_boot recovery; do
+    [ -s "$out/$image.img" ] || die "the build produced no $image.img"
+done
+
 # The overlay only counts if the product configuration consumed it.
 grep -q 'ro\.astraloid\.version' "$out/product/etc/build.prop" \
     || die "ro.astraloid.version is missing from product/etc/build.prop: the overlay product fragment was not inherited"
 
-printf 'image: %d overlay files present, Astraloid boot animation in place\n' "$checked"
+printf 'image: %d overlay files present, Astraloid boot animation and recovery in place\n' "$checked"

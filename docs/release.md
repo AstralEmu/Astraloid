@@ -5,11 +5,15 @@ GitHub refuses release assets of 2 GiB (2147483648 bytes) or more, and a ROM zip
 
 ## What is published
 
+The `rom` job copies the five flashable images next to the zip, so a release holds the whole
+installation: the ROM zip, the boot stack, and the branded recovery.
+
 `scripts/split-release.sh <source dir> <output dir>` takes the `rom` artifact and writes:
 
 - every file above the part size as `<name>.part000`, `<name>.part001`, ... (default part size
   2000000000 bytes, set `ASTRALOID_RELEASE_PART_BYTES` to change it; values of 2 GiB or more are refused);
-- smaller files (`build-info.txt`, `manifest-synced.xml`) unchanged;
+- smaller files (`build-info.txt`, `manifest-synced.xml`, `boot.img`, `dtbo.img`, `vbmeta.img`,
+  `vendor_boot.img`, `recovery.img`) unchanged;
 - `SHA256SUMS`: checksums of every published asset;
 - `SHA256SUMS.whole`: checksums of the files that were split (also listed in `SHA256SUMS`).
 

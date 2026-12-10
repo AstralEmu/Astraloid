@@ -112,6 +112,10 @@ jobs:
           else
               echo "::warning::no synced manifest in the tree"
           fi
+          # The flashable images go with the ROM so a release holds everything needed.
+          for image in boot dtbo vbmeta vendor_boot recovery; do
+              cp "$out/$image.img" dist/
+          done
           shopt -s nullglob
           zips=("$out"/lineage-*.zip)
           if [ ${#zips[@]} -eq 0 ]; then

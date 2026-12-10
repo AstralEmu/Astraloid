@@ -44,6 +44,10 @@ mkdir -p "$built/system_ext/etc" "$built/product/media" "$built/product/etc"
 cp "$fixture/overlay/widget/configs/widget.conf" "$built/system_ext/etc/widget.conf"
 cp "$fixture/overlay/branding/bootanimation.zip" "$built/product/media/bootanimation.zip"
 printf 'ro.astraloid.version=test\n' > "$built/product/etc/build.prop"
+mkdir -p "$fixture/overlay/branding/recovery/res-xxhdpi" "$built/recovery/root/res/images"
+printf 'logo\n' > "$fixture/overlay/branding/recovery/res-xxhdpi/logo_image.png"
+cp "$fixture/overlay/branding/recovery/res-xxhdpi/logo_image.png" "$built/recovery/root/res/images/logo_image.png"
+for image in boot dtbo vbmeta vendor_boot recovery; do printf 'image\n' > "$built/$image.img"; done
 
 "$check" "$built" "$fixture" >/dev/null || die "a complete image was rejected"
 
@@ -54,6 +58,18 @@ mv "$tmp/kept.conf" "$built/system_ext/etc/widget.conf"
 printf 'upstream animation\n' > "$built/product/media/bootanimation.zip"
 expect_failure "upstream boot animation" "TARGET_BOOTANIMATION did not apply" "$check" "$built" "$fixture"
 cp "$fixture/overlay/branding/bootanimation.zip" "$built/product/media/bootanimation.zip"
+
+printf 'upstream logo\n' > "$built/recovery/root/res/images/logo_image.png"
+expect_failure "upstream recovery logo" "is not the Astraloid one" "$check" "$built" "$fixture"
+cp "$fixture/overlay/branding/recovery/res-xxhdpi/logo_image.png" "$built/recovery/root/res/images/logo_image.png"
+
+mv "$built/recovery/root/res/images/logo_image.png" "$tmp/logo.png"
+expect_failure "recovery logo missing" "the recovery is missing logo_image.png" "$check" "$built" "$fixture"
+mv "$tmp/logo.png" "$built/recovery/root/res/images/logo_image.png"
+
+rm "$built/recovery.img"
+expect_failure "recovery image missing" "the build produced no recovery.img" "$check" "$built" "$fixture"
+printf 'image\n' > "$built/recovery.img"
 
 mv "$built/product/etc/build.prop" "$tmp/build.prop"
 printf 'ro.build.type=userdebug\n' > "$built/product/etc/build.prop"
