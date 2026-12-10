@@ -195,6 +195,22 @@ write_synced_manifest() { # <tree> <output>
         || die "repo manifest -r failed: cannot record the synced revisions"
 }
 
+# docs/ is a symlink to the wiki checkout kept next to the repository. The build
+# container mounts only the repository, so that symlink dangles inside it. Print the
+# mount arguments that make it resolve there: the target at the path the link names.
+docs_mount_args() { # <repository>
+    [ -L "$1/docs" ] || return 0
+    local target text mount
+    target=$(readlink -f "$1/docs") || die "cannot resolve $1/docs"
+    [ -d "$target" ] || die "$1/docs points to a missing directory: $target"
+    text=$(readlink "$1/docs")
+    case $text in
+        /*) mount=$text ;;
+        *) mount=$(realpath -m "/$text") || die "cannot resolve the container path of $1/docs" ;;
+    esac
+    printf '%s\n' -v "$target:$mount:ro"
+}
+
 # The Thor product. The build entry point and the deploy helper share this
 # single default; ASTRALOID_DEVICE overrides it.
 default_device() { printf '%s\n' "${ASTRALOID_DEVICE:-odin2thor}"; }

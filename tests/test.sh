@@ -75,6 +75,16 @@ remove_stale_locks "$tmp/tree-gits" 2>/dev/null
 [ -f "$tmp/tree-gits/.repo/projects/prebuilts/good.git/HEAD" ] || die "the lock cleanup removed a valid project git directory"
 remove_stale_locks "$tmp/no-such-tree"
 
+# The build container mounts only the repository: the docs/ symlink must be given a
+# mount of its target at the path the link names, or the build cannot read the wiki.
+mkdir -p "$tmp/wiki-src" "$tmp/repo-with-docs"
+ln -s ../wiki-src "$tmp/repo-with-docs/docs"
+check "docs mount" "$(docs_mount_args "$tmp/repo-with-docs" | tr '\n' ' ')" "-v $tmp/wiki-src:/wiki-src:ro "
+check "no docs mount" "$(docs_mount_args "$tmp")" ""
+mkdir -p "$tmp/repo-dangling"; ln -s ../no-such-wiki "$tmp/repo-dangling/docs"
+expect_failure "dangling docs symlink" "points to a missing directory" \
+    docs_mount_args "$tmp/repo-dangling"
+
 # ccache: enabled with the requested size, refused when absent or when the size is not a number.
 mkdir -p "$tmp/ccbin"
 cat > "$tmp/ccbin/ccache" <<'SH'

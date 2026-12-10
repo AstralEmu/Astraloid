@@ -81,6 +81,7 @@ image=astraloid-build
 podman_args=()
 [[ $("$engine" --version) == podman* ]] && podman_args=(--http-proxy=false)
 mapfile -t proxy_args < <(container_proxy_args)
+mapfile -t docs_args < <(docs_mount_args "$repo_dir")
 "$engine" build "${podman_args[@]}" -t "$image" -f "$repo_dir/container/Containerfile" "$repo_dir/container"
 
 if [[ $("$engine" --version) == podman* ]]; then
@@ -119,6 +120,7 @@ exec "${awake[@]}" "$engine" run --rm --init --name "$container" "${user_args[@]
     --security-opt label=disable \
     --cpus "$cpus" --cpu-shares 256 "${memory_args[@]}" \
     -v "$repo_dir:/astraloid:ro" \
+    "${docs_args[@]}" \
     -v "$ASTRALOID_HOME/tree:/tree" \
     -v "$ASTRALOID_HOME/home:/home/build" \
     -e HOME=/home/build -e USER=build \
