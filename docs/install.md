@@ -213,8 +213,17 @@ system:
 
     qdl --storage=ufs xbl_s_devprg_ns.melf rawprogram*.xml patch*.xml
 
-**Unverified**: restoring from the backup, and the bootloader lock state after
-the factory flash.
+The bootloader was still unlocked after the factory flash (`devinfo` of a backup
+taken afterwards). That flash also replaces `persist`, so the console reports
+uncalibrated joysticks until the saved copy is written back:
+
+    edl w persist <backup>/lun0/persist.bin --lun=0 --memory=ufs --loader=xbl_s_devprg_ns.melf
+
+To flash a whole backup back with `qdl`, remove the `userdata` and `secdata`
+entries from its `rawprogram` files first (`qdl` refuses to write the
+`secdata` fuse partition).
+
+**Unverified**: flashing a whole backup back (only its dry run).
 
 ## Known limits
 
