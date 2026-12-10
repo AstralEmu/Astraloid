@@ -23,6 +23,12 @@ The same command runs in CI. Settings are environment variables:
 
 Builds are signed with the public AOSP test keys: for development only.
 
+## Install
+
+See `docs/install.md` for the AYN Thor: bootloader, flashing from recovery, first
+boot, update, backup and known limits. Steps that were not checked on a device are
+marked as unverified there.
+
 After a build, `scripts/check-product.sh <product out dir>` checks the tree
 `./astraloid build` produced against the overlay: every file a module installs,
 at the path its `Android.bp` derives, the branded boot animation in place of the

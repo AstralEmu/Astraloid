@@ -201,6 +201,7 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/assistant/*.sh "$root"/tests/input/*.sh \
         "$root"/tests/media/*.sh "$root"/tests/defaults/*.sh \
         "$root"/tests/devloop/*.sh "$root"/tests/release/*.sh "$root"/tests/image/*.sh \
+        "$root"/tests/docs/*.sh \
         "$root"/tests/branding/*.sh
 fi
 
@@ -228,5 +229,8 @@ bash "$root/tests/branding/test.sh"
 
 # Built product tree checked against the overlay (L26).
 bash "$root/tests/image/test.sh"
+
+# Install guide links and references (L31).
+bash "$root/tests/docs/test.sh"
 
 echo "tests passed"
