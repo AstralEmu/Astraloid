@@ -89,6 +89,9 @@ here: `brand_recovery` (`scripts/lib.sh`), run before the build, applies
 of the other palette pictures midnight blue (`scripts/recovery-images.py`). The sync restores the upstream files first.
 The build stops when the patch no longer applies.
 
+The console LEDs light blue in the recovery instead of purple: `overlay/branding/recovery/led.patch`
+changes the color of `hardware/ayn/services/recovery_rgb/main.cpp`. fastboot keeps its orange.
+
 The committed pictures derive from the LineageOS ones (Apache-2.0); regenerate them with
 `scripts/recovery-art.py <tree>/bootable/recovery overlay/branding/logo_couleur.svg overlay/branding/recovery`.
 

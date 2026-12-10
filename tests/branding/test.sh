@@ -141,13 +141,22 @@ git -C "$rec" add .
 git -C "$rec" -c user.name=t -c user.email=t@localhost commit -qm upstream
 printf 'ours\n' > "$fake/overlay/branding/recovery/res-xxhdpi/logo_image.png"
 printf -- '--- a/ui.cpp\n+++ b/ui.cpp\n@@ -1 +1 @@\n-black\n+night\n' > "$fake/overlay/branding/recovery/colors.patch"
+ayn=$tmp/tree/hardware/ayn
+mkdir -p "$ayn/services/recovery_rgb"
+printf 'purple\n' > "$ayn/services/recovery_rgb/main.cpp"
+git -C "$ayn" init -q
+git -C "$ayn" add .
+git -C "$ayn" -c user.name=t -c user.email=t@localhost commit -qm upstream
+printf -- '--- a/services/recovery_rgb/main.cpp\n+++ b/services/recovery_rgb/main.cpp\n@@ -1 +1 @@\n-purple\n+blue\n' > "$fake/overlay/branding/recovery/led.patch"
 brand_recovery "$fake" "$tmp/tree"
 brand_recovery "$fake" "$tmp/tree"
+[ "$(cat "$ayn/services/recovery_rgb/main.cpp")" = blue ] || die 'the recovery LED patch was not applied'
 [ "$(cat "$rec/ui.cpp")" = night ] || die 'the recovery color patch was not applied'
 [ "$(cat "$rec/res-xxhdpi/images/logo_image.png")" = ours ] || die 'the recovery logo was not replaced'
 LC_ALL=C grep -q "PLTE$(printf '\075\126\304')" "$rec/res-xxhdpi/images/icon.png" || die 'the purple of the icon was not turned midnight blue'
 restore_recovery "$tmp/tree"
 [ -z "$(git -C "$rec" status --porcelain)" ] || die 'restore_recovery left changes behind'
+[ -z "$(git -C "$ayn" status --porcelain)" ] || die 'restore_recovery left the LED patch behind'
 printf -- '--- a/ui.cpp\n+++ b/ui.cpp\n@@ -1 +1 @@\n-white\n+night\n' > "$fake/overlay/branding/recovery/colors.patch"
 if (brand_recovery "$fake" "$tmp/tree") 2>/dev/null; then die 'a stale recovery patch was accepted'; fi
 head -n 1 "$b/recovery/colors.patch" | grep -q '^--- a/recovery_ui/screen_ui.cpp' \

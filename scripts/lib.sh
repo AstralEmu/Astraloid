@@ -60,6 +60,10 @@ apply_overlay() { # <repository> <tree>
 
 # Undo the recovery branding: repo sync refuses to update a project with local changes.
 restore_recovery() { # <tree>
+    if [ -e "$1/hardware/ayn/.git" ]; then
+        git -C "$1/hardware/ayn" checkout -q -- services/recovery_rgb \
+            || die "cannot restore hardware/ayn/services/recovery_rgb"
+    fi
     [ -e "$1/bootable/recovery/.git" ] || return 0
     git -C "$1/bootable/recovery" checkout -q -- . || die "cannot restore bootable/recovery"
 }
@@ -72,6 +76,8 @@ brand_recovery() { # <repository> <tree>
     restore_recovery "$2"
     git -C "$rec" apply "$art/colors.patch" \
         || die "the recovery color patch no longer applies: update overlay/branding/recovery/colors.patch"
+    git -C "$2/hardware/ayn" apply "$art/led.patch" \
+        || die "the recovery LED patch no longer applies: update overlay/branding/recovery/led.patch"
     python3 "$1/scripts/recovery-images.py" "$art" "$rec" || die "cannot brand the recovery pictures"
 }
 
