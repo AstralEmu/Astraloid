@@ -206,7 +206,15 @@ last 5 of each LUN).
 The factory package overwrites `persist` (calibrations: keep your copy) and
 erases `devinfo`, which holds the bootloader lock state.
 
-**Unverified**: restoring from the backup, and flashing the factory package.
+The factory package was flashed from Linux with
+[qdl](https://github.com/linux-msm/qdl), from the extracted directory, with the
+console in emergency mode (this erases all data); it then booted AYN's stock
+system:
+
+    qdl --storage=ufs xbl_s_devprg_ns.melf rawprogram*.xml patch*.xml
+
+**Unverified**: restoring from the backup, and the bootloader lock state after
+the factory flash.
 
 ## Known limits
 
