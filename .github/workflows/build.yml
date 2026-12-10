@@ -44,6 +44,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # docs/ is a symlink to the wiki checkout kept next to the repository.
+      - name: Wiki checkout
+        run: git clone --depth 1 https://github.com/AstralEmu/Astraloid.wiki.git ../Astraloid.wiki
       - name: Host tests
         run: |
           export TMPDIR="$HOME/.cache/astraloid/tmp"
