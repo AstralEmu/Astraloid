@@ -359,6 +359,14 @@ void mapping_tick(struct mapping *m) {
     }
 }
 
+int mapping_needs_keyboard(const struct mapping *m) {
+    int i;
+    for (i = 0; i < m->entry_count; i++) {
+        if (m->entries[i].mode == 'k') return 1;
+    }
+    return 0;
+}
+
 /* ---- layout protocol ---- */
 int mapping_command(struct mapping *m, const char *line, struct command_result *r) {
     const char *p = line;
