@@ -1,36 +1,18 @@
 --- a/recovery_ui/screen_ui.cpp
 +++ b/recovery_ui/screen_ui.cpp
-@@ -506,7 +506,7 @@
- // Should only be called with updateMutex locked.
- void ScreenRecoveryUI::draw_background_locked() {
-   pagesIdentical = false;
--  gr_color(0, 0, 0, 255);
-+  gr_color(0x0b, 0x12, 0x30, 255);
-   gr_clear();
-   if (current_icon_ != NONE) {
-     if (max_stage != -1) {
-@@ -551,7 +551,7 @@
-     int progress_y = GetProgressBaseline();
- 
-     // Erase behind the progress bar (in case this was a progress-only update)
--    gr_color(0, 0, 0, 255);
-+    gr_color(0x0b, 0x12, 0x30, 255);
-     DrawFill(progress_x, progress_y, width, height);
- 
-     if (progressBarType == DETERMINATE) {
 @@ -597,13 +597,13 @@
        if (fastbootd_logo_enabled_)
          gr_color(0xfd, 0xd8, 0x35, 255);
        else
 -        gr_color(0xf8, 0x90, 0xff, 255);
-+        gr_color(0xf7, 0xe8, 0xa0, 255);
++        gr_color(0xf2, 0xd9, 0x74, 255);
        break;
      case UIElement::HEADER:
        if (fastbootd_logo_enabled_)
          gr_color(0xfd, 0xd8,0x35, 255);
        else
 -        gr_color(0xf8, 0x90, 0xff, 255);
-+        gr_color(0xf7, 0xe8, 0xa0, 255);
++        gr_color(0xf2, 0xd9, 0x74, 255);
        break;
      case UIElement::MENU:
        gr_color(0xd8, 0xd8, 0xd8, 255);
@@ -39,7 +21,7 @@
          gr_color(0xe6 * 0.20, 0x51 * 0.20, 0x00 * 0.20, 255);
        else
 -        gr_color(0x7c * 0.20, 0x4d * 0.20, 0xff * 0.20, 255);
-+        gr_color(0x17, 0x22, 0x4d, 255);
++        gr_color(0x14, 0x1c, 0x45, 255);
        break;
      case UIElement::MENU_SEL_BG:
      case UIElement::SCROLLBAR:
@@ -47,50 +29,7 @@
          gr_color(0xe6, 0x51, 0x00, 255);
        else
 -        gr_color(0x7c, 0x4d, 0xff, 255);
-+        gr_color(0xf2, 0xd9, 0x74, 255);
++        gr_color(0x3d, 0x56, 0xc4, 255);
        break;
      case UIElement::MENU_SEL_BG_ACTIVE:
        gr_color(0, 156, 100, 255);
-@@ -628,13 +628,13 @@
-       if (fastbootd_logo_enabled_)
-         gr_color(0, 0, 0, 255);
-       else
--        gr_color(0xd8, 0xd8, 0xd8, 255);
-+        gr_color(0x0b, 0x12, 0x30, 255);
-       break;
-     case UIElement::LOG:
-       gr_color(196, 196, 196, 255);
-       break;
-     case UIElement::TEXT_FILL:
--      gr_color(0, 0, 0, 160);
-+      gr_color(0x0b, 0x12, 0x30, 160);
-       break;
-     default:
-       gr_color(255, 255, 255, 255);
-@@ -658,7 +658,7 @@
-   }
- 
-   std::lock_guard<std::mutex> lg(updateMutex);
--  gr_color(0, 0, 0, 255);
-+  gr_color(0x0b, 0x12, 0x30, 255);
-   gr_clear();
- 
-   int text_y = margin_height_;
-@@ -832,7 +832,7 @@
-     return;
-   }
- 
--  gr_color(0, 0, 0, 255);
-+  gr_color(0x0b, 0x12, 0x30, 255);
-   gr_clear();
- 
-   draw_menu_and_text_buffer_locked(GetMenuHelpMessage());
-@@ -935,7 +935,7 @@
-     icon_h = char_height_ - (3 * char_height_ / 12);
-     int cap_h = icon_h * batt_capacity_ / 100;
-     gr_fill(icon_x, icon_y + icon_h - cap_h, icon_x + icon_w, icon_y + icon_h);
--    gr_color(0, 0, 0, 255);
-+    gr_color(0x0b, 0x12, 0x30, 255);
-     gr_fill(icon_x, icon_y, icon_x + icon_w, icon_y + icon_h - cap_h);
- 
-     x -= char_width_;  // Separator

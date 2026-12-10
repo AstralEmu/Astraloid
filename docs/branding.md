@@ -79,12 +79,14 @@ statistics service that receives the data, so renaming it would misdescribe wher
 
 ### Recovery
 
-Midnight blue with the Astraloid logo. The colors are constants of the recovery C++ code
+Black background, midnight blue as primary color (frame, menu selection), the yellow of the logo as
+secondary color (titles, texts), and the Astraloid logo in place of the LineageOS mark, on the
+recovery and fastbootd screens and in the install animation. fastbootd keeps its orange. The colors are constants of the recovery C++ code
 (`bootable/recovery/recovery_ui/screen_ui.cpp`, `SetColor`) and the pictures belong to one
 `prebuilt_res` module per density, so no overlay can change them. The owner chose to patch upstream
 here: `brand_recovery` (`scripts/lib.sh`), run before the build, applies
-`overlay/branding/recovery/colors.patch`, copies the pictures of that directory and recolors the
-other palette pictures (`scripts/recovery-images.py`). The sync restores the upstream files first.
+`overlay/branding/recovery/colors.patch`, copies the pictures of that directory and turns the purple
+of the other palette pictures midnight blue (`scripts/recovery-images.py`). The sync restores the upstream files first.
 The build stops when the patch no longer applies.
 
 The committed pictures derive from the LineageOS ones (Apache-2.0); regenerate them with

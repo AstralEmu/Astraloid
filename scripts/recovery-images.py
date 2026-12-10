@@ -5,20 +5,28 @@
 Usage: recovery-images.py <art dir> <bootable/recovery>
 
 A picture of <art dir>/res-*/ replaces the upstream one. Every other palette
-picture (icons, install animation) gets its black background turned midnight blue.
+picture (the selected back button) gets the LineageOS purple turned midnight blue.
 """
+import colorsys
 import pathlib
 import shutil
 import struct
 import sys
 import zlib
 
-NIGHT = (0x0B, 0x12, 0x30)
+PRIMARY = (0x3D, 0x56, 0xC4)
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
+def primary(color):
+    hue, saturation, value = colorsys.rgb_to_hsv(*(c / 255 for c in color))
+    if saturation > 0.2 and 0.65 < hue < 0.76:
+        return bytes(int(c * value) for c in PRIMARY)
+    return color
+
+
 def recolor_palette(data):
-    """Return the PNG with its palette moved onto the night background, or None."""
+    """Return the PNG with its purple palette entries turned midnight blue, or None."""
     if not data.startswith(SIGNATURE) or data[25] != 3:
         return None
     out, offset = [SIGNATURE], len(SIGNATURE)
@@ -27,7 +35,7 @@ def recolor_palette(data):
         kind = data[offset + 4:offset + 8]
         body = data[offset + 8:offset + 8 + length]
         if kind == b"PLTE":
-            body = bytes(NIGHT[i % 3] + c * (255 - NIGHT[i % 3]) // 255 for i, c in enumerate(body))
+            body = b"".join(primary(body[i:i + 3]) for i in range(0, len(body), 3))
         out.append(struct.pack(">I", length) + kind + body + struct.pack(">I", zlib.crc32(kind + body)))
         offset += 12 + length
     return b"".join(out)

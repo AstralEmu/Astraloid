@@ -131,7 +131,7 @@ import struct, sys, zlib
 def chunk(kind, body):
     return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
 png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 3, 0, 0, 0))
-       + chunk(b"PLTE", bytes((0, 0, 0))) + chunk(b"IDAT", zlib.compress(b"\0\0")) + chunk(b"IEND", b""))
+       + chunk(b"PLTE", bytes((0x7c, 0x4d, 0xff))) + chunk(b"IDAT", zlib.compress(b"\0\0")) + chunk(b"IEND", b""))
 for name in ("icon.png", "logo_image.png"):
     open(sys.argv[1] + "/" + name, "wb").write(png)
 PY
@@ -145,7 +145,7 @@ brand_recovery "$fake" "$tmp/tree"
 brand_recovery "$fake" "$tmp/tree"
 [ "$(cat "$rec/ui.cpp")" = night ] || die 'the recovery color patch was not applied'
 [ "$(cat "$rec/res-xxhdpi/images/logo_image.png")" = ours ] || die 'the recovery logo was not replaced'
-LC_ALL=C grep -q "PLTE$(printf '\013\022')0" "$rec/res-xxhdpi/images/icon.png" || die 'the icon background was not recolored'
+LC_ALL=C grep -q "PLTE$(printf '\075\126\304')" "$rec/res-xxhdpi/images/icon.png" || die 'the purple of the icon was not turned midnight blue'
 restore_recovery "$tmp/tree"
 [ -z "$(git -C "$rec" status --porcelain)" ] || die 'restore_recovery left changes behind'
 printf -- '--- a/ui.cpp\n+++ b/ui.cpp\n@@ -1 +1 @@\n-white\n+night\n' > "$fake/overlay/branding/recovery/colors.patch"
@@ -153,7 +153,7 @@ if (brand_recovery "$fake" "$tmp/tree") 2>/dev/null; then die 'a stale recovery 
 head -n 1 "$b/recovery/colors.patch" | grep -q '^--- a/recovery_ui/screen_ui.cpp' \
     || die 'colors.patch is not a unified diff of the recovery'
 for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-    for name in logo_image logo_image_switch fastbootd; do
+    for name in logo_image logo_image_switch fastbootd loop00000 loop00029; do
         [ -s "$b/recovery/res-$density/$name.png" ] || die "missing recovery picture: $density/$name"
     done
 done
