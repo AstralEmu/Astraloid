@@ -46,11 +46,14 @@ if bad:
     raise SystemExit("corrupt member: %s" % bad)
 PY
 
-# Soong module and product wiring.
-has "$b/Android.bp" 'prebuilt_media {' 'Android.bp'
-has "$b/Android.bp" 'src: "bootanimation.zip"' 'Android.bp'
-has "$b/Android.bp" 'overrides: ["bootanimation.zip"]' 'Android.bp'
-has "$b/product.mk" 'PRODUCT_PACKAGES += astraloid-bootanimation' 'product fragment'
+# Boot animation wiring: upstream's own variable, so one module installs product/media/bootanimation.zip.
+# A second module with that file name made kati fail (CI run 48552237238: overriding commands for target).
+has "$root/overlay/BoardConfigExtra.mk" 'TARGET_BOOTANIMATION := vendor/extra/branding/bootanimation.zip' 'BoardConfigExtra.mk'
+[ ! -e "$b/Android.bp" ] || die "overlay/branding/Android.bp: a module of the overlay must not install bootanimation.zip next to upstream's"
+if grep -Rn --include=Android.bp -e 'bootanimation' "$root/overlay"; then
+    die "an overlay module mentions bootanimation: the upstream module already installs it"
+fi
+if grep -q 'astraloid-bootanimation' "$b/product.mk"; then die "product fragment still installs the removed module"; fi
 has "$root/overlay/product.mk" 'vendor/extra/branding/product.mk' 'overlay/product.mk'
 
 # ROM names (L29): static overlays on the LineageOS platform resources and LineageParts.

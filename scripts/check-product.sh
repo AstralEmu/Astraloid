@@ -33,7 +33,7 @@ source_zip=$repo_dir/overlay/branding/bootanimation.zip
 built_zip=$out/product/media/bootanimation.zip
 [ -f "$built_zip" ] || die "the boot animation is missing from the built image"
 [ "$(sha256sum -- "$built_zip" | cut -d' ' -f1)" = "$(sha256sum -- "$source_zip" | cut -d' ' -f1)" ] \
-    || die "product/media/bootanimation.zip is not the Astraloid animation: the module override did not apply"
+    || die "product/media/bootanimation.zip is not the Astraloid animation: TARGET_BOOTANIMATION did not apply"
 
 # The overlay only counts if the product configuration consumed it.
 grep -q 'ro\.astraloid\.version' "$out/product/build.prop" \

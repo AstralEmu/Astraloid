@@ -6,17 +6,22 @@
 30 fps, one looping part of 330 frames, stored (not compressed) as Android expects.
 
 LineageOS builds `bootanimation.zip` with the `gen-bootanimation.zip` generator and installs it
-with `prebuilt_media` in `vendor/lineage/bootanimation/Android.bp`. The same file offers a
-`TARGET_BOOTANIMATION` variable, but it is read through `BoardConfigSoong.mk` and expects a path
-inside the tree. The overlay instead declares its own `prebuilt_media` module,
-`astraloid-bootanimation`, with `overrides: ["bootanimation.zip"]`, so the upstream module is not
-installed and no board variable is needed. `overlay/product.mk` inherits
-`overlay/branding/product.mk`, which adds the module to `PRODUCT_PACKAGES`. The install path stays
-`/product/media/bootanimation.zip`; the dark-theme symlink of upstream points to that name.
+with `prebuilt_media` in `vendor/lineage/bootanimation/Android.bp` (`vendor/lineage/config/common.mk:134`
+adds it to the product). The same file reads the `TARGET_BOOTANIMATION` variable
+(`vendor/lineage/config/BoardConfigSoong.mk`) and, when it is set, copies that tree-relative file instead of
+generating one. `overlay/BoardConfigExtra.mk` sets it to `vendor/extra/branding/bootanimation.zip`
+(`build/make/core/board_config.mk:255` reads that file before `config.mk:502` includes `BoardConfigSoong.mk`).
+The product keeps one module and one install rule for `/product/media/bootanimation.zip`; the dark-theme
+symlink of upstream points to that name.
 
-Not verified yet: that the animation shows on the console (needs a build and a device), and
-that the Soong `overrides` removes the upstream module in the final image (check the file list
-of `out/target/product/odin2thor/product/media` after the first build).
+A first design declared a second `prebuilt_media` module with `overrides: ["bootanimation.zip"]`. CI run
+48552237238 refused it: kati stopped with "overriding commands for target
+`out/target/product/odin2thor/product/media/bootanimation.zip`", because both modules were installed.
+`tests/branding/test.sh` now rejects any overlay module that mentions the animation.
+
+Not verified yet: that the animation shows on the console (needs a device), and that the built file is the
+artwork (the image check `scripts/check-product.sh` compares its SHA-256 after the next build). The generator
+copies the file without declaring it as an input, so Ninja does not rebuild the animation when only the zip changes.
 
 The zip weighs about 33 MiB and is committed to the repository: each replacement adds that weight
 to the history.

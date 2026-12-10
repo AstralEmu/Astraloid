@@ -52,7 +52,7 @@ expect_failure "missing overlay file" "is missing from the built image" "$check"
 mv "$tmp/kept.conf" "$built/system_ext/etc/widget.conf"
 
 printf 'upstream animation\n' > "$built/product/media/bootanimation.zip"
-expect_failure "upstream boot animation" "the module override did not apply" "$check" "$built" "$fixture"
+expect_failure "upstream boot animation" "TARGET_BOOTANIMATION did not apply" "$check" "$built" "$fixture"
 cp "$fixture/overlay/branding/bootanimation.zip" "$built/product/media/bootanimation.zip"
 
 mv "$built/product/build.prop" "$tmp/build.prop"
