@@ -64,6 +64,7 @@ for want in \
     'src: "obtainium-source-offer.txt"'; do
     has "$bp" "$want" "Android.bp"
 done
+has "$bp" 'preprocessed: true' "Android.bp (targetSdk >= 30: Soong refuses a presigned APK without it)"
 lacks "$bp" 'certificate:' "Android.bp (a presigned APK must not set a certificate)"
 lacks "$bp" 'platform_apis: true' "Android.bp (the app is not a platform app)"
 lacks "$bp" 'system_ext_specific: true' "Android.bp (the app is a product app)"

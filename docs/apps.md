@@ -15,8 +15,10 @@ optional Obtainium emulation pack and to both license texts.
 | Emulation pack license | v8.2.0 | Unlicense | `/product/etc/obtainium/emulation-pack-LICENSE.txt` |
 | Obtainium source offer | v1.7.5 | - | `/product/etc/obtainium/obtainium-source-offer.txt` |
 
-`android_app_import` keeps the upstream signature (`presigned: true`) and
-installs the APK as a normal unprivileged product app. The pack and the
+`android_app_import` keeps the upstream signature (`presigned: true`, with
+`preprocessed: true`: the APK targets SDK 30 or later, so Soong must not
+re-sign or re-align it; proven by `build/soong/scripts/check_prebuilt_presigned_apk.py`
+and CI run 48433718934) and installs the APK as a normal unprivileged product app. The pack and the
 notices are `prebuilt_etc` files under `/product/etc/obtainium`.
 
 ## Pins

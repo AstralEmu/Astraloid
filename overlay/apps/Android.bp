@@ -5,13 +5,16 @@
 // this file.
 //
 // The APK keeps the upstream signature (presigned: true) and is installed as a
-// normal unprivileged product app. The old Magisk module used an installer
+// normal unprivileged product app. preprocessed: true is required because its
+// targetSdkVersion is >= 30: the build must not re-sign or re-align it, which
+// would break its v2 signature (build/soong/scripts/check_prebuilt_presigned_apk.py). The old Magisk module used an installer
 // override; this overlay does not reproduce that.
 
 android_app_import {
     name: "Obtainium",
     apk: "Obtainium.apk",
     presigned: true,
+    preprocessed: true,
     dex_preopt: {
         enabled: false,
     },
