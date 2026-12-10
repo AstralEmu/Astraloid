@@ -80,8 +80,15 @@ jobs:
           fi
       - name: Check the runner environment
         run: ./astraloid precheck
+      # The rom jobs run one at a time, so a build container found here was left by a
+      # cancelled job and still writes to the tree.
+      - name: Remove a leftover build container
+        run: ./astraloid stop
       - name: Sync, build and package
         run: ./astraloid all
+      - name: Stop the build container of a cancelled job
+        if: cancelled()
+        run: ./astraloid stop
       - name: Verify the built image against the overlay
         # Fails the build when a module's installed file is absent or the branding
         # override did not apply, instead of shipping an image without the overlay.

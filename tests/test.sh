@@ -125,6 +125,26 @@ expect_failure "overlay include" "LineageOS no longer includes vendor/extra" \
 expect_failure "missing vendor/lineage" "vendor/lineage is missing" \
     verify_overlay_include "$tmp/empty-tree"
 
+# Build container of a tree: "stop" removes it by name, and only when it exists.
+cat > "$tmp/engine" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$ENGINE_LOG"
+[ "$1 $2" != "container inspect" ] || [ -e "$ENGINE_RUNNING" ]
+SH
+chmod +x "$tmp/engine"
+name=$(build_container_name "$tmp/home")
+[ "$name" != "$(build_container_name "$tmp/other-home")" ] || die "two trees share a container name"
+: > "$tmp/engine.log"
+: > "$tmp/running"
+ENGINE_LOG=$tmp/engine.log ENGINE_RUNNING=$tmp/running CONTAINER_ENGINE=$tmp/engine ASTRALOID_HOME=$tmp/home \
+    "$root/astraloid" stop >/dev/null
+grep -qx "rm -f $name" "$tmp/engine.log" || die "stop did not remove the build container"
+: > "$tmp/engine.log"
+ENGINE_LOG=$tmp/engine.log ENGINE_RUNNING=$tmp/absent CONTAINER_ENGINE=$tmp/engine ASTRALOID_HOME=$tmp/home \
+    "$root/astraloid" stop >/dev/null
+if grep -q '^rm ' "$tmp/engine.log"; then die "stop removed a container that does not exist"; fi
+grep -qF -- "--name \"\$container\"" "$root/astraloid" || die "the build container has no name"
+
 # Manifest projects: present in the tree and still present after repo sync.
 cat > "$tmp/ours.xml" <<'XML'
 <?xml version="1.0"?>

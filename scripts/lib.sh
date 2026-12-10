@@ -168,6 +168,14 @@ product_out_dir() { # <astraloid home>
     printf '%s/tree/out/target/product/%s\n' "$1" "$(default_device)"
 }
 
+# Name of the build container of one tree: two builds never share a tree, and a
+# container left behind by a killed client can be found and removed.
+build_container_name() { # <astraloid home>
+    local sum
+    sum=$(printf '%s' "$1" | sha256sum) || die "cannot hash $1"
+    printf 'astraloid-build-%s\n' "${sum:0:12}"
+}
+
 # Records of an overlay module: installed files, package, init service.
 module_info() { # <repository> <module>
     python3 "$1/scripts/module-info.py" "$1" "$2"

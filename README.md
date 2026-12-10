@@ -14,6 +14,7 @@ the host.
     ./astraloid precheck  # check ASTRALOID_HOME and the free disk space
     ./astraloid sync      # fetch LineageOS and the device sources
     ./astraloid build     # build the ROM
+    ./astraloid stop      # remove a build container left by a killed build
     ./astraloid           # both
 
 The same command runs in CI. Settings are environment variables:

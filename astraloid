@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Single entry point for local builds and CI: ./astraloid [sync|build|all|precheck|module <name>|deploy <name>]
+# Single entry point for local builds and CI: ./astraloid [sync|build|all|precheck|stop|module <name>|deploy <name>]
 set -euo pipefail
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/lib.sh
@@ -9,7 +9,7 @@ source "$repo_dir/scripts/lib.sh"
 step=${1:-all}
 extra=()
 case $step in
-    sync|build|all|precheck) ;;
+    sync|build|all|precheck|stop) ;;
     module)
         [ "$#" -eq 2 ] || die "usage: $0 module <module>"
         module_info "$repo_dir" "$2" >/dev/null || exit 1
@@ -19,7 +19,7 @@ case $step in
         [ "$#" -eq 2 ] || die "usage: $0 deploy <module>"
         exec bash "$repo_dir/scripts/deploy-module.sh" "$2"
         ;;
-    *) die "usage: $0 [sync|build|all|precheck|module <module>|deploy <module>]" ;;
+    *) die "usage: $0 [sync|build|all|precheck|stop|module <module>|deploy <module>]" ;;
 esac
 
 # CI sets ASTRALOID_REQUIRE_PERSISTENT_HOME=1: a self-hosted build must reuse
@@ -34,6 +34,26 @@ case $ASTRALOID_HOME in
     /*) ;;
     *) die "ASTRALOID_HOME must be an absolute path: $ASTRALOID_HOME" ;;
 esac
+container=$(build_container_name "$ASTRALOID_HOME")
+
+# The container outlives its client when the client is killed (a cancelled CI job kills
+# the processes of the job, not the container), and then keeps writing to the tree.
+if [ "$step" = stop ]; then
+    engine=${CONTAINER_ENGINE:-}
+    if [ -z "$engine" ]; then
+        for candidate in podman docker; do
+            command -v "$candidate" >/dev/null && { engine=$candidate; break; }
+        done
+    fi
+    [ -n "$engine" ] || die "podman or docker is required"
+    if "$engine" container inspect "$container" >/dev/null 2>&1; then
+        "$engine" rm -f "$container" >/dev/null || die "cannot remove the build container $container"
+        printf 'stopped: removed the build container %s\n' "$container"
+    else
+        printf 'stopped: no build container for %s\n' "$ASTRALOID_HOME"
+    fi
+    exit 0
+fi
 
 mkdir -p "$ASTRALOID_HOME/tree" "$ASTRALOID_HOME/home" \
     || die "cannot create ASTRALOID_HOME at $ASTRALOID_HOME"
@@ -95,7 +115,7 @@ if command -v systemd-inhibit >/dev/null && systemd-inhibit --what=sleep:idle tr
     awake=(systemd-inhibit --what=sleep:idle --who=astraloid "--why=ROM ${step} running")
 fi
 
-exec "${awake[@]}" "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}" \
+exec "${awake[@]}" "$engine" run --rm --init --name "$container" "${user_args[@]}" "${proxy_args[@]}" \
     --security-opt label=disable \
     --cpus "$cpus" --cpu-shares 256 "${memory_args[@]}" \
     -v "$repo_dir:/astraloid:ro" \
