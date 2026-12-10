@@ -169,6 +169,11 @@ fi
 has "$eng" 'ThorDisplays.size(ThorDisplays.primary(context))' 'ThorMappingEngine'
 lacks "$eng" 'RAW_W' 'ThorMappingEngine'
 lacks "$eng" 'RAW_H' 'ThorMappingEngine'
+# A remap acts as the built-in pad: the per-game profile is merged over the
+# controller style instead of the style hiding the saved per-game file.
+has "$eng" 'LayoutMerge.merge(perApp, ctrlStyleEntries)' 'ThorMappingEngine'
+lacks "$eng" 'loadLayout(ctrlStyleEntries, true);' 'ThorMappingEngine'
+has "$app/src/com/thor/assistant/LayoutMerge.java" 'public static List<MappingEntry> merge' 'LayoutMerge'
 lacks "$eng" '1080' 'ThorMappingEngine'
 lacks "$eng" '1920' 'ThorMappingEngine'
 has "$js" 'public int getDisplayWidth()' 'ThorJsBridge'

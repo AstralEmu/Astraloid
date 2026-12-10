@@ -150,6 +150,23 @@ void mapping_release_all(struct mapping *m) {
     m->active_count = 0;
 }
 
+/* Whether an entry consumes this event. A whole-axis consumer ('m', 'a', 's')
+ * consumes every value of the axis. A directional entry claims only its half;
+ * the opposite half and the centre must still reach the virtual gamepad, or a
+ * remap of one direction would swallow the opposite one. */
+static int entry_claims(const struct entry *e, u16 type, s32 value) {
+    int dir = 0;
+    if (e->mode == 'm' || e->mode == 'a' || e->mode == 's') return 1;
+    if (type != EV_ABS) return 1;
+    if (e->mode == 'h') {
+        dir = (e->cond == 1) ? 1 : (e->cond == 2) ? -1 : 0;
+    } else if (e->mode == 'b' || e->mode == 'k' || e->mode == 'c' || e->mode == 'd') {
+        dir = (e->y0 > 0) ? 1 : (e->y0 < 0) ? -1 : 0;
+    }
+    if (dir == 0) return value != 0;
+    return (dir > 0) ? (value > 0) : (value < 0);
+}
+
 int mapping_apply_event(struct mapping *m, u16 type, u16 code, s32 value) {
     int matched = 0;
     int has_entry = 0;
@@ -160,7 +177,7 @@ int mapping_apply_event(struct mapping *m, u16 type, u16 code, s32 value) {
         int x_match = (e->type == type && e->code == code);
         int y_match = (e->mode == 's' && e->type == type && (u16)e->y1 == code);
         if (!x_match && !y_match) continue;
-        has_entry = 1;
+        if (entry_claims(e, type, value)) has_entry = 1;
 
         if (e->mode == 'b') {
             int want;
@@ -287,9 +304,10 @@ int mapping_apply_event(struct mapping *m, u16 type, u16 code, s32 value) {
         }
     }
 
-    /* Pass events through only when no entry claims this type+code. An entry
-     * that absorbs the axis must not leak it, even when its state did not
-     * change this tick. */
+    /* Pass events through when no entry claims this event. Whole-axis
+     * consumers ('m', 'a', 's') absorb every value, including the release;
+     * a directional entry leaves the other half and the centre to the virtual
+     * gamepad. */
     if (!has_entry && m->have_gp && m->grab_want) {
         if (type == EV_KEY) {
             gp_emit(m, code, value != 0);

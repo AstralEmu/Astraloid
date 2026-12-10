@@ -124,15 +124,15 @@ public class ThorMappingEngine {
 
     /** Reload the layout for currentPkg without checking equality (used after save). */
     public synchronized void reloadCurrentPkg() {
-        if (ctrlStyleEntries != null && !ctrlStyleEntries.isEmpty()) {
-            loadLayout(ctrlStyleEntries, true);
-            return;
-        }
         String json = readLayoutFile(currentPkg);
         List<MappingEntry> perApp = json != null ? parseLayoutJson(json) : null;
         boolean normDpad = json != null ? parseNormDpad(json) : true;
-        if (perApp != null && !perApp.isEmpty()) {
-            loadLayout(perApp, normDpad);
+        /* The per-game profile and the controller style are both real layouts:
+         * apply the profile over the style instead of letting one hide the
+         * other. The style used to return early and ignore the saved remap. */
+        List<MappingEntry> entries = LayoutMerge.merge(perApp, ctrlStyleEntries);
+        if (!entries.isEmpty()) {
+            loadLayout(entries, normDpad);
         } else {
             unloadLayout();
         }

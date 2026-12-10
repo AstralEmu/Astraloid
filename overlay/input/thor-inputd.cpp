@@ -75,6 +75,8 @@ constexpr auto kKeyboardLinger = std::chrono::milliseconds(200);
 #define THOR_UI_SET_RELBIT _IOW(0x55, 102, int)
 #define THOR_UI_SET_ABSBIT _IOW(0x55, 103, int)
 #define THOR_UI_SET_PROPBIT _IOW(0x55, 110, int)
+#define THOR_EVIOCGID \
+    _IOC(_IOC_READ, 'E', 0x02, sizeof(struct input_id))
 #define THOR_EVIOCGNAME(len) _IOC(_IOC_READ, 'E', 0x06, (len))
 #define THOR_EVIOCGBIT(ev, len) _IOC(_IOC_READ, 'E', 0x20 + (ev), (len))
 #define THOR_EVIOCGABS(code) \
@@ -128,6 +130,9 @@ void copy_caps(struct pad_caps* dst, const struct pad_caps* src) {
 }
 
 bool caps_equal(const struct pad_caps* a, const struct pad_caps* b) {
+    /* The identity configures the virtual device: a changed pad rebuilds it. */
+    if (std::memcmp(&a->id, &b->id, sizeof(a->id)) != 0) return false;
+    if (std::strcmp(a->name, b->name) != 0) return false;
     if (a->axis_count != b->axis_count) return false;
     if (std::memcmp(a->keybits, b->keybits, CAP_BYTES) != 0) return false;
     if (std::memcmp(a->absbits, b->absbits, CAP_BYTES) != 0) return false;
@@ -142,14 +147,22 @@ bool caps_equal(const struct pad_caps* a, const struct pad_caps* b) {
     return true;
 }
 
-int dev_setup(int fd, u16 vendor, u16 product, const char* name) {
+/* Identity of the virtual devices this daemon owns (not the gamepad mirror). */
+void virtual_id(u16 vendor, u16 product, struct input_id* id) {
+    zero_bytes(id, sizeof(*id));
+    id->bustype = BUS_VIRTUAL;
+    id->vendor = vendor;
+    id->product = product;
+    id->version = 1;
+}
+
+int dev_setup(int fd, const struct input_id* id, const char* name) {
     struct uinput_setup setup;
     zero_bytes(&setup, sizeof(setup));
-    setup.id.bustype = BUS_VIRTUAL;
-    setup.id.vendor = vendor;
-    setup.id.product = product;
-    setup.id.version = 1;
-    std::snprintf(setup.name, sizeof(setup.name), "%s", name);
+    setup.id = *id;
+    /* uinput_setup.name holds 80 bytes; a longer source name is truncated. */
+    std::snprintf(setup.name, sizeof(setup.name), "%.*s",
+                  static_cast<int>(sizeof(setup.name)) - 1, name);
     setup.ff_effects_max = 0;
     return ioctl(fd, THOR_UI_DEV_SETUP, &setup);
 }
@@ -211,7 +224,9 @@ int touch_open(int raw_width, int raw_height) {
         return -1;
     }
 
-    if (dev_setup(g_touch_fd, 0x5448, 0x0001, "Thor Virtual Touchscreen") < 0) {
+    struct input_id touch_id;
+    virtual_id(0x5448, 0x0001, &touch_id);
+    if (dev_setup(g_touch_fd, &touch_id, "Thor Virtual Touchscreen") < 0) {
         ALOGE("cannot configure the virtual touchscreen: %s", std::strerror(errno));
         close_device(&g_touch_fd);
         return -1;
@@ -253,7 +268,17 @@ int gp_create(const struct pad_caps* caps) {
     for (int i = 0; i < axis_count; i++) {
         if (ioctl(g_gp_fd, THOR_UI_SET_ABSBIT, axes[i].code) < 0) abs_failures++;
     }
-    if (dev_setup(g_gp_fd, 0x5448, 0x0002, "Thor Virtual Gamepad") < 0) {
+    /* The remap must act as the built-in pad: a different name or input_id is a
+     * different controller for Android, games and emulators, which then drop
+     * their built-in mapping. Mirror the source identity. uinput cannot set
+     * uniq or phys, so only those two stay empty. */
+    struct input_id gp_id = caps->id;
+    if (gp_id.bustype == 0 && gp_id.vendor == 0 && gp_id.product == 0) {
+        virtual_id(0x5448, 0x0002, &gp_id);
+    }
+    const char* gp_name =
+            caps->name[0] != '\0' ? caps->name : "Thor Virtual Gamepad";
+    if (dev_setup(g_gp_fd, &gp_id, gp_name) < 0) {
         ALOGE("cannot configure the virtual gamepad: %s", std::strerror(errno));
         close_device(&g_gp_fd);
         return -1;
@@ -288,7 +313,9 @@ int kb_open() {
     for (int code = 1; code <= KEY_MAX; code++) {
         ioctl(g_kb_fd, THOR_UI_SET_KEYBIT, code);
     }
-    if (dev_setup(g_kb_fd, 0x5448, 0x0003, "Thor Virtual Keyboard") < 0) {
+    struct input_id kb_id;
+    virtual_id(0x5448, 0x0003, &kb_id);
+    if (dev_setup(g_kb_fd, &kb_id, "Thor Virtual Keyboard") < 0) {
         close_device(&g_kb_fd);
         return -1;
     }
@@ -318,7 +345,9 @@ int ms_open() {
     for (int code : {REL_X, REL_Y, REL_WHEEL}) {
         ioctl(g_ms_fd, THOR_UI_SET_RELBIT, code);
     }
-    if (dev_setup(g_ms_fd, 0x5448, 0x0004, "Thor Virtual Mouse") < 0) {
+    struct input_id ms_id;
+    virtual_id(0x5448, 0x0004, &ms_id);
+    if (dev_setup(g_ms_fd, &ms_id, "Thor Virtual Mouse") < 0) {
         close_device(&g_ms_fd);
         return -1;
     }
@@ -339,6 +368,7 @@ void pad_query_caps(int fd, struct pad_caps* caps) {
     zero_bytes(caps, sizeof(*caps));
     ioctl(fd, THOR_EVIOCGNAME(sizeof(caps->name)), caps->name);
     caps->name[sizeof(caps->name) - 1] = 0;
+    ioctl(fd, THOR_EVIOCGID, &caps->id);
     ioctl(fd, THOR_EVIOCGBIT(EV_KEY, CAP_BYTES), caps->keybits);
     ioctl(fd, THOR_EVIOCGBIT(EV_ABS, CAP_BYTES), caps->absbits);
 

@@ -38,6 +38,13 @@ javac -Xlint:all -Werror -d "$work/java" \
     "$root/tests/input/ImeOverrideTest.java"
 java -cp "$work/java" com.thor.assistant.ImeOverrideTest
 
+echo "[host] layout merge (per-game profile over the controller style)"
+javac -Xlint:all -Werror -d "$work/java" \
+    "$root/overlay/thor-assistant/src/com/thor/assistant/MappingEntry.java" \
+    "$root/overlay/thor-assistant/src/com/thor/assistant/LayoutMerge.java" \
+    "$root/tests/input/LayoutMergeTest.java"
+java -cp "$work/java" com.thor.assistant.LayoutMergeTest
+
 echo "[host] compiling daemon policy"
 "$cc" -std=c99 -O2 -Wall -Wextra -Werror -I"$root/overlay/input" \
     "$root/tests/input/test_daemon_policy.c" \
@@ -115,6 +122,12 @@ grep -q 'com.thor.assistant.permission.CONTROL_INPUT' "$root/overlay/input/thor-
     || { echo "FAIL: the caller permission check is missing" >&2; exit 1; }
 grep -q 'checkPermission' "$root/overlay/input/thor-inputd.cpp" \
     || { echo "FAIL: the daemon does not check the caller permission" >&2; exit 1; }
+grep -q 'THOR_EVIOCGID' "$root/overlay/input/thor-inputd.cpp" \
+    || { echo "FAIL: the virtual gamepad does not read the source identity" >&2; exit 1; }
+if grep -q 'dev_setup(g_gp_fd, 0x5448, 0x0002' "$root/overlay/input/thor-inputd.cpp"; then
+    echo "FAIL: the virtual gamepad still uses a fixed identity" >&2
+    exit 1
+fi
 
 aidl_bin=${AIDL:-}
 if [ -z "$aidl_bin" ] && command -v aidl >/dev/null 2>&1; then

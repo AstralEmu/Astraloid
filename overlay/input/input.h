@@ -176,6 +176,7 @@ struct pad_axis {
 };
 
 struct pad_caps {
+    struct input_id id;
     char name[96];
     u8 keybits[CAP_BYTES];
     u8 absbits[CAP_BYTES];

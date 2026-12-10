@@ -449,6 +449,42 @@ static void test_passthrough(void) {
     mapping_apply_event(&m, EV_ABS, ABS_RX, 4000);
     CHECK_EQ(cap_count(DEV_GP, EV_ABS, ABS_RX), 0);
     CHECK_EQ(m.gp_abs_pending, 0);
+
+    /* A whole-axis consumer absorbs the release too. */
+    cap_reset();
+    mapping_apply_event(&m, EV_ABS, ABS_RX, 0);
+    CHECK_EQ(cap_count(DEV_GP, EV_ABS, ABS_RX), 0);
+
+    /* A directional remap claims only its half: the opposite direction and the
+     * centre still reach the virtual gamepad, so D-pad up does not swallow
+     * D-pad down. */
+    setup_mapping(&m);
+    m.grab_want = 1;
+    cmd(&m, "e 3 17 b 305 -1");  /* HAT0Y up (negative) -> B */
+    cap_reset();
+    mapping_apply_event(&m, EV_ABS, 17, -1);
+    CHECK(cap_has(DEV_GP, EV_KEY, 305, 1));
+    CHECK_EQ(cap_count(DEV_GP, EV_ABS, 17), 0);
+    cap_reset();
+    mapping_apply_event(&m, EV_ABS, 17, 1);
+    CHECK(cap_has(DEV_GP, EV_ABS, 17, 1));
+    CHECK(cap_has(DEV_GP, EV_KEY, 305, 0));
+    cap_reset();
+    mapping_apply_event(&m, EV_ABS, 17, 0);
+    CHECK(cap_has(DEV_GP, EV_ABS, 17, 0));
+
+    /* Same for a directional touch mapping on a stick axis. */
+    setup_mapping(&m);
+    m.grab_want = 1;
+    cmd(&m, "e 3 0 p 100 200");  /* LS X positive half -> touch */
+    cap_reset();
+    mapping_apply_event(&m, EV_ABS, 0, 20000);
+    CHECK(cap_has(DEV_TOUCH, EV_ABS, ABS_MT_POSITION_X, 100));
+    CHECK_EQ(cap_count(DEV_GP, EV_ABS, 0), 0);
+    cap_reset();
+    mapping_apply_event(&m, EV_ABS, 0, -20000);
+    CHECK(cap_has(DEV_GP, EV_ABS, 0, -20000));
+    CHECK(cap_has(DEV_TOUCH, EV_ABS, ABS_MT_TRACKING_ID, -1));
 }
 
 static void test_release_all(void) {
