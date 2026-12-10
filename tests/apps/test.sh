@@ -264,4 +264,32 @@ set -e
 [[ $out == *"cannot download"* ]] || die "the download failure is not reported: $out"
 [ ! -e "$tmp/dest-fail/Obtainium.apk" ] || die "a failed download installed an APK"
 
+# App list: hands the pack to Obtainium as an ordinary app.
+importer=$apps/importer
+src=$importer/src/org/astraloid/applist
+command -v javac >/dev/null || die "a JDK (javac) is required for the app list tests"
+javac -d "$tmp/classes" "$src/Plan.java" "$root/tests/apps/PlanTest.java"
+java -cp "$tmp/classes" org.astraloid.applist.PlanTest "$pin"
+
+has "$frag" 'AstraloidAppList' "overlay/apps/product.mk"
+for unwanted in 'certificate:' 'privileged: true' 'platform_apis: true'; do
+    lacks "$importer/Android.bp" "$unwanted" "app list Android.bp (ordinary app)"
+done
+permissions=$(sed -n 's/.*<uses-permission android:name="android\.permission\.\([A-Z_]*\)".*/\1/p' \
+    "$importer/AndroidManifest.xml" | sort | tr '\n' ' ')
+[ "$permissions" = 'ACCESS_NETWORK_STATE INTERNET POST_NOTIFICATIONS RECEIVE_BOOT_COMPLETED ' ] \
+    || die "unexpected app list permissions: $permissions"
+lacks "$importer/AndroidManifest.xml" 'sharedUserId' "app list manifest"
+if grep -RInwE 'su|installMethod|installRoot|rootPretend' "$importer"; then
+    die "the app list must use no root and set no Obtainium preference"
+fi
+for module in AstraloidAppList obtainium-emulation-pack obtainium-pack-source \
+    default-permissions-astraloid-applist; do
+    records=$(python3 -I "$root/scripts/module-info.py" "$root" "$module")
+    grep -Fq '/product/' <<< "$records" || die "$module is not installed on product"
+done
+for resource in obtainium-emulation-pack.json obtainium.pin; do
+    has "$importer/res/values/strings.xml" "/product/etc/obtainium/$resource" "app list paths"
+done
+
 echo "apps tests passed"

@@ -230,7 +230,7 @@ entries from its `rawprogram` files first (`qdl` refuses to write the
 - Never run on a device: no Astraloid image was flashed or booted by this
   project's documentation work. The feature documents list what each change
   left unverified: `docs/hardware.md:188`, `docs/dev-loop.md:106`,
-  `docs/apps.md:99`, `docs/defaults.md:97`, `docs/pixel-shift.md:126`.
+  `docs/apps.md:146`, `docs/defaults.md:97`, `docs/pixel-shift.md:126`.
 - Development signing keys (`README.md:24`); no OTA channel and no release
   yet (`README.md:78-80`).
 - Bootloader unlock and the build images are not sourced; restoring a backup

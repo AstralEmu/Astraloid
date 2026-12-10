@@ -29,6 +29,15 @@ prebuilt_etc {
     product_specific: true,
 }
 
+// The pins, read on the device to know where newer releases of the pack are.
+prebuilt_etc {
+    name: "obtainium-pack-source",
+    src: "obtainium.pin",
+    filename_from_src: true,
+    sub_dir: "obtainium",
+    product_specific: true,
+}
+
 prebuilt_etc {
     name: "Obtainium-LICENSE",
     src: "Obtainium-LICENSE.txt",
