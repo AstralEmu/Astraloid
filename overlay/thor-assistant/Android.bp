@@ -13,7 +13,11 @@ android_app {
     certificate: "platform",
     privileged: true,
     system_ext_specific: true,
-    min_sdk_version: "30",
+    // Context#createWindowContext(Display, int, Bundle) is API 31
+    // (frameworks/base/core/java/android/content/Context.java:8439); the API 30
+    // overload only builds a context for the default display, which cannot host
+    // the overlays on the second panel (ThorOverlay.java:65, ThorTopOverlay.java:62,105).
+    min_sdk_version: "31",
     target_sdk_version: "current",
     java_version: "11",
     required: [

@@ -21,7 +21,7 @@ for want in \
     'certificate: "platform"' \
     'privileged: true' \
     'system_ext_specific: true' \
-    'min_sdk_version: "30"' \
+    'min_sdk_version: "31"' \
     'target_sdk_version: "current"' \
     'name: "privapp-permissions-thor-assistant"' \
     'name: "default-permissions-thor-assistant"'; do
@@ -49,7 +49,7 @@ for name in (
 ):
     assert name in uses, 'missing uses-permission ' + name
 sdk = m.find('uses-sdk')
-assert sdk is not None and sdk.get(A + 'minSdkVersion') == '30', 'minSdk must be 30'
+assert sdk is not None and sdk.get(A + 'minSdkVersion') == '31', 'minSdk must be 31'
 assert sdk.get(A + 'targetSdkVersion') is None, 'targetSdk belongs to Android.bp (current)'
 perm = m.find('permission')
 assert perm is not None, 'missing app permission declaration'
@@ -369,5 +369,12 @@ import sys
 data = open(sys.argv[1], 'rb').read()
 assert all(b < 128 for b in data), 'the UI bundle contains non-ASCII bytes'
 PY
+
+# The build property drives the merged manifest. Keep it at the API level the
+# window overlays need (createWindowContext with an explicit Display is API 31),
+# so a later edit cannot silently reintroduce the NewApi build errors lint
+# reports for ThorOverlay.java and ThorTopOverlay.java.
+minsdk=$(sed -n 's/.*min_sdk_version: "\([0-9]*\)".*/\1/p' "$app/Android.bp")
+(( minsdk >= 31 )) || die "min_sdk_version is $minsdk, createWindowContext(Display,...) needs 31"
 
 echo "assistant tests passed"
