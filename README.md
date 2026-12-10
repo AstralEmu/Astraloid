@@ -23,6 +23,13 @@ The same command runs in CI. Settings are environment variables:
 
 Builds are signed with the public AOSP test keys: for development only.
 
+After a build, `scripts/check-product.sh <product out dir>` checks the tree
+`./astraloid build` produced against the overlay: every file a module installs,
+at the path its `Android.bp` derives, the branded boot animation in place of the
+upstream one, and `ro.astraloid.version` in `product/build.prop`. The CI build
+runs it before it packages the ROM, so an image that lost the overlay fails
+instead of shipping.
+
 ## Dev loop
 
 Build one overlay module incrementally in the existing tree, then push it to a

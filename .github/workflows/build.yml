@@ -82,6 +82,13 @@ jobs:
         run: ./astraloid precheck
       - name: Sync, build and package
         run: ./astraloid all
+      - name: Verify the built image against the overlay
+        # Fails the build when a module's installed file is absent or the branding
+        # override did not apply, instead of shipping an image without the overlay.
+        run: |
+          # shellcheck source=scripts/lib.sh
+          source scripts/lib.sh
+          scripts/check-product.sh "$(product_out_dir "${ASTRALOID_HOME:?ASTRALOID_HOME is not set}")"
       - name: Collect the outputs
         if: always()
         run: |

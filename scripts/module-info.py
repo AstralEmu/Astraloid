@@ -337,7 +337,7 @@ def installs_for(module_type, props, bp_path):
 
 def main(argv):
     if len(argv) != 3:
-        sys.stderr.write("usage: %s <repository> <module>\n" % os.path.basename(argv[0]))
+        sys.stderr.write("usage: %s <repository> <module>|--list\n" % os.path.basename(argv[0]))
         return 2
     repository, wanted = argv[1], argv[2]
     try:
@@ -345,6 +345,10 @@ def main(argv):
     except ParseError as error:
         sys.stderr.write("error: %s\n" % error)
         return 1
+    if wanted == "--list":
+        for name in sorted(modules):
+            print(name)
+        return 0
     if wanted not in modules:
         sys.stderr.write("error: unknown overlay module: %s\n" % wanted)
         sys.stderr.write("available modules: %s\n" % ", ".join(sorted(modules)))
