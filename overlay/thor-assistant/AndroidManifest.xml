@@ -3,7 +3,7 @@
     package="com.thor.assistant"
     android:sharedUserId="android.uid.system">
 
-    <uses-sdk android:minSdkVersion="30" />
+    <uses-sdk android:minSdkVersion="31" />
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

@@ -5,7 +5,7 @@
     <!-- targetSdkVersion belongs to Android.bp: Soong writes it into the merged
          manifest, and it is kept at the level the app implements. The platform
          build also owns versionCode and versionName for a preinstalled app. -->
-    <uses-sdk android:minSdkVersion="26" />
+    <uses-sdk android:minSdkVersion="28" />
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
