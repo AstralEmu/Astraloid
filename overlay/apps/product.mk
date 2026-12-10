@@ -8,4 +8,5 @@ PRODUCT_PACKAGES += \
     obtainium-emulation-pack \
     Obtainium-LICENSE \
     obtainium-emulation-pack-LICENSE \
-    obtainium-source-offer
+    obtainium-source-offer \
+    AstraloidAppList

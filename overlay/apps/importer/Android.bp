@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: MPL-2.0
+// Hands the preinstalled emulation pack to Obtainium through its public
+// obtainium:// deep link. An ordinary product app: default certificate, SDK
+// APIs only, not privileged. See docs/apps.md.
+
+android_app {
+    name: "AstraloidAppList",
+    srcs: ["src/**/*.java"],
+    manifest: "AndroidManifest.xml",
+    resource_dirs: ["res"],
+    sdk_version: "current",
+    min_sdk_version: "31",
+    product_specific: true,
+    required: [
+        "default-permissions-astraloid-applist",
+        "obtainium-emulation-pack",
+        "obtainium-pack-source",
+    ],
+}
+
+// The app shows its offer as a notification; the user can revoke the grant.
+prebuilt_etc {
+    name: "default-permissions-astraloid-applist",
+    src: "default-permissions-astraloid-applist.xml",
+    filename_from_src: true,
+    sub_dir: "default-permissions",
+    product_specific: true,
+}
