@@ -196,8 +196,17 @@ mode (EDL) is left, with a factory package from AYN (programmer
 [user report](https://mitanyan98.hatenablog.com/entry/2026/07/10/044006)). No
 public official download for the Thor was found: ask AYN for it.
 
-**Unverified**: this command on a Thor, restoring from its output, and the EDL
-procedure.
+This command was run on a Thor with the programmer of the factory package
+`Thor_20260112`. The first run crashed while parsing the programmer's answer; a
+second run, with the programmer already loaded, worked. The `gpt_main` and
+`gpt_backup` files came out truncated: read them again with
+`edl rs <first sector> <count> <file> --lun=<n>` (6 sectors from 0, and the
+last 5 of each LUN).
+
+The factory package overwrites `persist` (calibrations: keep your copy) and
+erases `devinfo`, which holds the bootloader lock state.
+
+**Unverified**: restoring from the backup, and flashing the factory package.
 
 ## Known limits
 
