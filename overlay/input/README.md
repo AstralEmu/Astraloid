@@ -44,6 +44,22 @@ device therefore mirrors the source layout instead of a fixed list. This fixes
 right-stick axes (ABS_RX/ABS_RY, codes 3/4) being swallowed when no mapping
 entry claims them.
 
+The device also carries the source identity: its `EVIOCGNAME` name and its
+`EVIOCGID` `input_id` (bus, vendor, product, version), instead of the fixed
+"Thor Virtual Gamepad" 0x5448:0x0002. Android, games and emulators key the
+per-device layout, the auto-mapping and the saved controller profile on that
+identity; a different one made a remap lose the rest of the controls. A remap
+therefore acts as the built-in pad (owner decision, emulator compatibility).
+`uinput` cannot set `uniq` or `phys`, so those two fields stay empty and
+only the input-device descriptor differs from the source.
+
+Pass-through follows the same rule: an entry claims an axis as a whole
+(`a`, `m`, `s`) or one direction (`b`, `k`, `c`, `d` with a signed
+half, `h` with a `p`/`n` trigger). A direction-limited entry absorbs only
+its half; the opposite half and the centre still reach the virtual gamepad, so
+remapping D-pad up does not swallow D-pad down. A whole-axis entry absorbs
+every value, including the release.
+
 Follow-up outside this repository (thor-module): the UI still assumes the
 right stick is ABS_Z/ABS_RZ (codes 2/5) in `thor-ui/src/App.tsx` and
 `thor-ui/src/components/mapping-keys.tsx`, and saved layouts may encode those
@@ -217,9 +233,12 @@ recipient to it and stops the session when the caller process dies.
        }
 
    `reloadCurrentPkg()` and the layout callers are unchanged: they already go
-   through `send()` and `sendBatch()`. One exception: `suspendForEdit()` must
-   clear the entries before releasing the grab, because each line is now a
-   separate transaction:
+   through `send()` and `sendBatch()`. The per-game profile is applied over
+   the selected controller style by `LayoutMerge`: the per-game entry wins for
+   the source it drives and the style fills the rest. Before that, a non-default
+   style returned early and hid the saved per-game remap. One exception:
+   `suspendForEdit()` must clear the entries before releasing the grab, because
+   each line is now a separate transaction:
 
        public synchronized void suspendForEdit() {
            sendBatch("l\ng 0\n");
