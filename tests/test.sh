@@ -66,6 +66,15 @@ remove_broken_project_gits "$tmp/tree-gits" 2>/dev/null
 [ -f "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git/HEAD" ] || die "a valid object directory was removed"
 remove_broken_project_gits "$tmp/no-such-tree"
 
+# Lock files left by a killed sync are removed before the next attempt; nothing else is touched.
+touch "$tmp/tree-gits/.repo/projects/prebuilts/good.git/shallow.lock" \
+    "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git/index.lock"
+remove_stale_locks "$tmp/tree-gits" 2>/dev/null
+[ ! -e "$tmp/tree-gits/.repo/projects/prebuilts/good.git/shallow.lock" ] || die "a stale lock was kept"
+[ ! -e "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git/index.lock" ] || die "a stale object lock was kept"
+[ -f "$tmp/tree-gits/.repo/projects/prebuilts/good.git/HEAD" ] || die "the lock cleanup removed a valid project git directory"
+remove_stale_locks "$tmp/no-such-tree"
+
 # ccache: enabled with the requested size, refused when absent or when the size is not a number.
 mkdir -p "$tmp/ccbin"
 cat > "$tmp/ccbin/ccache" <<'SH'

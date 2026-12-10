@@ -161,6 +161,22 @@ remove_broken_project_gits() { # <tree>
     done
 }
 
+# A repo sync killed mid-fetch leaves lock files in the project git directories (shallow.lock,
+# index.lock, ...) and every later sync then dies with "Unable to create '...': File exists"
+# until someone removes them by hand. One process writes the tree (one build step at a time in
+# the build container), so a lock found before a sync attempt has no owner: remove it. Never
+# called while a sync runs.
+remove_stale_locks() { # <tree>
+    local dir lock
+    for dir in "$1/.repo/projects" "$1/.repo/project-objects"; do
+        [ -d "$dir" ] || continue
+        while IFS= read -r lock; do
+            printf 'removing the stale lock %s\n' "$lock" >&2
+            rm -f -- "$lock"
+        done < <(find "$dir" -name '*.lock' -type f -print)
+    done
+}
+
 # Compiler cache: the build image ships ccache and the Android build uses it when USE_CCACHE and
 # CCACHE_EXEC are set (build/make/core/ccache.mk). The cache directory persists between runs,
 # so a second build recompiles only what changed. An empty size leaves the cache's own limit
