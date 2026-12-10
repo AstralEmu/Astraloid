@@ -26,13 +26,8 @@ Builds are signed with the public AOSP test keys: for development only.
 
 ## Back up the console
 
-Before flashing, copy every partition (all but `userdata`) to your computer, with
-USB debugging and Rooted debugging enabled:
-
-    scripts/backup-device.sh ~/thor-backup
-
-Every copy is checked against the device by SHA-256. The result holds data unique
-to your console: keep it private.
+Before flashing, back up the console with [bkerler/edl](https://github.com/bkerler/edl):
+see `docs/install.md`, "Backup".
 
 ## Install
 

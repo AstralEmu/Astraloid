@@ -41,7 +41,11 @@ cmp "$tmp/src/lineage-test.zip" "$tmp/back/lineage-test.zip"
 
 # A corrupted part, a missing part and a forged whole-file list are all refused.
 cp -a "$tmp/out" "$tmp/bad"
-printf 'x' | dd of="$tmp/bad/lineage-test.zip.part001" bs=1 seek=10 conv=notrunc status=none
+# The data is random: write a byte that differs from the current one (a fixed one matched 1 run in 256).
+byte=x
+[ "$(dd if="$tmp/bad/lineage-test.zip.part001" bs=1 skip=10 count=1 status=none | od -An -c | tr -d ' ')" != x ] || byte=y
+printf '%s' "$byte" | dd of="$tmp/bad/lineage-test.zip.part001" bs=1 seek=10 conv=notrunc status=none
+! cmp -s "$tmp/out/lineage-test.zip.part001" "$tmp/bad/lineage-test.zip.part001" || die "the part was not corrupted"
 expect_failure "corrupted part" "bad or unlisted part" "$reassemble" "$tmp/bad" "$tmp/bad-out"
 [ ! -e "$tmp/bad-out/lineage-test.zip" ] || die "a corrupted file was written"
 

@@ -181,10 +181,13 @@ The LineageOS guide for the Thor describes no backup. The install step *Format
 data / factory reset* deletes the internal storage (see "Install the ROM"):
 copy your files off the console first.
 
-`scripts/backup-device.sh <empty directory>` copies every partition but
-`userdata`, and the partition tables, over `adb root` (USB debugging and Rooted
-debugging enabled), and checks each copy against the device by SHA-256.
-`fastboot` cannot read partitions, so there is no fastboot backup. The result
+Back up with [bkerler/edl](https://github.com/bkerler/edl). It reads the
+partitions in the Qualcomm emergency download mode (EDL), with the programmer
+`xbl_s_devprg_ns.melf` of AYN's factory package:
+
+    edl rl thor-backup --memory=ufs --genxml --skip=userdata --loader=xbl_s_devprg_ns.melf
+
+`--genxml` writes the `rawprogram` XML files next to the images. The result
 holds data unique to your console: keep it private.
 
 If the console no longer reaches fastboot, only the Qualcomm emergency download
@@ -193,8 +196,8 @@ mode (EDL) is left, with a factory package from AYN (programmer
 [user report](https://mitanyan98.hatenablog.com/entry/2026/07/10/044006)). No
 public official download for the Thor was found: ask AYN for it.
 
-**Unverified**: the backup script on a real Thor, restoring from its output, and
-the EDL procedure.
+**Unverified**: this command on a Thor, restoring from its output, and the EDL
+procedure.
 
 ## Known limits
 
