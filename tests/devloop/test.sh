@@ -45,7 +45,7 @@ expect_failure() { # <label> <expected message> <command...>
 # The real overlay: every source-built module derives its installed path,
 # package, init service and restart kind from its own Android.bp.
 assert_record "assistant apk" "$root" ThorAssistant \
-    $'INSTALL\t0644\t/system_ext/app/ThorAssistant/ThorAssistant.apk'
+    $'INSTALL\t0644\t/system_ext/priv-app/ThorAssistant/ThorAssistant.apk'
 assert_record "assistant package" "$root" ThorAssistant $'PACKAGE\tcom.thor.assistant'
 assert_record "assistant restart" "$root" ThorAssistant $'RESTART\tapp'
 assert_record "assistant ui" "$root" ThorAssistant $'UI\t1'
@@ -208,7 +208,7 @@ case ${1:-} in
             touch*) printf 'writable\n' ;;
             'mkdir -p '*) ;;
             'pm list packages -f')
-                printf 'package:/system_ext/app/ThorAssistant/ThorAssistant.apk=com.thor.assistant\n'
+                printf 'package:/system_ext/priv-app/ThorAssistant/ThorAssistant.apk=com.thor.assistant\n'
                 printf 'package:/product/app/Obtainium/Obtainium.apk=net.example.obtainium\n'
                 ;;
             'cmd package resolve-activity --brief '*)
@@ -240,11 +240,11 @@ chmod +x "$fakebin/adb"
 
 home=$tmp/home
 out=$home/tree/out/target/product/odin2thor
-mkdir -p "$out/system_ext/app/ThorAssistant" \
+mkdir -p "$out/system_ext/priv-app/ThorAssistant" \
     "$out/system_ext/etc/permissions" "$out/system_ext/etc/default-permissions" \
     "$out/system_ext/bin" "$out/system_ext/etc/init"
 mkdir -p "$out/product/app/Obtainium"
-printf 'apk\n' > "$out/system_ext/app/ThorAssistant/ThorAssistant.apk"
+printf 'apk\n' > "$out/system_ext/priv-app/ThorAssistant/ThorAssistant.apk"
 printf 'apk\n' > "$out/product/app/Obtainium/Obtainium.apk"
 printf 'xml\n' > "$out/system_ext/etc/permissions/privapp-permissions-thor-assistant.xml"
 printf 'xml\n' > "$out/system_ext/etc/default-permissions/default-permissions-thor-assistant.xml"
@@ -260,7 +260,7 @@ FAKE_ADB_LOG=$log FAKE_ADB_MODE=ok ADB=$fakebin/adb ASTRALOID_HOME=$home \
 for want in \
     "root" \
     "remount" \
-    "push $out/system_ext/app/ThorAssistant/ThorAssistant.apk /system_ext/app/ThorAssistant/ThorAssistant.apk" \
+    "push $out/system_ext/priv-app/ThorAssistant/ThorAssistant.apk /system_ext/priv-app/ThorAssistant/ThorAssistant.apk" \
     "push $out/system_ext/etc/permissions/privapp-permissions-thor-assistant.xml /system_ext/etc/permissions/privapp-permissions-thor-assistant.xml" \
     "push $out/system_ext/etc/default-permissions/default-permissions-thor-assistant.xml /system_ext/etc/default-permissions/default-permissions-thor-assistant.xml" \
     "pidof com.thor.assistant" \

@@ -308,7 +308,10 @@ def installs_for(module_type, props, bp_path):
     stem = props.get("stem") if isinstance(props.get("stem"), str) else name
     records = []
     if module_type in ("android_app", "android_app_import"):
-        records.append(("0644", "/%s/app/%s/%s.apk" % (partition, stem, stem)))
+        # A privileged app installs under priv-app (build/soong/java/app.go:853, :1099;
+        # build/soong/java/app_import.go:462); any other app under app.
+        appdir = "priv-app" if props.get("privileged") else "app"
+        records.append(("0644", "/%s/%s/%s/%s.apk" % (partition, appdir, stem, stem)))
     elif module_type == "runtime_resource_overlay":
         # Soong installs an RRO flat, as <partition>/overlay/<name>.apk, with an
         # optional theme subdirectory (build/soong/java/rro.go:210).

@@ -19,7 +19,7 @@ installed path is derived from the module's own Blueprint properties by
 | Blueprint property | Derived installed path |
 | --- | --- |
 | `system_ext_specific` / `vendor` or `vendor_specific` / `product_specific` / default | partition `system_ext` / `vendor` / `product` / `system` |
-| `android_app`, `android_app_import` | `/<partition>/app/<name>/<name>.apk` |
+| `android_app`, `android_app_import` | `/<partition>/app/<name>/<name>.apk`, or `/<partition>/priv-app/<name>/<name>.apk` with `privileged: true` (`build/soong/java/app.go:853`) |
 | `runtime_resource_overlay` | `/<partition>/overlay/[<theme>/]<name>.apk` (`build/soong/java/rro.go:210`) |
 | `cc_binary` | `/<partition>/bin/[<relative_install_path>/]<name>` |
 | `cc_binary` with `init_rc` | also `/<partition>/etc/init/<rc basename>` |
