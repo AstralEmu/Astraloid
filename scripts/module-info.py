@@ -24,10 +24,15 @@ Output: one tab-separated record per line.
 
 An unknown module exits 1 and lists the modules found in the overlay.
 """
+
 import os
 import re
 import sys
 import xml.etree.ElementTree as ET
+
+Token = tuple[str, str | int]
+Props = dict[str, object]
+Module = tuple[str, Props, str]
 
 
 class ParseError(Exception):
@@ -41,15 +46,15 @@ _TOKEN = re.compile(
     r'|(?P<string>"(?:[^"\\]|\\.)*")'
     r"|(?P<ident>[A-Za-z_][A-Za-z0-9_]*)"
     r"|(?P<number>-?[0-9]+)"
-    r"|(?P<punct>[{}\[\]:,+])"
+    r"|(?P<punct>[{}\[\]:,+=])"
     r"|(?P<other>\S)"
 )
 
 
-def unescape(value):
+def unescape(value: str) -> str:
     """Decode the Blueprint string escapes used by Android.bp files."""
     body = value[1:-1]
-    out = []
+    out: list[str] = []
     i = 0
     while i < len(body):
         char = body[i]
@@ -66,13 +71,13 @@ def unescape(value):
     return "".join(out)
 
 
-def tokenize(text):
-    tokens = []
+def tokenize(source: str) -> list[Token]:
+    tokens: list[Token] = []
     pos = 0
-    while pos < len(text):
-        match = _TOKEN.match(text, pos)
-        if not match:
-            raise ParseError("cannot tokenize near %r" % text[pos:pos + 20])
+    while pos < len(source):
+        match = _TOKEN.match(source, pos)
+        # The pattern ends with \S: every position matches, so this holds for any input.
+        assert match is not None
         pos = match.end()
         kind = match.lastgroup
         value = match.group()
@@ -87,41 +92,41 @@ def tokenize(text):
         elif kind == "punct":
             tokens.append(("punct", value))
         else:
-            raise ParseError("unexpected token %r" % value)
+            raise ParseError(f"unexpected token {value!r}")
     return tokens
 
 
 class Parser:
-    def __init__(self, tokens):
+    def __init__(self, tokens: list[Token]) -> None:
         self.tokens = tokens
         self.pos = 0
 
-    def peek(self):
+    def peek(self) -> Token | None:
         if self.pos >= len(self.tokens):
             return None
         return self.tokens[self.pos]
 
-    def take(self):
+    def take(self) -> Token:
         token = self.peek()
         if token is None:
             raise ParseError("unexpected end of file")
         self.pos += 1
         return token
 
-    def expect(self, kind, value=None):
+    def expect(self, kind: str, value: str | None = None) -> str | int:
         token = self.take()
         if token[0] != kind or (value is not None and token[1] != value):
-            raise ParseError("expected %s %r, got %r" % (kind, value, token))
+            raise ParseError(f"expected {kind} {value!r}, got {token!r}")
         return token[1]
 
-    def parse_key(self):
+    def parse_key(self) -> str:
         token = self.peek()
         if token is None or token[0] not in ("ident", "string"):
-            raise ParseError("expected a property name, got %r" % (token,))
+            raise ParseError(f"expected a property name, got {token!r}")
         self.take()
-        return token[1]
+        return str(token[1])
 
-    def parse_value(self):
+    def parse_value(self) -> object:
         token = self.peek()
         if token is None:
             raise ParseError("unexpected end of file")
@@ -140,26 +145,20 @@ class Parser:
             return self.parse_map()
         if kind == "punct" and value == "[":
             return self.parse_list()
-        raise ParseError("unexpected token %r" % (token,))
+        raise ParseError(f"unexpected token {token!r}")
 
-    def parse_concat(self):
+    def parse_concat(self) -> object:
         value = self.parse_value()
         while True:
             token = self.peek()
             if token is None or token[0] != "punct" or token[1] != "+":
                 return value
             self.take()
-            right = self.parse_value()
-            if isinstance(value, list) and isinstance(right, list):
-                value = value + right
-            elif isinstance(value, str) and isinstance(right, str):
-                value = value + right
-            else:
-                raise ParseError("cannot concatenate %r and %r" % (value, right))
+            value = concatenate(value, self.parse_value())
 
-    def parse_map(self):
+    def parse_map(self) -> Props:
         self.expect("punct", "{")
-        result = {}
+        result: Props = {}
         while True:
             token = self.peek()
             if token is None:
@@ -174,9 +173,9 @@ class Parser:
             if token is not None and token[0] == "punct" and token[1] == ",":
                 self.take()
 
-    def parse_list(self):
+    def parse_list(self) -> list[object]:
         self.expect("punct", "[")
-        result = []
+        result: list[object] = []
         while True:
             token = self.peek()
             if token is None:
@@ -190,15 +189,22 @@ class Parser:
                 self.take()
 
 
-def parse_blueprint(text):
-    parser = Parser(tokenize(text))
-    modules = []
-    while parser.peek() is not None:
-        token = parser.peek()
+def concatenate(left: object, right: object) -> object:
+    if isinstance(left, list) and isinstance(right, list):
+        return [*left, *right]
+    if isinstance(left, str) and isinstance(right, str):
+        return left + right
+    raise ParseError(f"cannot concatenate {left!r} and {right!r}")
+
+
+def parse_blueprint(source: str) -> list[tuple[str, Props]]:
+    parser = Parser(tokenize(source))
+    modules: list[tuple[str, Props]] = []
+    while (token := parser.peek()) is not None:
         if token[0] not in ("ident", "string"):
             parser.take()
             continue
-        module_type = parser.take()[1]
+        module_type = str(parser.take()[1])
         following = parser.peek()
         if following is not None and following[0] == "punct" and following[1] == "=":
             # A top-level variable assignment, not a module.
@@ -211,8 +217,8 @@ def parse_blueprint(text):
     return modules
 
 
-def load_modules(repository):
-    modules = {}
+def load_modules(repository: str) -> dict[str, Module]:
+    modules: dict[str, Module] = {}
     overlay = os.path.join(repository, "overlay")
     for dirpath, dirnames, filenames in os.walk(overlay):
         dirnames.sort()
@@ -225,7 +231,7 @@ def load_modules(repository):
                     parsed = parse_blueprint(handle.read())
             except (OSError, ParseError) as error:
                 relative = os.path.relpath(path, repository)
-                raise ParseError("cannot parse %s: %s" % (relative, error))
+                raise ParseError(f"cannot parse {relative}: {error}") from error
             for module_type, props in parsed:
                 name = props.get("name")
                 if isinstance(name, str) and name:
@@ -233,11 +239,15 @@ def load_modules(repository):
     return modules
 
 
-def partition_of(props):
+def partition_of(props: Props) -> str:
     if props.get("system_ext_specific"):
         return "system_ext"
-    if (props.get("vendor_specific") or props.get("vendor")
-            or props.get("soc_specific") or props.get("proprietary")):
+    if (
+        props.get("vendor_specific")
+        or props.get("vendor")
+        or props.get("soc_specific")
+        or props.get("proprietary")
+    ):
         return "vendor"
     if props.get("product_specific") or props.get("product"):
         return "product"
@@ -246,7 +256,7 @@ def partition_of(props):
     return "system"
 
 
-def listify(value):
+def listify(value: object) -> list[str]:
     if isinstance(value, list):
         return [item for item in value if isinstance(item, str)]
     if isinstance(value, str):
@@ -254,7 +264,7 @@ def listify(value):
     return []
 
 
-def app_package(props, bp_path):
+def app_package(props: Props, bp_path: str) -> str | None:
     manifest = props.get("manifest")
     if not isinstance(manifest, str) or not manifest:
         manifest = "AndroidManifest.xml"
@@ -262,23 +272,27 @@ def app_package(props, bp_path):
     if not os.path.isfile(path):
         return None
     try:
-        root = ET.parse(path).getroot()
+        # The manifest belongs to a module of this repository, not to untrusted input:
+        # defusedxml would add a runtime dependency to a build script for nothing.
+        root = ET.parse(path).getroot()  # nosec B314
     except ET.ParseError:
         return None
     package = root.get("package")
     return package if package else None
 
 
-def init_service(props, bp_path):
+def init_service(props: Props, bp_path: str) -> tuple[str, bool] | None:
     """Return (service name, oneshot) declared by the module's init_rc."""
-    binary = props.get("stem") if isinstance(props.get("stem"), str) else props.get("name")
-    services = []
+    stem = props.get("stem")
+    name = props.get("name")
+    binary = stem if isinstance(stem, str) else name
+    services: list[tuple[str, bool, str]] = []
     for rc in listify(props.get("init_rc")):
         path = os.path.join(os.path.dirname(bp_path), rc)
         if not os.path.isfile(path):
             continue
-        current = None
-        current_binary = None
+        current: str | None = None
+        current_binary = ""
         oneshot = False
         with open(path, encoding="utf-8") as handle:
             for line in handle:
@@ -302,42 +316,45 @@ def init_service(props, bp_path):
     return None
 
 
-def installs_for(module_type, props, bp_path):
+def installs_for(module_type: str, props: Props, bp_path: str) -> list[tuple[str, str]]:
     partition = partition_of(props)
+    stem = props.get("stem")
     name = props.get("name")
-    stem = props.get("stem") if isinstance(props.get("stem"), str) else name
-    records = []
+    if not isinstance(stem, str):
+        stem = name if isinstance(name, str) else ""
+    records: list[tuple[str, str]] = []
     if module_type in ("android_app", "android_app_import"):
         # A privileged app installs under priv-app (build/soong/java/app.go:853, :1099;
         # build/soong/java/app_import.go:462); any other app under app.
         appdir = "priv-app" if props.get("privileged") else "app"
-        records.append(("0644", "/%s/%s/%s/%s.apk" % (partition, appdir, stem, stem)))
+        records.append(("0644", f"/{partition}/{appdir}/{stem}/{stem}.apk"))
     elif module_type == "runtime_resource_overlay":
         # Soong installs an RRO flat, as <partition>/overlay/<name>.apk, with an
         # optional theme subdirectory (build/soong/java/rro.go:210).
         theme = props.get("theme")
         themes = "/" + theme.strip("/") if isinstance(theme, str) and theme else ""
-        records.append(("0644", "/%s/overlay%s/%s.apk" % (partition, themes, stem)))
+        records.append(("0644", f"/{partition}/overlay{themes}/{stem}.apk"))
     elif module_type == "cc_binary":
-        bindir = "/%s/bin" % partition
+        bindir = f"/{partition}/bin"
         relative = props.get("relative_install_path")
         if isinstance(relative, str) and relative:
             bindir += "/" + relative.strip("/")
         records.append(("0755", bindir + "/" + stem))
         for rc in listify(props.get("init_rc")):
-            records.append(("0644", "/%s/etc/init/%s" % (partition, os.path.basename(rc))))
+            records.append(("0644", f"/{partition}/etc/init/{os.path.basename(rc)}"))
     elif module_type == "java_library" and props.get("installable"):
         # An installable java_library is a jar in <partition>/framework.
-        records.append(("0644", "/%s/framework/%s.jar" % (partition, stem)))
+        records.append(("0644", f"/{partition}/framework/{stem}.jar"))
     elif module_type == "prebuilt_etc":
         sources = listify(props.get("src")) + listify(props.get("srcs"))
-        filename = props.get("filename")
-        if not (isinstance(filename, str) and filename):
+        raw_filename = props.get("filename")
+        filename = raw_filename if isinstance(raw_filename, str) and raw_filename else ""
+        if not filename:
             if props.get("filename_from_src") and sources:
                 filename = os.path.basename(sources[0])
             else:
                 filename = stem
-        base = "/%s/etc" % partition
+        base = f"/{partition}/etc"
         sub_dir = props.get("sub_dir")
         if isinstance(sub_dir, str) and sub_dir:
             base += "/" + sub_dir.strip("/")
@@ -345,38 +362,42 @@ def installs_for(module_type, props, bp_path):
     return records
 
 
-def main(argv):
+def main(argv: list[str]) -> int:
     if len(argv) != 3:
-        sys.stderr.write("usage: %s <repository> <module>|--list\n" % os.path.basename(argv[0]))
+        sys.stderr.write(f"usage: {os.path.basename(argv[0])} <repository> <module>|--list\n")
         return 2
     repository, wanted = argv[1], argv[2]
     try:
         modules = load_modules(repository)
     except ParseError as error:
-        sys.stderr.write("error: %s\n" % error)
+        sys.stderr.write(f"error: {error}\n")
         return 1
     if wanted == "--list":
         for name in sorted(modules):
             print(name)
         return 0
     if wanted not in modules:
-        sys.stderr.write("error: unknown overlay module: %s\n" % wanted)
-        sys.stderr.write("available modules: %s\n" % ", ".join(sorted(modules)))
+        sys.stderr.write(f"error: unknown overlay module: {wanted}\n")
+        sys.stderr.write(f"available modules: {', '.join(sorted(modules))}\n")
         return 1
 
     module_type, props, bp_path = modules[wanted]
-    print("TYPE\t%s" % module_type)
-    print("BP\t%s" % os.path.relpath(bp_path, repository))
-    print("PARTITION\t%s" % partition_of(props))
+    print(f"TYPE\t{module_type}")
+    print(f"BP\t{os.path.relpath(bp_path, repository)}")
+    print(f"PARTITION\t{partition_of(props)}")
     if os.path.isfile(os.path.join(os.path.dirname(bp_path), "ui", "package.json")):
         print("UI\t1")
 
     for mode, path in installs_for(module_type, props, bp_path):
-        print("INSTALL\t%s\t%s" % (mode, path))
+        print(f"INSTALL\t{mode}\t{path}")
 
-    package = app_package(props, bp_path) if module_type in ("android_app", "android_app_import") else None
+    package = (
+        app_package(props, bp_path)
+        if module_type in ("android_app", "android_app_import")
+        else None
+    )
     if package:
-        print("PACKAGE\t%s" % package)
+        print(f"PACKAGE\t{package}")
 
     service = None
     oneshot = False
@@ -385,7 +406,7 @@ def main(argv):
         if info:
             service, oneshot = info
     if service:
-        print("SERVICE\t%s" % service)
+        print(f"SERVICE\t{service}")
         if oneshot:
             print("ONESHOT\t1")
 
@@ -396,16 +417,16 @@ def main(argv):
     else:
         print("RESTART\tnone")
 
-    def expand_required(owner, seen):
+    def expand_required(owner: str, seen: set[str]) -> None:
         _, owner_props, _ = modules[owner]
         for required in listify(owner_props.get("required")):
             if required == wanted or required in seen or required not in modules:
                 continue
             seen.add(required)
-            print("REQUIRED\t%s" % required)
+            print(f"REQUIRED\t{required}")
             required_type, required_props, required_bp = modules[required]
             for mode, path in installs_for(required_type, required_props, required_bp):
-                print("INSTALL\t%s\t%s" % (mode, path))
+                print(f"INSTALL\t{mode}\t{path}")
             expand_required(required, seen)
 
     expand_required(wanted, set())
