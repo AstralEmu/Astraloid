@@ -30,7 +30,8 @@ concurrency:
 
 jobs:
   test:
-    runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
+    # Public repository: GitHub-hosted minutes are free; the ROM stays self-hosted.
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,7 +55,7 @@ jobs:
           tests/test.sh
 
   lint:
-    runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
