@@ -74,6 +74,9 @@ gate-audit-node:
 gate-format-python gate-lint-python gate-types-python gate-audit-python:
 	scripts/gate-python.sh
 
+gate-tests-node:
+	bash tests/assistant/test.sh
+
 gate-tests-python:
 	scripts/gate-python.sh
 

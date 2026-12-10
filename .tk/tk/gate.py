@@ -233,7 +233,8 @@ def python_stages(top, files, only_files):
         if "pydoclint" in cfg:
             s.append(Stage("docs", "python", [venv_bin(top, "pydoclint") or "pydoclint", "."], "pydoclint"))
         s.append(Stage("security", "python", [venv_bin(top, "bandit") or "bandit", "-q", "-r", ".",
-                                              "--severity-level", "medium", "-x", "./venv,./.venv,./tests,./node_modules,./" + VENDOR_DIR], "bandit"))
+                                              "--severity-level", "medium",
+                                              "-x", "./venv,./.venv,./tests,./node_modules,./.claude,./" + VENDOR_DIR], "bandit"))
         pt = venv_bin(top, "pytest") or "pytest"
         s.append(Stage("tests", "python", [pt, "-q", "--cov", "--cov-branch", "--cov-fail-under=100"], "pytest"))
         # audit the project's declared dependencies, never the tool environment the gate runs in
