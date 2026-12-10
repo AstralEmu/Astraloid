@@ -24,6 +24,16 @@ The same command runs in CI. Settings are environment variables:
 
 Builds are signed with the public AOSP test keys: for development only.
 
+## Back up the console
+
+Before flashing, copy every partition (all but `userdata`) to your computer, with
+USB debugging and Rooted debugging enabled:
+
+    scripts/backup-device.sh ~/thor-backup
+
+Every copy is checked against the device by SHA-256. The result holds data unique
+to your console: keep it private.
+
 ## Install
 
 See `docs/install.md` for the AYN Thor: bootloader, flashing from recovery, first
