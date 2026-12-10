@@ -50,7 +50,7 @@ From the LineageOS guide for the Thor:
 ## Get the ROM
 
 Astraloid has no download channel yet: the OTA channel and signing are not done
-(`README.md:65-67`). Build it with `./astraloid` (`README.md:7`) or take the
+(`README.md:78-80`). Build it with `./astraloid` (`README.md:7`) or take the
 `rom` artifact of a CI run: it holds the `lineage-*.zip`, `build-info.txt`,
 `SHA256SUMS` and `manifest-synced.xml` (`.github/workflows/build.yml:99-108`).
 The ROM is built with `bacon` (`scripts/in-container.sh:95`) for the device
@@ -155,7 +155,7 @@ boot time and behaviour of Astraloid on a Thor: no image was run on a device.
 The wiki advises the Updater app: *Settings*, *System*, *Updater*, the refresh
 icon at the top right, *Download*, then *Install* and the *Reboot* button
 (A/B device). **Unverified** for Astraloid: it has no OTA channel yet
-(`README.md:65-67`), so the Updater has nothing to list.
+(`README.md:78-80`), so the Updater has nothing to list.
 
 The wiki's second method pushes a zip from the computer (Linux or macOS):
 
@@ -195,7 +195,7 @@ tested backup and restore method for the Thor.
   left unverified: `docs/hardware.md:188`, `docs/dev-loop.md:106`,
   `docs/apps.md:99`, `docs/defaults.md:97`, `docs/pixel-shift.md:151`.
 - Development signing keys (`README.md:24`); no OTA channel and no release
-  yet (`README.md:65-67`).
+  yet (`README.md:78-80`).
 - Bootloader unlock, backup and the build images are not sourced (see above).
 - The wiki's "What next" section: relocking the bootloader is covered by the
   LineageOS FAQ (<https://wiki.lineageos.org/faq#canshould-i-relock-my-bootloader>);
