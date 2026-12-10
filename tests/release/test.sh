@@ -51,7 +51,10 @@ expect_failure "missing part" "checksum mismatch" "$reassemble" "$tmp/missing" "
 [ ! -e "$tmp/missing-out/lineage-test.zip" ] || die "an incomplete file was written"
 
 cp -a "$tmp/out" "$tmp/forged"
-sed -i 's/^./0/' "$tmp/forged/SHA256SUMS.whole"
+# Change the first hex digit to a different one: replacing it by 0 left a list whose digest
+# starts with 0 unchanged (1 run in 16, the test data is random) and the test then failed.
+sed -i -e 's/^0/1/;t' -e 's/^./0/' "$tmp/forged/SHA256SUMS.whole"
+! cmp -s "$tmp/out/SHA256SUMS.whole" "$tmp/forged/SHA256SUMS.whole" || die "the forgery did not change the list"
 expect_failure "forged whole list" "does not match SHA256SUMS" "$reassemble" "$tmp/forged" "$tmp/forged-out"
 
 # Source checksums are verified, the part size is bounded, the output directory must be empty.
