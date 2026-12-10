@@ -26,5 +26,8 @@ $(call inherit-product, vendor/extra/branding/product.mk)
 # Memory and screensaver defaults.
 $(call inherit-product, vendor/extra/defaults/product.mk)
 
+# CPU and GPU performance governor.
+$(call inherit-product, vendor/extra/performance/product.mk)
+
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.astraloid.version=$(ASTRALOID_VERSION)

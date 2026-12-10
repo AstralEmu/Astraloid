@@ -223,7 +223,7 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/devloop/*.sh "$root"/tests/release/*.sh "$root"/tests/image/*.sh \
         "$root"/tests/docs/*.sh \
         "$root"/tests/backup/*.sh \
-        "$root"/tests/branding/*.sh
+        "$root"/tests/branding/*.sh "$root"/tests/performance/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
@@ -256,5 +256,8 @@ bash "$root/tests/docs/test.sh"
 
 # Full partition backup over adb (L33).
 bash "$root/tests/backup/test.sh"
+
+# Performance governor of the old module (L18).
+bash "$root/tests/performance/test.sh"
 
 echo "tests passed"

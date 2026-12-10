@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+# Performance governor (L18): writes CPU, GPU and perf-hal request nodes.
+# Vendor policy, because the kgsl and msm_performance types are vendor types.
+
+type astraloid_perfd, domain;
+type astraloid_perfd_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(astraloid_perfd)
+
+# cpufreq policies (listing and reading are granted to every domain).
+allow astraloid_perfd sysfs_devices_system_cpu:file rw_file_perms;
+
+# CPU load.
+allow astraloid_perfd proc_stat:file r_file_perms;
+
+# GPU power levels, devfreq floor and load.
+r_dir_file(astraloid_perfd, vendor_sysfs_kgsl)
+allow astraloid_perfd vendor_sysfs_kgsl:file w_file_perms;
+
+# perf-hal request lists, only written.
+allow astraloid_perfd vendor_sysfs_msm_perf:file w_file_perms;
