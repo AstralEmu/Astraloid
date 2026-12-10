@@ -21,6 +21,18 @@ if [ -z "$venv" ]; then
         fi
     done
 fi
+# The toolchain "make install-toolchain" (tk gate --install) provisions lives in the
+# tk gate cache, one venv per repository identity; a worktree shares it with its clone.
+if [ -z "$venv" ]; then
+    cache=${XDG_CACHE_HOME:-$HOME/.cache}/tk
+    for candidate in "$cache"/gate-venv "$cache"/gate-venv-*/; do
+        candidate=${candidate%/}
+        if [ -x "$candidate/bin/python" ] && [ -x "$candidate/bin/ruff" ]; then
+            venv=$candidate
+            break
+        fi
+    done
+fi
 
 failed=0
 missing() { # <name> <tool> <hint>

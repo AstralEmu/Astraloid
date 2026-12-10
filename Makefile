@@ -58,3 +58,22 @@ gate-tests-c++:
 
 gate-tests-java:
 	bash tests/pixel-shift/test.sh
+
+# Node and Python sources: the gate's own install and coverage steps assume a root
+# package.json, which this repository does not have. These targets judge them with
+# the per-language scripts their owners ship.
+gate-format-node:
+	scripts/gate-node.sh format
+
+gate-lint-node:
+	scripts/gate-node.sh lint
+
+gate-audit-node:
+	scripts/gate-node.sh audit
+
+gate-format-python gate-lint-python gate-types-python gate-audit-python:
+	scripts/gate-python.sh
+
+gate-tests-python:
+	scripts/gate-python.sh
+
