@@ -648,21 +648,22 @@ INSTALL = {
 
 def install_commands(top, langs, files):
     """(language, argv) of every command provisioning the toolchain the gate stages will call."""
-    cmds = [(l, c) for l in langs for c in INSTALL.get(l, [])]
+    cmds = [(l, c, "") for l in langs for c in INSTALL.get(l, [])]
     if "node" in langs:
         run_, tool = node_runner(files)
         frozen = {"bun": ["bun", "install", "--frozen-lockfile"], "pnpm": ["pnpm", "install", "--frozen-lockfile"],
                   "yarn": ["yarn", "install", "--frozen-lockfile"]}.get(tool, ["npm", "ci"])
-        cmds.append(("node", frozen))
+        # npm and friends install next to package.json, which is not always the repository root.
+        cmds.append(("node", frozen, scripts_of(top, files)[1]))
     if "python" in langs:
         cfg = text(top, "pyproject.toml") + text(top, "setup.cfg")
         extra = [tool for mark, tool in (("[tool.yapf", "yapf"), ("pydoclint", "pydoclint")) if mark in cfg]
         extra += [t for t in [configured_types(top)] if t and t != "mypy"]
         if extra:
-            cmds.append(("python", ["{py}", "-m", "pip", "install", "--quiet"] + extra))
+            cmds.append(("python", ["{py}", "-m", "pip", "install", "--quiet"] + extra, ""))
         for req in ("requirements.txt", "requirements-dev.txt"):
             if req in files:
-                cmds.append(("python", ["{py}", "-m", "pip", "install", "--quiet", "-r", req]))
+                cmds.append(("python", ["{py}", "-m", "pip", "install", "--quiet", "-r", req], ""))
     return cmds
 
 
@@ -673,7 +674,7 @@ def install(top, langs, files):
     shared = shares_system_packages(top)
     venv = tool_venv(top)
     py = os.path.join(venv, "bin", "python")
-    if any("{py}" in a for _, c in cmds for a in c) and not os.access(py, os.X_OK):
+    if any("{py}" in a for _, c, _ in cmds for a in c) and not os.access(py, os.X_OK):
         make = ([shutil.which("python3") or sys.executable, "-m", "venv", "--system-site-packages"] if shared
                 else [sys.executable, "-m", "venv"])
         code, out = sh(make + [venv], top)
@@ -681,12 +682,12 @@ def install(top, langs, files):
         if code != 0:
             print("\n".join(out.splitlines()[-TAIL:]))
             return 1
-    for lang, c in cmds:
+    for lang, c, cwd in cmds:
         if shared and "pytest-cov" in c:
             # a tool already seen in the system packages would get no entry point here and miss its plugins
             c = c[:c.index("install") + 1] + ["--ignore-installed", "mypy", "yapf"] + c[c.index("install") + 1:]
         c = [py if a == "{py}" else a for a in c]
-        code, out = sh(c, top)
+        code, out = sh(c, os.path.join(top, cwd) if cwd else top)
         print("gate: install/%-7s %s" % (lang, "ok" if code == 0 else "FAIL"))
         if code != 0:
             bad += 1
