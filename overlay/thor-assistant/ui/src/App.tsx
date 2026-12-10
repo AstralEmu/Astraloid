@@ -23,7 +23,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { KeyboardView, MouseView, AXIS_SOURCES, MOUSE_AXES, KBD_LABEL, MOUSE_BTN_LABEL, MOUSE_AXIS_LABEL } from '@/components/mapping-keys'
+import {
+  KeyboardView,
+  MouseView,
+  AXIS_SOURCES,
+  MOUSE_AXES,
+  KBD_LABEL,
+  MOUSE_BTN_LABEL,
+  MOUSE_AXIS_LABEL,
+} from '@/components/mapping-keys'
 import { Checkbox } from '@/components/ui/checkbox'
 
 declare global {
@@ -73,12 +81,11 @@ declare global {
 
 const bridge = () => window.ThorBridge
 
-
-const C_TEAL   = 'hsl(174, 100%, 37%)'
-const C_BLUE   = 'hsl(209, 100%, 45%)'
+const C_TEAL = 'hsl(174, 100%, 37%)'
+const C_BLUE = 'hsl(209, 100%, 45%)'
 const C_VIOLET = 'hsl(263, 100%, 68%)'
-const C_AMBER  = 'hsl(36, 100%, 50%)'
-const C_TRACK  = 'rgba(0,0,0,0)'
+const C_AMBER = 'hsl(36, 100%, 50%)'
+const C_TRACK = 'rgba(0,0,0,0)'
 
 // Raw panel size in pixels, read from the Display through the bridge. The
 // overlay covers the panel, so CSS coordinates scale linearly to it.
@@ -88,16 +95,20 @@ const panelSize = () => {
   const b = bridge()
   const w = b?.getDisplayWidth() ?? 0
   const h = b?.getDisplayHeight() ?? 0
-  panelCache = w > 0 && h > 0
-    ? { w, h }
-    : { w: window.innerWidth, h: window.innerHeight }
+  panelCache = w > 0 && h > 0 ? { w, h } : { w: window.innerWidth, h: window.innerHeight }
   return panelCache
 }
 
 type ButtonDef = {
-  id: string; label: string; type: number; code: number; mode: string; color: string
+  id: string
+  label: string
+  type: number
+  code: number
+  mode: string
+  color: string
 }
 
+// prettier-ignore
 const BUTTON_DEFS: ButtonDef[] = [
   // Face
   { id: 'a',   label: 'A',   type: 1, code: 304, mode: 'h', color: '#22c55e' },
@@ -137,17 +148,29 @@ const BUTTON_DEFS: ButtonDef[] = [
 
 // Gamepad API index → button id (standard mapping)
 const GAMEPAD_BTN: Record<number, string> = {
-  0: 'a', 1: 'b', 2: 'x', 3: 'y',
-  4: 'l1', 5: 'r1', 6: 'l2', 7: 'r2',
-  8: 'sel', 9: 'sta', 10: 'l3', 11: 'r3',
-  12: 'du', 13: 'dd', 14: 'dl', 15: 'dr',
+  0: 'a',
+  1: 'b',
+  2: 'x',
+  3: 'y',
+  4: 'l1',
+  5: 'r1',
+  6: 'l2',
+  7: 'r2',
+  8: 'sel',
+  9: 'sta',
+  10: 'l3',
+  11: 'r3',
+  12: 'du',
+  13: 'dd',
+  14: 'dl',
+  15: 'dr',
 }
 // Gamepad API axis index → {type, code} for source binding in Keyboard/Mouse tabs
 const GAMEPAD_AXIS_SRC: Record<number, { type: number; code: number }> = {
-  0: { type: 3, code: 0 },  // LS X → ABS_X
-  1: { type: 3, code: 1 },  // LS Y → ABS_Y
-  2: { type: 3, code: 3 },  // RS X → ABS_RX
-  3: { type: 3, code: 4 },  // RS Y → ABS_RY
+  0: { type: 3, code: 0 }, // LS X → ABS_X
+  1: { type: 3, code: 1 }, // LS Y → ABS_Y
+  2: { type: 3, code: 3 }, // RS X → ABS_RX
+  3: { type: 3, code: 4 }, // RS Y → ABS_RY
   // D-pad NOT here: arrives as buttons 12-15 (key events) with dir from BUTTON_DEFS.mode
 }
 // Gamepad API axis index → directional button ids for palette clicks (Touch/Remap tabs)
@@ -161,7 +184,6 @@ const GAMEPAD_AXIS_DIR: Record<number, { pos: string; neg: string }> = {
   // button twice per press and leave it deselected.
 }
 
-
 // ── Native pad input ────────────────────────────────────────────────────────
 // navigator.getGamepads() is dead in this WebView: Chromium's Android backend
 // reads the pad nodes straight out of /dev/input, and SELinux denies that to an
@@ -170,30 +192,30 @@ const GAMEPAD_AXIS_DIR: Record<number, { pos: string; neg: string }> = {
 // ThorTopOverlay.MappingWebView forwards them through these two globals, and
 // the polling loop below reads the state they maintain.
 const PAD_KEY_IDX: Record<number, number> = {
-  96: 0,   // BUTTON_A
-  97: 1,   // BUTTON_B
-  99: 2,   // BUTTON_X
-  100: 3,  // BUTTON_Y
-  102: 4,  // BUTTON_L1
-  103: 5,  // BUTTON_R1
-  104: 6,  // BUTTON_L2
-  105: 7,  // BUTTON_R2
-  109: 8,  // BUTTON_SELECT
-  108: 9,  // BUTTON_START
+  96: 0, // BUTTON_A
+  97: 1, // BUTTON_B
+  99: 2, // BUTTON_X
+  100: 3, // BUTTON_Y
+  102: 4, // BUTTON_L1
+  103: 5, // BUTTON_R1
+  104: 6, // BUTTON_L2
+  105: 7, // BUTTON_R2
+  109: 8, // BUTTON_SELECT
+  108: 9, // BUTTON_START
   106: 10, // BUTTON_THUMBL
   107: 11, // BUTTON_THUMBR
-  19: 12,  // DPAD_UP
-  20: 13,  // DPAD_DOWN
-  21: 14,  // DPAD_LEFT
-  22: 15,  // DPAD_RIGHT
+  19: 12, // DPAD_UP
+  20: 13, // DPAD_DOWN
+  21: 14, // DPAD_LEFT
+  22: 15, // DPAD_RIGHT
 }
 
 const padButtons: boolean[] = new Array(16).fill(false)
-const padAxes: number[]    = [0, 0, 0, 0, 0, 0, 0, 0]
+const padAxes: number[] = [0, 0, 0, 0, 0, 0, 0, 0]
 
 declare global {
   interface Window {
-    __thorPadKey?:  (keyCode: number, down: number) => void
+    __thorPadKey?: (keyCode: number, down: number) => void
     __thorPadAxis?: (index: number, value: number) => void
     __thorPadState?: { key: Record<number, number>; buttons: boolean[]; axes: number[] }
   }
@@ -212,15 +234,23 @@ window.__thorPadAxis = (index, value) => {
 window.__thorPadState = { key: PAD_KEY_IDX, buttons: padButtons, axes: padAxes }
 
 type PlacedEntry = { defId: string; x0: number; y0: number }
-type RemapEntry  = { srcId: string; dstId: string }
-type OverlayTab  = 'touch' | 'remap' | 'keyboard'
+type RemapEntry = { srcId: string; dstId: string }
+type OverlayTab = 'touch' | 'remap' | 'keyboard'
 
 // A Keys-tab binding. The target is a keyboard key, a mouse button, or a mouse
 // axis; the source is a gamepad button (for the first two) or a stick axis.
 type KeyBind =
-  | { kind: 'key';   srcType: number; srcCode: number; key: number; dir?: number }
+  | { kind: 'key'; srcType: number; srcCode: number; key: number; dir?: number }
   | { kind: 'click'; srcType: number; srcCode: number; btn: number; dir?: number }
-  | { kind: 'axis';  srcType: number; srcCode: number; axisId: string; rel: number; sens: number; dead: number }
+  | {
+      kind: 'axis'
+      srcType: number
+      srcCode: number
+      axisId: string
+      rel: number
+      sens: number
+      dead: number
+    }
 
 // ── MappingCanvas — full-screen overlay on display 0 (top screen) ──────────
 //
@@ -229,30 +259,29 @@ type KeyBind =
 // screen positions.  Controls live in a floating popup opened by a small FAB.
 
 function MappingCanvas({ pkg }: { pkg: string }) {
-  const [ready, setReady]           = useState(false)
-  const [activeTab, setActiveTab]   = useState<OverlayTab>('touch')
+  const [ready, setReady] = useState(false)
+  const [activeTab, setActiveTab] = useState<OverlayTab>('touch')
   const activeTabRef = useRef<OverlayTab>('touch')
   activeTabRef.current = activeTab
-  const [popupOpen, setPopupOpen]   = useState(true)
+  const [popupOpen, setPopupOpen] = useState(true)
   const [currentSlot, setCurrentSlot] = useState('default')
-  const [allSlots, setAllSlots]       = useState<string[]>(['default'])
+  const [allSlots, setAllSlots] = useState<string[]>(['default'])
 
   // Touch tab state
-  const [activeDef, setActiveDef]   = useState('a')
-  const [placed, setPlaced]         = useState<PlacedEntry[]>([])
-  const [dragging, setDragging]     = useState<string | null>(null)
-  const dragOffset                  = useRef({ ox: 0, oy: 0 })
+  const [activeDef, setActiveDef] = useState('a')
+  const [placed, setPlaced] = useState<PlacedEntry[]>([])
+  const [dragging, setDragging] = useState<string | null>(null)
+  const dragOffset = useRef({ ox: 0, oy: 0 })
 
   // Remap tab state
-  const [remaps, setRemaps]         = useState<RemapEntry[]>([])
-  const [remapSrc, setRemapSrc]     = useState<string | null>(null)
+  const [remaps, setRemaps] = useState<RemapEntry[]>([])
+  const [remapSrc, setRemapSrc] = useState<string | null>(null)
 
   // Keys tab state — the target the user has armed, waiting for a source button
-  const [binds, setBinds]           = useState<KeyBind[]>([])
+  const [binds, setBinds] = useState<KeyBind[]>([])
   const [armedTarget, setArmedTarget] = useState<string | null>(null)
-  const [normDpad, setNormDpad]     = useState(true)
+  const [normDpad, setNormDpad] = useState(true)
   const [mouseSpeed, setMouseSpeed] = useState(10)
-
 
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -281,11 +310,15 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       const slots: string[] = []
       if (all[pkg] !== undefined) slots.push('default')
       const prefix = pkg + '--'
-      Object.keys(all).forEach(k => { if (k.startsWith(prefix)) slots.push(k.slice(prefix.length)) })
+      Object.keys(all).forEach((k) => {
+        if (k.startsWith(prefix)) slots.push(k.slice(prefix.length))
+      })
       if (slots.length === 0) slots.push('default')
       setAllSlots(slots)
-    } catch { /* ignore */ }
-  }, [])  // eslint-disable-line react-hooks/exhaustive-deps
+    } catch {
+      /* ignore */
+    }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load (or reload) the layout whenever ready or the selected slot changes
   useEffect(() => {
@@ -305,7 +338,9 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       const touchLoaded: PlacedEntry[] = allEntries
         .filter((e: any) => e.mode !== 'b')
         .flatMap((e: any) => {
-          const def = BUTTON_DEFS.find(d => d.type === e.type && d.code === e.code && d.mode === e.mode)
+          const def = BUTTON_DEFS.find(
+            (d) => d.type === e.type && d.code === e.code && d.mode === e.mode,
+          )
           if (!def) return []
           return [{ defId: def.id, x0: e.x0, y0: e.y0 }]
         })
@@ -316,28 +351,67 @@ function MappingCanvas({ pkg }: { pkg: string }) {
         .flatMap((e: any): RemapEntry[] => {
           // A source on an axis carries its half in y0, so D-pad up and D-pad
           // down on the same HAT axis stay two distinct remap sources.
-          const srcDef = BUTTON_DEFS.find(d => d.type === e.type && d.code === e.code
-                          && (e.y0 === 0 || (e.y0 < 0 ? d.mode === 'n' : d.mode === 'p')))
-                      ?? BUTTON_DEFS.find(d => d.type === e.type && d.code === e.code)
-                      ?? BUTTON_DEFS.find(d => d.code === e.code)
+          const srcDef =
+            BUTTON_DEFS.find(
+              (d) =>
+                d.type === e.type &&
+                d.code === e.code &&
+                (e.y0 === 0 || (e.y0 < 0 ? d.mode === 'n' : d.mode === 'p')),
+            ) ??
+            BUTTON_DEFS.find((d) => d.type === e.type && d.code === e.code) ??
+            BUTTON_DEFS.find((d) => d.code === e.code)
           // dst is always a type:1 button code stored in x0
-          const dstDef = BUTTON_DEFS.find(d => d.type === 1 && d.code === e.x0)
-                      ?? BUTTON_DEFS.find(d => d.code === e.x0)
+          const dstDef =
+            BUTTON_DEFS.find((d) => d.type === 1 && d.code === e.x0) ??
+            BUTTON_DEFS.find((d) => d.code === e.x0)
           if (!srcDef || !dstDef) return []
           return [{ srcId: srcDef.id, dstId: dstDef.id }]
         })
       setRemaps(remapLoaded)
 
       const bindLoaded: KeyBind[] = allEntries.flatMap((e: any): KeyBind[] => {
-        if (e.mode === 'k') return [{ kind: 'key', srcType: e.type, srcCode: e.code, key: e.x0, dir: e.y0 !== 0 ? e.y0 : undefined }]
-        if (e.mode === 'c') return [{ kind: 'click', srcType: e.type, srcCode: e.code, btn: e.x0, dir: e.y0 !== 0 ? e.y0 : undefined }]
+        if (e.mode === 'k')
+          return [
+            {
+              kind: 'key',
+              srcType: e.type,
+              srcCode: e.code,
+              key: e.x0,
+              dir: e.y0 !== 0 ? e.y0 : undefined,
+            },
+          ]
+        if (e.mode === 'c')
+          return [
+            {
+              kind: 'click',
+              srcType: e.type,
+              srcCode: e.code,
+              btn: e.x0,
+              dir: e.y0 !== 0 ? e.y0 : undefined,
+            },
+          ]
         if (e.mode === 'm' || e.mode === 'd') {
-          const axis = MOUSE_AXES.find(a =>
-            a.rel === e.x0 && (a.mode ?? 'm') === e.mode && (e.y0 === 0 || Math.sign(a.sens) === Math.sign(e.y0))
-          ) ?? MOUSE_AXES.find(a => a.rel === e.x0 && (a.mode ?? 'm') === e.mode)
-            ?? MOUSE_AXES.find(a => a.rel === e.x0)
+          const axis =
+            MOUSE_AXES.find(
+              (a) =>
+                a.rel === e.x0 &&
+                (a.mode ?? 'm') === e.mode &&
+                (e.y0 === 0 || Math.sign(a.sens) === Math.sign(e.y0)),
+            ) ??
+            MOUSE_AXES.find((a) => a.rel === e.x0 && (a.mode ?? 'm') === e.mode) ??
+            MOUSE_AXES.find((a) => a.rel === e.x0)
           const axisId = axis?.id ?? `rel${e.x0}`
-          return [{ kind: 'axis', srcType: e.type, srcCode: e.code, axisId, rel: e.x0, sens: axis?.sens ?? e.y0, dead: e.dead ?? 0 }]
+          return [
+            {
+              kind: 'axis',
+              srcType: e.type,
+              srcCode: e.code,
+              axisId,
+              rel: e.x0,
+              sens: axis?.sens ?? e.y0,
+              dead: e.dead ?? 0,
+            },
+          ]
         }
         return []
       })
@@ -345,20 +419,25 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       setNormDpad(layout?.normDpad !== false)
       setMouseSpeed(typeof layout?.mouseSpeed === 'number' ? layout.mouseSpeed : 10)
 
-      const first = BUTTON_DEFS.find(d => !touchLoaded.some(p => p.defId === d.id))
+      const first = BUTTON_DEFS.find((d) => !touchLoaded.some((p) => p.defId === d.id))
       if (first) setActiveDef(first.id)
-    } catch { /* ignore malformed */ }
-  }, [ready, currentSlot])  // eslint-disable-line react-hooks/exhaustive-deps
+    } catch {
+      /* ignore malformed */
+    }
+  }, [ready, currentSlot]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Native pad polling — when popup open, physical buttons trigger palette actions
-  const gamepadActionRef = useRef<((defId: string, type: number, code: number, dir?: number) => void) | null>(null)
+  const gamepadActionRef = useRef<
+    ((defId: string, type: number, code: number, dir?: number) => void) | null
+  >(null)
   useEffect(() => {
     gamepadActionRef.current = (defId, type, code, dir = 0) => {
-      const def = BUTTON_DEFS.find(d => d.id === defId)
+      const def = BUTTON_DEFS.find((d) => d.id === defId)
       if (!def && activeTab !== 'keyboard') return
       if (activeTab === 'touch') handlePaletteClick(defId)
-      else if (activeTab === 'remap') { if (def) handleRemapClick(def) }
-      else if (activeTab === 'keyboard') handleKeyBind(type, code, dir)
+      else if (activeTab === 'remap') {
+        if (def) handleRemapClick(def)
+      } else if (activeTab === 'keyboard') handleKeyBind(type, code, dir)
     }
   })
   useEffect(() => {
@@ -376,7 +455,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
         if (down && !was) {
           const defId = GAMEPAD_BTN[i]
           if (defId) {
-            const def = BUTTON_DEFS.find(d => d.id === defId)
+            const def = BUTTON_DEFS.find((d) => d.id === defId)
             if (def) {
               // For EV_ABS buttons (D-pad, stick directions) derive direction from mode
               const dir = def.type === 3 ? (def.mode === 'n' ? -1 : def.mode === 'p' ? 1 : 0) : 0
@@ -402,7 +481,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             const axisDir = GAMEPAD_AXIS_DIR[i]
             if (axisDir) {
               const defId = val > 0 ? axisDir.pos : axisDir.neg
-              const def = BUTTON_DEFS.find(d => d.id === defId)
+              const def = BUTTON_DEFS.find((d) => d.id === defId)
               if (def) gamepadActionRef.current?.(defId, def.type, def.code, dir)
             }
           }
@@ -412,23 +491,25 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       rafId = requestAnimationFrame(poll)
     }
     rafId = requestAnimationFrame(poll)
-    return () => { cancelAnimationFrame(rafId) }
-  }, [popupOpen])  // eslint-disable-line react-hooks/exhaustive-deps
+    return () => {
+      cancelAnimationFrame(rafId)
+    }
+  }, [popupOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Coordinate helpers — root div fills the full viewport so clientX/Y are exact
   const toEntry = (cx: number, cy: number) => {
     const { w, h } = panelSize()
     return {
-      x0: Math.round(cx / window.innerWidth  * w),
-      y0: Math.round(cy / window.innerHeight * h),
+      x0: Math.round((cx / window.innerWidth) * w),
+      y0: Math.round((cy / window.innerHeight) * h),
     }
   }
 
   const toCSS = (x0: number, y0: number) => {
     const { w, h } = panelSize()
     return {
-      left: `${x0 / w * 100}%`,
-      top:  `${y0 / h * 100}%`,
+      left: `${(x0 / w) * 100}%`,
+      top: `${(y0 / h) * 100}%`,
     }
   }
 
@@ -442,19 +523,21 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     const marker = (e.target as HTMLElement).closest('[data-defid]') as HTMLElement | null
     if (marker) {
       const defId = marker.dataset.defid!
-      const entry = placed.find(p => p.defId === defId)
+      const entry = placed.find((p) => p.defId === defId)
       if (!entry) return
       const pos = toCSS(entry.x0, entry.y0)
       dragOffset.current = {
-        ox: cx - parseFloat(pos.left) / 100 * window.innerWidth,
-        oy: cy - parseFloat(pos.top)  / 100 * window.innerHeight,
+        ox: cx - (parseFloat(pos.left) / 100) * window.innerWidth,
+        oy: cy - (parseFloat(pos.top) / 100) * window.innerHeight,
       }
       setDragging(defId)
     } else {
       const coords = toEntry(cx, cy)
-      const next = [...placed.filter(p => p.defId !== activeDef), { defId: activeDef, ...coords }]
+      const next = [...placed.filter((p) => p.defId !== activeDef), { defId: activeDef, ...coords }]
       setPlaced(next)
-      const nextDef = BUTTON_DEFS.find(d => d.id !== activeDef && !next.some(p => p.defId === d.id))
+      const nextDef = BUTTON_DEFS.find(
+        (d) => d.id !== activeDef && !next.some((p) => p.defId === d.id),
+      )
       if (nextDef) setActiveDef(nextDef.id)
     }
   }
@@ -462,15 +545,13 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   const handleCanvasMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!dragging) return
     e.preventDefault()
-    const coords = toEntry(
-      e.clientX - dragOffset.current.ox,
-      e.clientY - dragOffset.current.oy,
-    )
-    setPlaced(prev => prev.map(p => p.defId === dragging ? { ...p, ...coords } : p))
+    const coords = toEntry(e.clientX - dragOffset.current.ox, e.clientY - dragOffset.current.oy)
+    setPlaced((prev) => prev.map((p) => (p.defId === dragging ? { ...p, ...coords } : p)))
   }
 
   const handlePaletteClick = (defId: string) => {
-    if (placed.some(p => p.defId === defId)) setPlaced(prev => prev.filter(p => p.defId !== defId))
+    if (placed.some((p) => p.defId === defId))
+      setPlaced((prev) => prev.filter((p) => p.defId !== defId))
     setActiveDef(defId)
   }
 
@@ -479,8 +560,8 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       setRemapSrc(def.id)
     } else {
       if (def.id !== remapSrc) {
-        setRemaps(prev => [
-          ...prev.filter(r => r.srcId !== remapSrc),
+        setRemaps((prev) => [
+          ...prev.filter((r) => r.srcId !== remapSrc),
           { srcId: remapSrc, dstId: def.id },
         ])
       }
@@ -488,7 +569,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     }
   }
 
-  const removeRemap = (srcId: string) => setRemaps(prev => prev.filter(r => r.srcId !== srcId))
+  const removeRemap = (srcId: string) => setRemaps((prev) => prev.filter((r) => r.srcId !== srcId))
 
   // ── Keys tab ──────────────────────────────────────────────────────────────
   // A binding is picked in two taps, like the Remap tab: arm a target on the
@@ -506,16 +587,21 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     def.type === 3 ? (def.mode === 'n' ? -1 : def.mode === 'p' ? 1 : 0) : 0
 
   const sourceLabel = (type: number, srcCode: number, dir = 0) => {
-    const byDir = BUTTON_DEFS.find(d => d.type === type && d.code === srcCode &&
-      (dir === 0 || (dir < 0 ? d.mode === 'n' : d.mode === 'p')))
-    return byDir?.label
-      ?? BUTTON_DEFS.find(d => d.type === type && d.code === srcCode)?.label
-      ?? AXIS_SOURCES.find(a => a.type === type && a.code === srcCode)?.label
-      ?? `t${type}c${srcCode}`
+    const byDir = BUTTON_DEFS.find(
+      (d) =>
+        d.type === type &&
+        d.code === srcCode &&
+        (dir === 0 || (dir < 0 ? d.mode === 'n' : d.mode === 'p')),
+    )
+    return (
+      byDir?.label ??
+      BUTTON_DEFS.find((d) => d.type === type && d.code === srcCode)?.label ??
+      AXIS_SOURCES.find((a) => a.type === type && a.code === srcCode)?.label ??
+      `t${type}c${srcCode}`
+    )
   }
 
-  const bindDir = (b: KeyBind) =>
-    b.kind === 'axis' ? Math.sign(b.sens) : (b.dir ?? 0)
+  const bindDir = (b: KeyBind) => (b.kind === 'axis' ? Math.sign(b.sens) : (b.dir ?? 0))
 
   const keyBound: Record<string, string> = {}
   for (const b of binds) keyBound[targetId(b)] = sourceLabel(b.srcType, b.srcCode, bindDir(b))
@@ -523,36 +609,74 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   const bindSourceLabel = (b: KeyBind) => sourceLabel(b.srcType, b.srcCode, bindDir(b))
 
   const bindTargetLabel = (b: KeyBind) => {
-    if (b.kind === 'key')   return KBD_LABEL[b.key] ?? `key ${b.key}`
+    if (b.kind === 'key') return KBD_LABEL[b.key] ?? `key ${b.key}`
     if (b.kind === 'click') return MOUSE_BTN_LABEL[b.btn] ?? `mouse ${b.btn}`
-    return MOUSE_AXES.find(a => a.id === b.axisId)?.label ?? MOUSE_AXIS_LABEL[b.rel] ?? `rel ${b.rel}`
+    return (
+      MOUSE_AXES.find((a) => a.id === b.axisId)?.label ?? MOUSE_AXIS_LABEL[b.rel] ?? `rel ${b.rel}`
+    )
   }
 
-  const handleKeyPick = (id: string) =>
-    setArmedTarget(prev => (prev === id ? null : id))
+  const handleKeyPick = (id: string) => setArmedTarget((prev) => (prev === id ? null : id))
 
   const handleKeyBind = (srcType: number, srcCode: number, dir = 0) => {
     if (!armedTarget) return
     let next: KeyBind | null = null
     if (armedTarget.startsWith('k:')) {
-      next = { kind: 'key', srcType, srcCode, key: Number(armedTarget.slice(2)), dir: dir !== 0 ? dir : undefined }
+      next = {
+        kind: 'key',
+        srcType,
+        srcCode,
+        key: Number(armedTarget.slice(2)),
+        dir: dir !== 0 ? dir : undefined,
+      }
     } else if (armedTarget.startsWith('c:')) {
-      next = { kind: 'click', srcType, srcCode, btn: Number(armedTarget.slice(2)), dir: dir !== 0 ? dir : undefined }
+      next = {
+        kind: 'click',
+        srcType,
+        srcCode,
+        btn: Number(armedTarget.slice(2)),
+        dir: dir !== 0 ? dir : undefined,
+      }
     } else if (armedTarget.startsWith('m:')) {
       const axisId = armedTarget.slice(2)
-      const axis = MOUSE_AXES.find(a => a.id === axisId)
-      if (!axis) { setArmedTarget(null); return }
-      next = { kind: 'axis', srcType, srcCode, axisId, rel: axis.rel, sens: axis.sens, dead: axis.dead }
+      const axis = MOUSE_AXES.find((a) => a.id === axisId)
+      if (!axis) {
+        setArmedTarget(null)
+        return
+      }
+      next = {
+        kind: 'axis',
+        srcType,
+        srcCode,
+        axisId,
+        rel: axis.rel,
+        sens: axis.sens,
+        dead: axis.dead,
+      }
     }
-    if (!next) { setArmedTarget(null); return }
-    setBinds(prev => [
-      ...prev.filter(b => {
+    if (!next) {
+      setArmedTarget(null)
+      return
+    }
+    setBinds((prev) => [
+      ...prev.filter((b) => {
         if (targetId(b) === armedTarget) return false
         if (b.srcType !== srcType || b.srcCode !== srcCode) return true
         // Opposite-direction binds on same source are valid (LS-up vs LS-down)
-        if (b.kind === 'axis' && next?.kind === 'axis' && Math.sign(b.sens) !== Math.sign(next.sens)) return true
-        if ((b.kind === 'key' || b.kind === 'click') && (next?.kind === 'key' || next?.kind === 'click')
-            && (b.dir ?? 0) !== 0 && dir !== 0 && Math.sign(b.dir ?? 0) !== Math.sign(dir)) return true
+        if (
+          b.kind === 'axis' &&
+          next?.kind === 'axis' &&
+          Math.sign(b.sens) !== Math.sign(next.sens)
+        )
+          return true
+        if (
+          (b.kind === 'key' || b.kind === 'click') &&
+          (next?.kind === 'key' || next?.kind === 'click') &&
+          (b.dir ?? 0) !== 0 &&
+          dir !== 0 &&
+          Math.sign(b.dir ?? 0) !== Math.sign(dir)
+        )
+          return true
         return false
       }),
       next!,
@@ -561,39 +685,64 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   }
 
   const handleSave = () => {
-    const touchData = placed.flatMap(p => {
-      const def = BUTTON_DEFS.find(b => b.id === p.defId)
+    const touchData = placed.flatMap((p) => {
+      const def = BUTTON_DEFS.find((b) => b.id === p.defId)
       if (!def) return []
       if (def.mode === 's') {
         // Circle: save with real axis codes + radius; sentinel code (-1/-2) is the
         // overlay reload key; ycode is the paired Y axis (ABS_Y=1 for LS, ABS_RY=4 for RS)
         const ycode = def.id === 'lsc' ? 1 : 4
-        return [{ type: def.type, code: def.code, mode: 's', x0: p.x0, y0: p.y0,
-                  r: 100, ycode, cmin: -32767, cmax: 32767, dead: 4000 }]
+        return [
+          {
+            type: def.type,
+            code: def.code,
+            mode: 's',
+            x0: p.x0,
+            y0: p.y0,
+            r: 100,
+            ycode,
+            cmin: -32767,
+            cmax: 32767,
+            dead: 4000,
+          },
+        ]
       }
       if (def.code < 0) return []
       return [{ type: def.type, code: def.code, mode: def.mode, x0: p.x0, y0: p.y0 }]
     })
-    const remapData = remaps.flatMap(r => {
-      const src = BUTTON_DEFS.find(d => d.id === r.srcId)
-      const dst = BUTTON_DEFS.find(d => d.id === r.dstId)
+    const remapData = remaps.flatMap((r) => {
+      const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
+      const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
       if (!src || !dst) return []
       // y0 is the source's axis half: without it, D-pad up and D-pad down
       // collapse onto one entry on HAT0Y and only the last one survives.
       return [{ type: src.type, code: src.code, mode: 'b', x0: dst.code, y0: dirOf(src) }]
     })
-    const keyData = binds.map(b => {
-      if (b.kind === 'key')   return { type: b.srcType, code: b.srcCode, mode: 'k', x0: b.key,  y0: b.dir ?? 0 }
-      if (b.kind === 'click') return { type: b.srcType, code: b.srcCode, mode: 'c', x0: b.btn,  y0: b.dir ?? 0 }
-      const axMode = MOUSE_AXES.find(a => a.id === b.axisId)?.mode ?? 'm'
-      const scaledSens = axMode === 'd' || axMode === 'm'
-        ? Math.round(b.sens * mouseSpeed / 10)
-        : b.sens
-      return { type: b.srcType, code: b.srcCode, mode: axMode, x0: b.rel, y0: scaledSens, dead: b.dead }
+    const keyData = binds.map((b) => {
+      if (b.kind === 'key')
+        return { type: b.srcType, code: b.srcCode, mode: 'k', x0: b.key, y0: b.dir ?? 0 }
+      if (b.kind === 'click')
+        return { type: b.srcType, code: b.srcCode, mode: 'c', x0: b.btn, y0: b.dir ?? 0 }
+      const axMode = MOUSE_AXES.find((a) => a.id === b.axisId)?.mode ?? 'm'
+      const scaledSens =
+        axMode === 'd' || axMode === 'm' ? Math.round((b.sens * mouseSpeed) / 10) : b.sens
+      return {
+        type: b.srcType,
+        code: b.srcCode,
+        mode: axMode,
+        x0: b.rel,
+        y0: scaledSens,
+        dead: b.dead,
+      }
     })
     const slotKey = currentSlot === 'default' ? pkg : pkg + '--' + currentSlot
     const { w: displayW, h: displayH } = panelSize()
-    const payload: Record<string, unknown> = { pkg, displayW, displayH, entries: [...touchData, ...remapData, ...keyData] }
+    const payload: Record<string, unknown> = {
+      pkg,
+      displayW,
+      displayH,
+      entries: [...touchData, ...remapData, ...keyData],
+    }
     if (!normDpad) payload.normDpad = false
     if (mouseSpeed !== 10) payload.mouseSpeed = mouseSpeed
     const json = JSON.stringify(payload)
@@ -606,7 +755,9 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   if (!ready) {
     return (
       <div className="w-screen h-screen flex items-center justify-center">
-        <span className="text-sm font-mono" style={{ color: 'rgba(255,255,255,0.6)' }}>{pkg}</span>
+        <span className="text-sm font-mono" style={{ color: 'rgba(255,255,255,0.6)' }}>
+          {pkg}
+        </span>
       </div>
     )
   }
@@ -621,43 +772,67 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       onPointerCancel={() => setDragging(null)}
     >
       {/* ── Touch markers ── */}
-      {activeTab === 'touch' && placed.map(p => {
-        const def = BUTTON_DEFS.find(d => d.id === p.defId)!
-        const pos = toCSS(p.x0, p.y0)
-        const isCircle = def.mode === 's'
-        return isCircle ? (
-          // LS○ / RS○ — larger dashed ring indicating the analog stick zone
-          <div
-            key={p.defId}
-            data-defid={p.defId}
-            className="absolute rounded-full flex flex-col items-center justify-center"
-            style={{
-              left: pos.left, top: pos.top,
-              width: 90, height: 90, marginLeft: -45, marginTop: -45,
-              border: `2px dashed ${def.color}bb`,
-              background: def.color + '18',
-            }}
-          >
-            <div style={{ width: 28, height: 28, borderRadius: '50%', background: def.color + '99', border: `2px solid ${def.color}`, marginBottom: 2 }} />
-            <span className="text-white text-[9px] font-mono pointer-events-none" style={{ color: def.color }}>{def.label}</span>
-          </div>
-        ) : (
-          <div
-            key={p.defId}
-            data-defid={p.defId}
-            className="absolute flex items-center justify-center rounded-full border-2"
-            style={{
-              left: pos.left, top: pos.top,
-              width: 52, height: 52, marginLeft: -26, marginTop: -26,
-              background: def.color + 'bb',
-              borderColor: 'rgba(255,255,255,0.85)',
-            }}
-          >
-            <span className="text-white text-xs font-bold font-mono pointer-events-none">{def.label}</span>
-          </div>
-        )
-      })}
-
+      {activeTab === 'touch' &&
+        placed.map((p) => {
+          const def = BUTTON_DEFS.find((d) => d.id === p.defId)!
+          const pos = toCSS(p.x0, p.y0)
+          const isCircle = def.mode === 's'
+          return isCircle ? (
+            // LS○ / RS○ — larger dashed ring indicating the analog stick zone
+            <div
+              key={p.defId}
+              data-defid={p.defId}
+              className="absolute rounded-full flex flex-col items-center justify-center"
+              style={{
+                left: pos.left,
+                top: pos.top,
+                width: 90,
+                height: 90,
+                marginLeft: -45,
+                marginTop: -45,
+                border: `2px dashed ${def.color}bb`,
+                background: def.color + '18',
+              }}
+            >
+              <div
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '50%',
+                  background: def.color + '99',
+                  border: `2px solid ${def.color}`,
+                  marginBottom: 2,
+                }}
+              />
+              <span
+                className="text-white text-[9px] font-mono pointer-events-none"
+                style={{ color: def.color }}
+              >
+                {def.label}
+              </span>
+            </div>
+          ) : (
+            <div
+              key={p.defId}
+              data-defid={p.defId}
+              className="absolute flex items-center justify-center rounded-full border-2"
+              style={{
+                left: pos.left,
+                top: pos.top,
+                width: 52,
+                height: 52,
+                marginLeft: -26,
+                marginTop: -26,
+                background: def.color + 'bb',
+                borderColor: 'rgba(255,255,255,0.85)',
+              }}
+            >
+              <span className="text-white text-xs font-bold font-mono pointer-events-none">
+                {def.label}
+              </span>
+            </div>
+          )
+        })}
 
       {/* ── Floating action button (shown only when popup closed) ── */}
       {!popupOpen && (
@@ -669,7 +844,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             border: '1.5px solid rgba(255,255,255,0.25)',
             boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
           }}
-          onPointerDown={e => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setPopupOpen(true)}
         >
           <span className="text-white text-lg leading-none">☰</span>
@@ -686,7 +861,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             border: '1px solid hsl(220,10%,22%)',
             boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
           }}
-          onPointerDown={e => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
         >
           {/* ☰ toggle — embedded in bottom-right corner of popup */}
           <button
@@ -697,14 +872,16 @@ function MappingCanvas({ pkg }: { pkg: string }) {
               border: '1.5px solid rgba(255,255,255,0.25)',
               boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
             }}
-            onPointerDown={e => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={() => setPopupOpen(false)}
           >
             <span className="text-white text-lg leading-none">☰</span>
           </button>
 
-          <div className="pt-2.5 pb-3 flex flex-col gap-2" style={{ paddingLeft: 12, paddingRight: 12 }}>
-
+          <div
+            className="pt-2.5 pb-3 flex flex-col gap-2"
+            style={{ paddingLeft: 12, paddingRight: 12 }}
+          >
             {/* Single row: [pkg▼] | [Touch][Remap][Keys] | [✕][✓] */}
             <div className="flex items-center gap-1.5">
               {/* Layout slot selector — shadcn DropdownMenu, no native Android dialog */}
@@ -713,7 +890,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   {currentSlot} ▾
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" data-ui="">
-                  {allSlots.map(slot => (
+                  {allSlots.map((slot) => (
                     <DropdownMenuItem
                       key={slot}
                       onClick={() => setCurrentSlot(slot)}
@@ -723,20 +900,25 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     </DropdownMenuItem>
                   ))}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => {
-                    let n = allSlots.length + 1
-                    let name = 'layout' + n
-                    while (allSlots.includes(name)) { n++; name = 'layout' + n }
-                    setAllSlots(prev => [...prev, name])
-                    setCurrentSlot(name)
-                  }}>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      let n = allSlots.length + 1
+                      let name = 'layout' + n
+                      while (allSlots.includes(name)) {
+                        n++
+                        name = 'layout' + n
+                      }
+                      setAllSlots((prev) => [...prev, name])
+                      setCurrentSlot(name)
+                    }}
+                  >
                     + new slot
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
               <div className="w-px h-5 shrink-0" style={{ background: 'hsl(220,10%,28%)' }} />
               {/* Tabs */}
-              {(['touch', 'remap', 'keyboard'] as const).map(tab => (
+              {(['touch', 'remap', 'keyboard'] as const).map((tab) => (
                 <button
                   key={tab}
                   className="flex-1 h-7 rounded text-xs font-mono border"
@@ -745,7 +927,10 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     borderColor: activeTab === tab ? C_TEAL : 'hsl(220,10%,28%)',
                     color: activeTab === tab ? 'white' : 'hsl(220,10%,55%)',
                   }}
-                  onClick={() => { setActiveTab(tab); setRemapSrc(null) }}
+                  onClick={() => {
+                    setActiveTab(tab)
+                    setRemapSrc(null)
+                  }}
                 >
                   {tab === 'touch' ? 'Touch' : tab === 'remap' ? 'Remap' : 'Keybind'}
                 </button>
@@ -755,29 +940,41 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 className="h-7 px-2.5 rounded text-xs border shrink-0"
                 style={{ borderColor: 'hsl(220,10%,28%)', color: 'hsl(220,10%,55%)' }}
                 onClick={() => bridge()?.hideTopOverlay()}
-              >✕</button>
+              >
+                ✕
+              </button>
               <button
                 className="h-7 px-3 rounded text-xs font-semibold shrink-0"
                 style={{ background: C_TEAL, color: 'white' }}
                 onClick={handleSave}
-              >✓</button>
+              >
+                ✓
+              </button>
             </div>
 
             {/* ── Remap content: list + (palette below) ── */}
             {activeTab === 'remap' && remaps.length > 0 && (
               <>
                 <div className="flex flex-col gap-1 max-h-24 overflow-y-auto">
-                  {remaps.map(r => {
-                    const src = BUTTON_DEFS.find(d => d.id === r.srcId)
-                    const dst = BUTTON_DEFS.find(d => d.id === r.dstId)
+                  {remaps.map((r) => {
+                    const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
+                    const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
                     if (!src || !dst) return null
                     return (
                       <div key={r.srcId} className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm font-bold font-mono" style={{ color: src.color }}>{src.label}</span>
+                        <span className="text-sm font-bold font-mono" style={{ color: src.color }}>
+                          {src.label}
+                        </span>
                         <span className="text-muted-foreground text-sm">→</span>
-                        <span className="text-sm font-bold font-mono" style={{ color: dst.color }}>{dst.label}</span>
-                        <button className="ml-auto text-muted-foreground text-base leading-none px-1 shrink-0"
-                          onClick={() => removeRemap(r.srcId)}>✕</button>
+                        <span className="text-sm font-bold font-mono" style={{ color: dst.color }}>
+                          {dst.label}
+                        </span>
+                        <button
+                          className="ml-auto text-muted-foreground text-base leading-none px-1 shrink-0"
+                          onClick={() => removeRemap(r.srcId)}
+                        >
+                          ✕
+                        </button>
                       </div>
                     )
                   })}
@@ -794,19 +991,52 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   <div className="flex flex-col gap-1 w-[120px]">
                     <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
                     <div className="flex items-center gap-1">
-                      <svg viewBox="0 0 16 16" className="size-3.5 shrink-0 text-muted-foreground" fill="currentColor">
-                        <ellipse cx="8" cy="9" rx="5" ry="6" fill="none" stroke="currentColor" strokeWidth="1.4"/>
-                        <line x1="8" y1="3" x2="8" y2="7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
-                        <line x1="6" y1="3" x2="10" y2="3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/>
-                        <rect x="7" y="6" width="2" height="3" rx="1" fill="currentColor"/>
+                      <svg
+                        viewBox="0 0 16 16"
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        fill="currentColor"
+                      >
+                        <ellipse
+                          cx="8"
+                          cy="9"
+                          rx="5"
+                          ry="6"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                        />
+                        <line
+                          x1="8"
+                          y1="3"
+                          x2="8"
+                          y2="7"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                        />
+                        <line
+                          x1="6"
+                          y1="3"
+                          x2="10"
+                          y2="3"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                        />
+                        <rect x="7" y="6" width="2" height="3" rx="1" fill="currentColor" />
                       </svg>
                       <Slider
-                        min={1} max={30}
+                        min={1}
+                        max={30}
                         value={[mouseSpeed]}
-                        onValueChange={(v) => setMouseSpeed(Array.isArray(v) ? (v as number[])[0] : (v as number))}
+                        onValueChange={(v) =>
+                          setMouseSpeed(Array.isArray(v) ? (v as number[])[0] : (v as number))
+                        }
                         className="flex-1"
                       />
-                      <span className="text-xs text-muted-foreground w-4 text-right shrink-0">{mouseSpeed}</span>
+                      <span className="text-xs text-muted-foreground w-4 text-right shrink-0">
+                        {mouseSpeed}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -816,11 +1046,19 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     <div className="flex flex-wrap gap-x-4 gap-y-1">
                       {binds.map((b, i) => (
                         <div key={i} className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-mono text-foreground">{bindSourceLabel(b)}</span>
+                          <span className="text-xs font-mono text-foreground">
+                            {bindSourceLabel(b)}
+                          </span>
                           <span className="text-muted-foreground text-xs">→</span>
-                          <span className="text-xs font-mono" style={{ color: C_TEAL }}>{bindTargetLabel(b)}</span>
-                          <button className="text-muted-foreground text-sm leading-none px-0.5 shrink-0"
-                            onClick={() => setBinds(prev => prev.filter((_, j) => j !== i))}>✕</button>
+                          <span className="text-xs font-mono" style={{ color: C_TEAL }}>
+                            {bindTargetLabel(b)}
+                          </span>
+                          <button
+                            className="text-muted-foreground text-sm leading-none px-0.5 shrink-0"
+                            onClick={() => setBinds((prev) => prev.filter((_, j) => j !== i))}
+                          >
+                            ✕
+                          </button>
                         </div>
                       ))}
                     </div>
@@ -830,9 +1068,12 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   <Checkbox
                     id="norm-dpad"
                     checked={normDpad}
-                    onCheckedChange={v => setNormDpad(v === true)}
+                    onCheckedChange={(v) => setNormDpad(v === true)}
                   />
-                  <label htmlFor="norm-dpad" className="text-xs text-muted-foreground cursor-pointer select-none">
+                  <label
+                    htmlFor="norm-dpad"
+                    className="text-xs text-muted-foreground cursor-pointer select-none"
+                  >
                     Diagonal normalization (disable for anti-cheat)
                   </label>
                 </div>
@@ -845,68 +1086,79 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 <Checkbox
                   id="norm-dpad-remap"
                   checked={normDpad}
-                  onCheckedChange={v => setNormDpad(v === true)}
+                  onCheckedChange={(v) => setNormDpad(v === true)}
                 />
-                <label htmlFor="norm-dpad-remap" className="text-xs text-muted-foreground cursor-pointer select-none">
+                <label
+                  htmlFor="norm-dpad-remap"
+                  className="text-xs text-muted-foreground cursor-pointer select-none"
+                >
                   Diagonal normalization (disable for anti-cheat)
                 </label>
               </div>
             )}
 
-
             {/* ── Bottom palette row — same non-circle buttons in all tabs ── */}
             <div className="flex flex-wrap gap-1.5 pb-0.5" style={{ paddingRight: 48 }}>
-              {activeTab === 'touch' && BUTTON_DEFS.map(def => {
-                const isPlaced = placed.some(p => p.defId === def.id)
-                const isActive = activeDef === def.id
-                const isCircle = def.mode === 's'
-                return (
-                  <button key={def.id}
-                    className="flex-shrink-0 h-8 min-w-[40px] px-2 rounded text-xs font-bold font-mono border-2"
-                    style={{
-                      background: isActive && !isPlaced ? def.color : def.color + '33',
-                      borderColor: isActive ? 'white' : def.color,
-                      color: isPlaced ? def.color : 'white',
-                      opacity: isPlaced ? 0.55 : 1,
-                      textDecoration: isPlaced ? 'line-through' : 'none',
-                      borderStyle: isCircle ? 'dashed' : 'solid',
-                    }}
-                    onClick={() => handlePaletteClick(def.id)}>
-                    {def.label}
-                  </button>
-                )
-              })}
-              {activeTab === 'remap' && BUTTON_DEFS.filter(d => d.mode !== 's').map(def => {
-                const isSrc  = remapSrc === def.id
-                const isDst  = remapSrc !== null && remapSrc !== def.id
-                const isUsed = !remapSrc && remaps.some(r => r.srcId === def.id)
-                return (
-                  <button key={def.id}
+              {activeTab === 'touch' &&
+                BUTTON_DEFS.map((def) => {
+                  const isPlaced = placed.some((p) => p.defId === def.id)
+                  const isActive = activeDef === def.id
+                  const isCircle = def.mode === 's'
+                  return (
+                    <button
+                      key={def.id}
+                      className="flex-shrink-0 h-8 min-w-[40px] px-2 rounded text-xs font-bold font-mono border-2"
+                      style={{
+                        background: isActive && !isPlaced ? def.color : def.color + '33',
+                        borderColor: isActive ? 'white' : def.color,
+                        color: isPlaced ? def.color : 'white',
+                        opacity: isPlaced ? 0.55 : 1,
+                        textDecoration: isPlaced ? 'line-through' : 'none',
+                        borderStyle: isCircle ? 'dashed' : 'solid',
+                      }}
+                      onClick={() => handlePaletteClick(def.id)}
+                    >
+                      {def.label}
+                    </button>
+                  )
+                })}
+              {activeTab === 'remap' &&
+                BUTTON_DEFS.filter((d) => d.mode !== 's').map((def) => {
+                  const isSrc = remapSrc === def.id
+                  const isDst = remapSrc !== null && remapSrc !== def.id
+                  const isUsed = !remapSrc && remaps.some((r) => r.srcId === def.id)
+                  return (
+                    <button
+                      key={def.id}
+                      className="flex-shrink-0 h-8 min-w-[38px] px-2 rounded text-xs font-bold font-mono border-2"
+                      style={{
+                        background: isSrc ? def.color : def.color + '33',
+                        borderColor: isSrc ? 'white' : isDst ? def.color + 'cc' : def.color,
+                        color: 'white',
+                        opacity: isUsed ? 0.5 : 1,
+                      }}
+                      onClick={() => handleRemapClick(def)}
+                    >
+                      {def.label}
+                    </button>
+                  )
+                })}
+              {activeTab === 'keyboard' &&
+                BUTTON_DEFS.filter((d) => d.mode !== 's').map((def) => (
+                  <button
+                    key={def.id}
                     className="flex-shrink-0 h-8 min-w-[38px] px-2 rounded text-xs font-bold font-mono border-2"
                     style={{
-                      background: isSrc ? def.color : def.color + '33',
-                      borderColor: isSrc ? 'white' : isDst ? def.color + 'cc' : def.color,
-                      color: 'white', opacity: isUsed ? 0.5 : 1,
+                      background: def.color + (armedTarget ? '55' : '22'),
+                      borderColor: armedTarget ? def.color : def.color + '66',
+                      color: 'white',
                     }}
-                    onClick={() => handleRemapClick(def)}>
+                    onClick={() => handleKeyBind(def.type, def.code, dirOf(def))}
+                  >
                     {def.label}
                   </button>
-                )
-              })}
-              {activeTab === 'keyboard' && BUTTON_DEFS.filter(d => d.mode !== 's').map(def => (
-                <button key={def.id}
-                  className="flex-shrink-0 h-8 min-w-[38px] px-2 rounded text-xs font-bold font-mono border-2"
-                  style={{
-                    background: def.color + (armedTarget ? '55' : '22'),
-                    borderColor: armedTarget ? def.color : def.color + '66',
-                    color: 'white',
-                  }}
-                  onClick={() => handleKeyBind(def.type, def.code, dirOf(def))}>
-                  {def.label}
-                </button>
-              ))}
+                ))}
             </div>
-
           </div>
         </div>
       )}
@@ -919,34 +1171,47 @@ function MappingCanvas({ pkg }: { pkg: string }) {
 function drawRing(canvas: HTMLCanvasElement | null, pct: number, color: string) {
   if (!canvas) return
   const ctx = canvas.getContext('2d')!
-  const cx = 100, cy = 100, r = 78, lw = 16
+  const cx = 100,
+    cy = 100,
+    r = 78,
+    lw = 16
   ctx.clearRect(0, 0, 200, 200)
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2)
-  ctx.strokeStyle = C_TRACK; ctx.lineWidth = lw; ctx.stroke()
+  ctx.beginPath()
+  ctx.arc(cx, cy, r, 0, Math.PI * 2)
+  ctx.strokeStyle = C_TRACK
+  ctx.lineWidth = lw
+  ctx.stroke()
   if (pct > 0) {
     ctx.beginPath()
     ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * pct) / 100)
-    ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.stroke()
+    ctx.strokeStyle = color
+    ctx.lineWidth = lw
+    ctx.lineCap = 'round'
+    ctx.stroke()
   }
 }
 
 type RingData = { color: string; label: string; value: string; sub: string; pct: number }
 
 const RINGS_STATIC: RingData[] = [
-  { color: C_TEAL,   label: 'CPU',   value: '—', sub: '—', pct: 0 },
-  { color: C_VIOLET, label: 'RAM',   value: '—', sub: '—', pct: 0 },
-  { color: C_AMBER,  label: 'Power', value: '—', sub: '—', pct: 0 },
+  { color: C_TEAL, label: 'CPU', value: '—', sub: '—', pct: 0 },
+  { color: C_VIOLET, label: 'RAM', value: '—', sub: '—', pct: 0 },
+  { color: C_AMBER, label: 'Power', value: '—', sub: '—', pct: 0 },
 ]
 
 function RingCard({ color, label, value, sub, pct }: RingData) {
   const ref = useRef<HTMLCanvasElement>(null)
-  useEffect(() => { drawRing(ref.current, pct, color) }, [pct, color])
+  useEffect(() => {
+    drawRing(ref.current, pct, color)
+  }, [pct, color])
   return (
     <div className="flex-1 flex flex-col items-center">
       <div className="relative w-full aspect-square">
         <canvas ref={ref} width={200} height={200} className="absolute inset-0 w-full h-full" />
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-xs font-bold font-mono leading-tight" style={{ color }}>{value}</span>
+          <span className="text-xs font-bold font-mono leading-tight" style={{ color }}>
+            {value}
+          </span>
           <span className="text-[10px] font-mono text-muted-foreground leading-tight">{sub}</span>
           <span className="text-[10px] font-mono text-muted-foreground">{label}</span>
         </div>
@@ -955,65 +1220,85 @@ function RingCard({ color, label, value, sub, pct }: RingData) {
   )
 }
 
-function SliderRow({ label, value, onChange }: {
-  label: string; value: number[]; onChange: (v: number[]) => void
+function SliderRow({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: number[]
+  onChange: (v: number[]) => void
 }) {
   return (
     <div className="flex items-center gap-1">
       <span className="text-sm font-mono text-foreground w-16 shrink-0">{label}</span>
-      <Slider value={value} onValueChange={v => onChange(Array.isArray(v) ? [...v] : [v])} className="flex-1" />
-      <span className="text-sm font-mono text-muted-foreground w-8 text-right shrink-0">{value[0]}</span>
+      <Slider
+        value={value}
+        onValueChange={(v) => onChange(Array.isArray(v) ? [...v] : [v])}
+        className="flex-1"
+      />
+      <span className="text-sm font-mono text-muted-foreground w-8 text-right shrink-0">
+        {value[0]}
+      </span>
     </div>
   )
 }
 
-function SectionTitle({ icon, children }: {
-  icon: Parameters<typeof HugeiconsIcon>[0]['icon']; children: React.ReactNode
+function SectionTitle({
+  icon,
+  children,
+}: {
+  icon: Parameters<typeof HugeiconsIcon>[0]['icon']
+  children: React.ReactNode
 }) {
   return (
     <div className="flex items-center gap-1">
-      <HugeiconsIcon icon={icon} size={12} color="currentColor" className="text-muted-foreground shrink-0" />
+      <HugeiconsIcon
+        icon={icon}
+        size={12}
+        color="currentColor"
+        className="text-muted-foreground shrink-0"
+      />
       <p className="text-sm font-mono font-semibold text-foreground">{children}</p>
     </div>
   )
 }
 
 const LED_PRESETS = [
-  { label: 'White',   argb: -1,        css: '#ffffff' },
-  { label: 'Red',     argb: -65536,    css: '#ff0000' },
-  { label: 'Green',   argb: -16711936, css: '#00ff00' },
-  { label: 'Blue',    argb: -16776961, css: '#0000ff' },
-  { label: 'Cyan',    argb: -16711681, css: '#00ffff' },
-  { label: 'Yellow',  argb: -256,      css: '#ffff00' },
-  { label: 'Magenta', argb: -65281,    css: '#ff00ff' },
-  { label: 'Orange',  argb: -23296,    css: '#ffa500' },
-  { label: 'Purple',  argb: -7667457,  css: '#8b00ff' },
+  { label: 'White', argb: -1, css: '#ffffff' },
+  { label: 'Red', argb: -65536, css: '#ff0000' },
+  { label: 'Green', argb: -16711936, css: '#00ff00' },
+  { label: 'Blue', argb: -16776961, css: '#0000ff' },
+  { label: 'Cyan', argb: -16711681, css: '#00ffff' },
+  { label: 'Yellow', argb: -256, css: '#ffff00' },
+  { label: 'Magenta', argb: -65281, css: '#ff00ff' },
+  { label: 'Orange', argb: -23296, css: '#ffa500' },
+  { label: 'Purple', argb: -7667457, css: '#8b00ff' },
 ] as const
-
 
 // ── Main app (bottom-screen panel) ────────────────────────────────────────────
 
 function MainApp() {
-  const [ctrl,    setCtrl]    = useState('nintendo')
-  const [fps,     setFps]     = useState('60Hz')
+  const [ctrl, setCtrl] = useState('nintendo')
+  const [fps, setFps] = useState('60Hz')
   const [repairMins, setRepairMins] = useState(30)
-  const [vBoth,   setVBoth]   = useState([70])
-  const [bBoth,   setBBoth]   = useState([80])
-  const [bTop,    setBTop]    = useState([80])
-  const [bBot,    setBBot]    = useState([60])
+  const [vBoth, setVBoth] = useState([70])
+  const [bBoth, setBBoth] = useState([80])
+  const [bTop, setBTop] = useState([80])
+  const [bBot, setBBot] = useState([60])
 
-  const [rings,        setRings]        = useState<RingData[]>(RINGS_STATIC)
-  const [battery,      setBattery]      = useState({ level: 0, currentW: 0 })
-  const [cpuTemp,      setCpuTemp]      = useState(0)
-  const [fan,          setFan]          = useState(0)
-  const [measuredFps,  setMeasuredFps]  = useState('—')
+  const [rings, setRings] = useState<RingData[]>(RINGS_STATIC)
+  const [battery, setBattery] = useState({ level: 0, currentW: 0 })
+  const [cpuTemp, setCpuTemp] = useState(0)
+  const [fan, setFan] = useState(0)
+  const [measuredFps, setMeasuredFps] = useState('—')
   const [foregroundPkg, setForegroundPkg] = useState('')
-  const [ledOpen,      setLedOpen]      = useState(false)
-  const [ledEnabled,   setLedEnabled]   = useState(false)
-  const [ledColor,     setLedColor]     = useState(-1)
-  const [time,         setTime]         = useState(() => {
+  const [ledOpen, setLedOpen] = useState(false)
+  const [ledEnabled, setLedEnabled] = useState(false)
+  const [ledColor, setLedColor] = useState(-1)
+  const [time, setTime] = useState(() => {
     const n = new Date()
-    return `${n.getHours().toString().padStart(2,'0')}:${n.getMinutes().toString().padStart(2,'0')}`
+    return `${n.getHours().toString().padStart(2, '0')}:${n.getMinutes().toString().padStart(2, '0')}`
   })
 
   const [activeTab, setActiveTab] = useState('hw')
@@ -1021,7 +1306,9 @@ function MainApp() {
   useEffect(() => {
     const tick = () => {
       const n = new Date()
-      setTime(`${n.getHours().toString().padStart(2,'0')}:${n.getMinutes().toString().padStart(2,'0')}`)
+      setTime(
+        `${n.getHours().toString().padStart(2, '0')}:${n.getMinutes().toString().padStart(2, '0')}`,
+      )
     }
     const id = setInterval(tick, 15000)
     return () => clearInterval(id)
@@ -1036,43 +1323,78 @@ function MainApp() {
   }, [])
 
   useEffect(() => {
-    const b = bridge(); if (!b) return
+    const b = bridge()
+    if (!b) return
     setFan(b.getFanMode())
     setFps(b.getPeakRefreshRate() >= 119 ? '120Hz' : '60Hz')
     const cs = b.getControllerStyle()
     setCtrl(cs === 'mouse' || cs === 'xbox' ? cs : 'nintendo')
-    setVBoth([Math.round(b.getTopVolume() * 100 / 15)])
-    const briTop = Math.round(b.getTopBrightness() * 100 / 255)
+    setVBoth([Math.round((b.getTopVolume() * 100) / 15)])
+    const briTop = Math.round((b.getTopBrightness() * 100) / 255)
     const briBot = b.getBottomBrightness()
-    setBTop([briTop]); setBBot([briBot]); setBBoth([Math.round((briTop + briBot) / 2)])
+    setBTop([briTop])
+    setBBot([briBot])
+    setBBoth([Math.round((briTop + briBot) / 2)])
   }, [])
 
   useEffect(() => {
     const poll = () => {
-      if (document.hidden) return  // WebView backgrounded — skip sysfs reads
-      const b = bridge(); if (!b) return
-      const cpuPct = b.getCpuUsagePct(), cpuFreq = b.getCpuFreqHz()
-      const ramUsed = b.getRamUsedBytes(), ramTot = b.getRamTotalBytes()
-      const ramPct  = ramTot > 0 ? Math.round(ramUsed / ramTot * 100) : 0
-      const batV = b.getBatteryVoltageUv() / 1e6, batI = b.getBatteryCurrentUa() / 1e6
-      const powerW  = Math.abs(batV * batI)
-      setCpuTemp(b.getCpuTempC()); setBattery({ level: b.getBatteryLevelPct(), currentW: batV * batI })
-      setFan(b.getFanMode()); setMeasuredFps(b.getMeasuredFps())
-      const fp = b.getCurrentPackage(); if (fp) setForegroundPkg(fp)
+      if (document.hidden) return // WebView backgrounded — skip sysfs reads
+      const b = bridge()
+      if (!b) return
+      const cpuPct = b.getCpuUsagePct(),
+        cpuFreq = b.getCpuFreqHz()
+      const ramUsed = b.getRamUsedBytes(),
+        ramTot = b.getRamTotalBytes()
+      const ramPct = ramTot > 0 ? Math.round((ramUsed / ramTot) * 100) : 0
+      const batV = b.getBatteryVoltageUv() / 1e6,
+        batI = b.getBatteryCurrentUa() / 1e6
+      const powerW = Math.abs(batV * batI)
+      setCpuTemp(b.getCpuTempC())
+      setBattery({ level: b.getBatteryLevelPct(), currentW: batV * batI })
+      setFan(b.getFanMode())
+      setMeasuredFps(b.getMeasuredFps())
+      const fp = b.getCurrentPackage()
+      if (fp) setForegroundPkg(fp)
       setRings([
-        { color: C_TEAL,   label: 'CPU',   pct: cpuPct,  value: `${cpuPct}%`,                  sub: `${(cpuFreq/1e9).toFixed(1)} GHz` },
-        { color: C_VIOLET, label: 'RAM',   pct: ramPct,  value: `${(ramUsed/1e9).toFixed(1)}G`, sub: `${(ramTot/1e9).toFixed(0)} GB`  },
-        { color: C_AMBER,  label: 'Power', pct: Math.min(100,Math.round(powerW/15*100)), value: `${powerW.toFixed(1)}W`, sub: 'TDP 15W' },
+        {
+          color: C_TEAL,
+          label: 'CPU',
+          pct: cpuPct,
+          value: `${cpuPct}%`,
+          sub: `${(cpuFreq / 1e9).toFixed(1)} GHz`,
+        },
+        {
+          color: C_VIOLET,
+          label: 'RAM',
+          pct: ramPct,
+          value: `${(ramUsed / 1e9).toFixed(1)}G`,
+          sub: `${(ramTot / 1e9).toFixed(0)} GB`,
+        },
+        {
+          color: C_AMBER,
+          label: 'Power',
+          pct: Math.min(100, Math.round((powerW / 15) * 100)),
+          value: `${powerW.toFixed(1)}W`,
+          sub: 'TDP 15W',
+        },
       ])
     }
-    poll(); const id = setInterval(poll, 2000); return () => clearInterval(id)
+    poll()
+    const id = setInterval(poll, 2000)
+    return () => clearInterval(id)
   }, [])
 
   const handleFpsChange = useCallback((v: string[]) => {
-    if (!v.length) return; setFps(v[0]); bridge()?.setPeakRefreshRate(v[0] === '120Hz' ? 120.0 : 60.0)
+    if (!v.length) return
+    setFps(v[0])
+    bridge()?.setPeakRefreshRate(v[0] === '120Hz' ? 120.0 : 60.0)
   }, [])
   const handleFanChange = useCallback((v: number[]) => {
-    if (!v.length) return; const pct = Math.round(v[0]); setFan(pct); bridge()?.setFanMode(pct)
+    if (!v.length) return
+    const pct = Math.round(v[0])
+    setFan(pct)
+    bridge()?.setFanMode(pct)
   }, [])
   const handleCtrlChange = useCallback((v: string[]) => {
     if (!v.length) return
@@ -1081,37 +1403,56 @@ function MainApp() {
   }, [])
   const handleLedOpen = useCallback(() => {
     const b = bridge()
-    if (b) { setLedEnabled(b.getJoystickLightEnabled() === 1); setLedColor(b.getJoystickLightColor()) }
+    if (b) {
+      setLedEnabled(b.getJoystickLightEnabled() === 1)
+      setLedColor(b.getJoystickLightColor())
+    }
     setLedOpen(true)
   }, [])
   const handleLedEnabled = useCallback((on: boolean) => {
-    setLedEnabled(on); bridge()?.setJoystickLightEnabled(on ? 1 : 0)
+    setLedEnabled(on)
+    bridge()?.setJoystickLightEnabled(on ? 1 : 0)
   }, [])
-  const handleLedColor = useCallback((argb: number) => {
-    setLedColor(argb); bridge()?.setJoystickLightColor(argb)
-    if (!ledEnabled) { setLedEnabled(true); bridge()?.setJoystickLightEnabled(1) }
-  }, [ledEnabled])
+  const handleLedColor = useCallback(
+    (argb: number) => {
+      setLedColor(argb)
+      bridge()?.setJoystickLightColor(argb)
+      if (!ledEnabled) {
+        setLedEnabled(true)
+        bridge()?.setJoystickLightEnabled(1)
+      }
+    },
+    [ledEnabled],
+  )
   const handleVolBoth = useCallback((v: number[]) => {
     setVBoth(v)
-    bridge()?.setTopVolume(Math.round(v[0]*15/100))
+    bridge()?.setTopVolume(Math.round((v[0] * 15) / 100))
   }, [])
-  const handleBriTop  = useCallback((v: number[]) => { setBTop(v); bridge()?.setTopBrightness(Math.round(v[0]*255/100)) }, [])
-  const handleBriBot  = useCallback((v: number[]) => { setBBot(v); bridge()?.setBottomBrightness(v[0]) }, [])
+  const handleBriTop = useCallback((v: number[]) => {
+    setBTop(v)
+    bridge()?.setTopBrightness(Math.round((v[0] * 255) / 100))
+  }, [])
+  const handleBriBot = useCallback((v: number[]) => {
+    setBBot(v)
+    bridge()?.setBottomBrightness(v[0])
+  }, [])
   const handleBriBoth = useCallback((v: number[]) => {
-    setBBoth(v); setBTop(v); setBBot(v)
-    bridge()?.setTopBrightness(Math.round(v[0]*255/100)); bridge()?.setBottomBrightness(v[0])
+    setBBoth(v)
+    setBTop(v)
+    setBBot(v)
+    bridge()?.setTopBrightness(Math.round((v[0] * 255) / 100))
+    bridge()?.setBottomBrightness(v[0])
   }, [])
   const stats = [
-    { label: 'FPS',      value: measuredFps,          unit: '',   style: { color: C_TEAL   } },
-    { label: 'CPU Temp', value: String(cpuTemp),       unit: '°C', style: { color: C_BLUE   } },
-    { label: 'Fan',      value: `${fan}%`,             unit: '',   style: { color: C_VIOLET } },
-    { label: 'Battery',  value: String(battery.level), unit: '%',  style: { color: C_AMBER  } },
+    { label: 'FPS', value: measuredFps, unit: '', style: { color: C_TEAL } },
+    { label: 'CPU Temp', value: String(cpuTemp), unit: '°C', style: { color: C_BLUE } },
+    { label: 'Fan', value: `${fan}%`, unit: '', style: { color: C_VIOLET } },
+    { label: 'Battery', value: String(battery.level), unit: '%', style: { color: C_AMBER } },
   ]
 
   return (
     <div className="w-screen h-screen bg-background flex flex-col overflow-hidden">
       <div className="flex-1 flex flex-col overflow-hidden">
-
         <div className="flex items-center justify-between px-5 py-1.5 border-b border-border shrink-0">
           <span className="text-sm font-semibold font-mono text-foreground">{time}</span>
           <div className="flex items-center gap-1 text-sm font-mono text-muted-foreground">
@@ -1120,9 +1461,16 @@ function MainApp() {
           </div>
         </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col overflow-hidden">
+        <Tabs
+          value={activeTab}
+          onValueChange={setActiveTab}
+          className="flex-1 flex flex-col overflow-hidden"
+        >
           <div className="flex items-center gap-1 px-4 border-b border-border shrink-0">
-            <TabsList variant="line" className="h-auto p-0 gap-1 w-full justify-start bg-transparent">
+            <TabsList
+              variant="line"
+              className="h-auto p-0 gap-1 w-full justify-start bg-transparent"
+            >
               <TabsTrigger value="hw">
                 <HugeiconsIcon icon={CpuIcon} size={12} color="currentColor" />
                 Hardware &amp; Games
@@ -1136,21 +1484,24 @@ function MainApp() {
 
           {/* ── Hardware & Games ── */}
           <TabsContent value="hw" className="flex-1 overflow-hidden p-4 pt-2 flex flex-col gap-1">
-            <div className='flex flex-col gap-1'>
+            <div className="flex flex-col gap-1">
               <SectionTitle icon={CpuIcon}>Hardware</SectionTitle>
               <div className="flex gap-1 w-full">
-                {rings.map(r => <RingCard key={r.label} {...r} />)}
+                {rings.map((r) => (
+                  <RingCard key={r.label} {...r} />
+                ))}
               </div>
             </div>
             <hr className="border-border" />
-            <div className='flex-1 flex flex-col gap-1'>
+            <div className="flex-1 flex flex-col gap-1">
               <SectionTitle icon={Activity01Icon}>Stats</SectionTitle>
               <div className="flex justify-between">
-                {stats.map(s => (
+                {stats.map((s) => (
                   <div key={s.label}>
                     <p className="text-xs font-mono text-muted-foreground mb-0.5">{s.label}</p>
                     <p className="text-base font-bold font-mono" style={s.style}>
-                      {s.value}<span className="text-xs font-normal text-muted-foreground"> {s.unit}</span>
+                      {s.value}
+                      <span className="text-xs font-normal text-muted-foreground"> {s.unit}</span>
                     </p>
                   </div>
                 ))}
@@ -1160,37 +1511,77 @@ function MainApp() {
             <div className="grid grid-cols-2 gap-1">
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={KeyboardIcon}>Key Mapping</SectionTitle>
-                <Button variant="outline" className="w-full h-9 text-sm"
-                  onClick={() => { if (foregroundPkg) bridge()?.showTopOverlay(foregroundPkg) }}
-                  disabled={!foregroundPkg}>
+                <Button
+                  variant="outline"
+                  className="w-full h-9 text-sm"
+                  onClick={() => {
+                    if (foregroundPkg) bridge()?.showTopOverlay(foregroundPkg)
+                  }}
+                  disabled={!foregroundPkg}
+                >
                   {foregroundPkg ? 'Edit Mapping' : 'No app detected'}
                 </Button>
               </div>
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={GameController01Icon}>Controller Style</SectionTitle>
                 <ToggleGroup className="w-full" value={[ctrl]} onValueChange={handleCtrlChange}>
-                  <ToggleGroupItem value="nintendo" className="flex-1 h-9 flex flex-col items-center justify-center gap-0 py-1" title="Nintendo">
+                  <ToggleGroupItem
+                    value="nintendo"
+                    className="flex-1 h-9 flex flex-col items-center justify-center gap-0 py-1"
+                    title="Nintendo"
+                  >
                     <svg viewBox="0 0 30 30" width="22" height="22">
-                      <circle cx="15" cy="5"  r="4.5" fill="#c0392b"/>
-                      <circle cx="25" cy="15" r="4.5" fill="#c0392b"/>
-                      <circle cx="5"  cy="15" r="4.5" fill="#c0392b"/>
-                      <circle cx="15" cy="25" r="4.5" fill="#c0392b"/>
+                      <circle cx="15" cy="5" r="4.5" fill="#c0392b" />
+                      <circle cx="25" cy="15" r="4.5" fill="#c0392b" />
+                      <circle cx="5" cy="15" r="4.5" fill="#c0392b" />
+                      <circle cx="15" cy="25" r="4.5" fill="#c0392b" />
                     </svg>
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="xbox" className="flex-1 h-9 flex flex-col items-center justify-center gap-0 py-1" title="Xbox">
+                  <ToggleGroupItem
+                    value="xbox"
+                    className="flex-1 h-9 flex flex-col items-center justify-center gap-0 py-1"
+                    title="Xbox"
+                  >
                     <svg viewBox="0 0 30 30" width="22" height="22">
-                      <circle cx="15" cy="5"  r="4.5" fill="#27ae60"/>
-                      <circle cx="25" cy="15" r="4.5" fill="#27ae60"/>
-                      <circle cx="5"  cy="15" r="4.5" fill="#27ae60"/>
-                      <circle cx="15" cy="25" r="4.5" fill="#27ae60"/>
+                      <circle cx="15" cy="5" r="4.5" fill="#27ae60" />
+                      <circle cx="25" cy="15" r="4.5" fill="#27ae60" />
+                      <circle cx="5" cy="15" r="4.5" fill="#27ae60" />
+                      <circle cx="15" cy="25" r="4.5" fill="#27ae60" />
                     </svg>
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="mouse" className="flex-1 h-9 flex flex-col items-center justify-center gap-0 py-1" title="Mouse">
+                  <ToggleGroupItem
+                    value="mouse"
+                    className="flex-1 h-9 flex flex-col items-center justify-center gap-0 py-1"
+                    title="Mouse"
+                  >
                     <svg viewBox="0 0 20 28" width="16" height="22">
-                      <rect x="2" y="6" width="16" height="20" rx="8" fill="none" stroke="currentColor" strokeWidth="1.8"/>
-                      <line x1="10" y1="6" x2="10" y2="14" stroke="currentColor" strokeWidth="1.4"/>
-                      <line x1="2" y1="14" x2="18" y2="14" stroke="currentColor" strokeWidth="1.4"/>
-                      <rect x="8.5" y="7.5" width="3" height="5" rx="1.5" fill="currentColor"/>
+                      <rect
+                        x="2"
+                        y="6"
+                        width="16"
+                        height="20"
+                        rx="8"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.8"
+                      />
+                      <line
+                        x1="10"
+                        y1="6"
+                        x2="10"
+                        y2="14"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                      />
+                      <line
+                        x1="2"
+                        y1="14"
+                        x2="18"
+                        y2="14"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                      />
+                      <rect x="8.5" y="7.5" width="3" height="5" rx="1.5" fill="currentColor" />
                     </svg>
                   </ToggleGroupItem>
                 </ToggleGroup>
@@ -1198,8 +1589,12 @@ function MainApp() {
               <div className="flex-1 flex flex-col gap-1">
                 <SectionTitle icon={GaugeIcon}>FPS</SectionTitle>
                 <ToggleGroup className="w-full" value={[fps]} onValueChange={handleFpsChange}>
-                  <ToggleGroupItem value="60Hz"  className="flex-1 text-sm h-9">60Hz</ToggleGroupItem>
-                  <ToggleGroupItem value="120Hz" className="flex-1 text-sm h-9">120Hz</ToggleGroupItem>
+                  <ToggleGroupItem value="60Hz" className="flex-1 text-sm h-9">
+                    60Hz
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="120Hz" className="flex-1 text-sm h-9">
+                    120Hz
+                  </ToggleGroupItem>
                 </ToggleGroup>
               </div>
             </div>
@@ -1220,9 +1615,9 @@ function MainApp() {
               </div>
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={Sun01Icon}>Brightness</SectionTitle>
-                <SliderRow label="Both"   value={bBoth} onChange={handleBriBoth} />
-                <SliderRow label="Top"    value={bTop}  onChange={handleBriTop}  />
-                <SliderRow label="Bottom" value={bBot}  onChange={handleBriBot}  />
+                <SliderRow label="Both" value={bBoth} onChange={handleBriBoth} />
+                <SliderRow label="Top" value={bTop} onChange={handleBriTop} />
+                <SliderRow label="Bottom" value={bBot} onChange={handleBriBot} />
               </div>
             </div>
             <hr className="border-border" />
@@ -1237,47 +1632,83 @@ function MainApp() {
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={BulbIcon}>OLED Repair</SectionTitle>
                 <div className="flex gap-1">
-                  <ToggleGroup value={[String(repairMins)]} onValueChange={v => { if (v.length) setRepairMins(Number(v[0])) }} className="shrink-0">
-                    <ToggleGroupItem value="30" className="text-xs h-9 px-2.5">30m</ToggleGroupItem>
-                    <ToggleGroupItem value="45" className="text-xs h-9 px-2.5">45m</ToggleGroupItem>
+                  <ToggleGroup
+                    value={[String(repairMins)]}
+                    onValueChange={(v) => {
+                      if (v.length) setRepairMins(Number(v[0]))
+                    }}
+                    className="shrink-0"
+                  >
+                    <ToggleGroupItem value="30" className="text-xs h-9 px-2.5">
+                      30m
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="45" className="text-xs h-9 px-2.5">
+                      45m
+                    </ToggleGroupItem>
                   </ToggleGroup>
-                  <Button variant="outline" className="flex-1 h-9 text-sm" onClick={() => bridge()?.startOledRepair(repairMins)}>
+                  <Button
+                    variant="outline"
+                    className="flex-1 h-9 text-sm"
+                    onClick={() => bridge()?.startOledRepair(repairMins)}
+                  >
                     ⬜ Full White
                   </Button>
                 </div>
               </div>
             </div>
           </TabsContent>
-
         </Tabs>
       </div>
 
       {/* LED panel — bottom sheet overlay */}
       {ledOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end"
+        <div
+          className="fixed inset-0 z-50 flex flex-col justify-end"
           style={{ background: 'rgba(0,0,0,0.6)' }}
-          onClick={e => { if (e.target === e.currentTarget) setLedOpen(false) }}>
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setLedOpen(false)
+          }}
+        >
           <div className="bg-background rounded-t-xl p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <SectionTitle icon={BulbIcon}>Stick LEDs</SectionTitle>
-              <button className="text-muted-foreground text-lg leading-none px-2"
-                onClick={() => setLedOpen(false)} aria-label="Close">&times;</button>
+              <button
+                className="text-muted-foreground text-lg leading-none px-2"
+                onClick={() => setLedOpen(false)}
+                aria-label="Close"
+              >
+                &times;
+              </button>
             </div>
             <div className="flex gap-1">
-              <Button variant={ledEnabled ? 'default' : 'outline'} className="flex-1 h-9 text-sm"
-                onClick={() => handleLedEnabled(true)}>On</Button>
-              <Button variant={!ledEnabled ? 'default' : 'outline'} className="flex-1 h-9 text-sm"
-                onClick={() => handleLedEnabled(false)}>Off</Button>
+              <Button
+                variant={ledEnabled ? 'default' : 'outline'}
+                className="flex-1 h-9 text-sm"
+                onClick={() => handleLedEnabled(true)}
+              >
+                On
+              </Button>
+              <Button
+                variant={!ledEnabled ? 'default' : 'outline'}
+                className="flex-1 h-9 text-sm"
+                onClick={() => handleLedEnabled(false)}
+              >
+                Off
+              </Button>
             </div>
             <div className="grid grid-cols-9 gap-1">
-              {LED_PRESETS.map(p => (
-                <button key={p.label} aria-label={p.label} onClick={() => handleLedColor(p.argb)}
+              {LED_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  aria-label={p.label}
+                  onClick={() => handleLedColor(p.argb)}
                   style={{
                     background: p.css,
                     outline: ledColor === p.argb ? '2px solid white' : '2px solid transparent',
                     outlineOffset: '2px',
                   }}
-                  className="w-full aspect-square rounded-full" />
+                  className="w-full aspect-square rounded-full"
+                />
               ))}
             </div>
           </div>

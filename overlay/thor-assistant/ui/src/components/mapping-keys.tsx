@@ -16,38 +16,77 @@ export const KBD_ROWS: KbdKey[][] = [
   [
     { l: 'Esc', c: 1 },
     { l: 'F1', c: 59, gapBefore: 1 },
-    { l: 'F2', c: 60 }, { l: 'F3', c: 61 }, { l: 'F4', c: 62 },
+    { l: 'F2', c: 60 },
+    { l: 'F3', c: 61 },
+    { l: 'F4', c: 62 },
     { l: 'F5', c: 63, gapBefore: 0.5 },
-    { l: 'F6', c: 64 }, { l: 'F7', c: 65 }, { l: 'F8', c: 66 },
+    { l: 'F6', c: 64 },
+    { l: 'F7', c: 65 },
+    { l: 'F8', c: 66 },
     { l: 'F9', c: 67, gapBefore: 0.5 },
-    { l: 'F10', c: 68 }, { l: 'F11', c: 87 }, { l: 'F12', c: 88 },
+    { l: 'F10', c: 68 },
+    { l: 'F11', c: 87 },
+    { l: 'F12', c: 88 },
   ],
   [
     { l: '`', c: 41 },
-    { l: '1', c: 2 }, { l: '2', c: 3 }, { l: '3', c: 4 }, { l: '4', c: 5 },
-    { l: '5', c: 6 }, { l: '6', c: 7 }, { l: '7', c: 8 }, { l: '8', c: 9 },
-    { l: '9', c: 10 }, { l: '0', c: 11 }, { l: '-', c: 12 }, { l: '=', c: 13 },
+    { l: '1', c: 2 },
+    { l: '2', c: 3 },
+    { l: '3', c: 4 },
+    { l: '4', c: 5 },
+    { l: '5', c: 6 },
+    { l: '6', c: 7 },
+    { l: '7', c: 8 },
+    { l: '8', c: 9 },
+    { l: '9', c: 10 },
+    { l: '0', c: 11 },
+    { l: '-', c: 12 },
+    { l: '=', c: 13 },
     { l: 'Backspace', c: 14, w: 2 },
   ],
   [
     { l: 'Tab', c: 15, w: 1.5 },
-    { l: 'Q', c: 16 }, { l: 'W', c: 17 }, { l: 'E', c: 18 }, { l: 'R', c: 19 },
-    { l: 'T', c: 20 }, { l: 'Y', c: 21 }, { l: 'U', c: 22 }, { l: 'I', c: 23 },
-    { l: 'O', c: 24 }, { l: 'P', c: 25 },
-    { l: '[', c: 26 }, { l: ']', c: 27 }, { l: '\\', c: 43, w: 1.5 },
+    { l: 'Q', c: 16 },
+    { l: 'W', c: 17 },
+    { l: 'E', c: 18 },
+    { l: 'R', c: 19 },
+    { l: 'T', c: 20 },
+    { l: 'Y', c: 21 },
+    { l: 'U', c: 22 },
+    { l: 'I', c: 23 },
+    { l: 'O', c: 24 },
+    { l: 'P', c: 25 },
+    { l: '[', c: 26 },
+    { l: ']', c: 27 },
+    { l: '\\', c: 43, w: 1.5 },
   ],
   [
     { l: 'Caps', c: 58, w: 1.75 },
-    { l: 'A', c: 30 }, { l: 'S', c: 31 }, { l: 'D', c: 32 }, { l: 'F', c: 33 },
-    { l: 'G', c: 34 }, { l: 'H', c: 35 }, { l: 'J', c: 36 }, { l: 'K', c: 37 },
-    { l: 'L', c: 38 }, { l: ';', c: 39 }, { l: "'", c: 40 },
+    { l: 'A', c: 30 },
+    { l: 'S', c: 31 },
+    { l: 'D', c: 32 },
+    { l: 'F', c: 33 },
+    { l: 'G', c: 34 },
+    { l: 'H', c: 35 },
+    { l: 'J', c: 36 },
+    { l: 'K', c: 37 },
+    { l: 'L', c: 38 },
+    { l: ';', c: 39 },
+    { l: "'", c: 40 },
     { l: 'Enter', c: 28, w: 2.25 },
   ],
   [
     { l: 'Shift', c: 42, w: 2.25 },
-    { l: 'Z', c: 44 }, { l: 'X', c: 45 }, { l: 'C', c: 46 }, { l: 'V', c: 47 },
-    { l: 'B', c: 48 }, { l: 'N', c: 49 }, { l: 'M', c: 50 },
-    { l: ',', c: 51 }, { l: '.', c: 52 }, { l: '/', c: 53 },
+    { l: 'Z', c: 44 },
+    { l: 'X', c: 45 },
+    { l: 'C', c: 46 },
+    { l: 'V', c: 47 },
+    { l: 'B', c: 48 },
+    { l: 'N', c: 49 },
+    { l: 'M', c: 50 },
+    { l: ',', c: 51 },
+    { l: '.', c: 52 },
+    { l: '/', c: 53 },
     { l: 'Shift', c: 54, w: 2.75 },
   ],
   [
@@ -61,39 +100,61 @@ export const KBD_ROWS: KbdKey[][] = [
 
 // Right-hand clusters, laid out as their own absolute grid beside the main block.
 export const NAV_ROWS: KbdKey[][] = [
-  [{ l: 'Ins', c: 110 }, { l: 'Home', c: 102 }, { l: 'PgUp', c: 104 }],
-  [{ l: 'Del', c: 111 }, { l: 'End', c: 107 }, { l: 'PgDn', c: 109 }],
+  [
+    { l: 'Ins', c: 110 },
+    { l: 'Home', c: 102 },
+    { l: 'PgUp', c: 104 },
+  ],
+  [
+    { l: 'Del', c: 111 },
+    { l: 'End', c: 107 },
+    { l: 'PgDn', c: 109 },
+  ],
 ]
 
 export const ARROW_ROWS: KbdKey[][] = [
+  [{ l: '↑', c: 103, gapBefore: 1 }],
   [
-    { l: '↑', c: 103, gapBefore: 1 },
-  ],
-  [
-    { l: '←', c: 105 }, { l: '↓', c: 108 }, { l: '→', c: 106 },
+    { l: '←', c: 105 },
+    { l: '↓', c: 108 },
+    { l: '→', c: 106 },
   ],
 ]
 
 export const NUMPAD_ROWS: KbdKey[][] = [
   [
-    { l: 'Num', c: 69 }, { l: '/', c: 98 }, { l: '*', c: 55 }, { l: '-', c: 74 },
+    { l: 'Num', c: 69 },
+    { l: '/', c: 98 },
+    { l: '*', c: 55 },
+    { l: '-', c: 74 },
   ],
   [
-    { l: '7', c: 71 }, { l: '8', c: 72 }, { l: '9', c: 73 }, { l: '+', c: 78 },
+    { l: '7', c: 71 },
+    { l: '8', c: 72 },
+    { l: '9', c: 73 },
+    { l: '+', c: 78 },
   ],
   [
-    { l: '4', c: 75 }, { l: '5', c: 76 }, { l: '6', c: 77 },
+    { l: '4', c: 75 },
+    { l: '5', c: 76 },
+    { l: '6', c: 77 },
   ],
   [
-    { l: '1', c: 79 }, { l: '2', c: 80 }, { l: '3', c: 81 }, { l: 'Enter', c: 96 },
+    { l: '1', c: 79 },
+    { l: '2', c: 80 },
+    { l: '3', c: 81 },
+    { l: 'Enter', c: 96 },
   ],
   [
-    { l: '0', c: 82, w: 2 }, { l: '.', c: 83 },
+    { l: '0', c: 82, w: 2 },
+    { l: '.', c: 83 },
   ],
 ]
 
 export const TOP_KEYS: KbdKey[] = [
-  { l: 'PrtSc', c: 99 }, { l: 'ScrLk', c: 70 }, { l: 'Pause', c: 119 },
+  { l: 'PrtSc', c: 99 },
+  { l: 'ScrLk', c: 70 },
+  { l: 'Pause', c: 119 },
 ]
 
 // Flat code → label lookups, so a saved binding can be named without the view.
@@ -108,18 +169,24 @@ export const KBD_LABEL: Record<number, string> = (() => {
 })()
 
 export const MOUSE_BTN_LABEL: Record<number, string> = {
-  0x110: 'Mouse L', 0x111: 'Mouse R', 0x112: 'Mouse M',
-  0x116: 'Mouse Back', 0x115: 'Mouse Fwd',
+  0x110: 'Mouse L',
+  0x111: 'Mouse R',
+  0x112: 'Mouse M',
+  0x116: 'Mouse Back',
+  0x115: 'Mouse Fwd',
 }
 
 export const MOUSE_AXIS_LABEL: Record<number, string> = {
-  0: 'Pointer ↔', 1: 'Pointer ↕', 8: 'Wheel',
+  0: 'Pointer ↔',
+  1: 'Pointer ↕',
+  8: 'Wheel',
 }
 
 // Physical sources for the keys tab. Buttons reuse the same codes the Touch and
 // Remap tabs already ship, so a gamepad button keeps one identity everywhere.
 export type AxisSource = { id: string; label: string; type: number; code: number }
 
+// prettier-ignore
 export const AXIS_SOURCES: AxisSource[] = [
   { id: 'lsx', label: 'LS ↔', type: 3, code: 0 },   // ABS_X
   { id: 'lsy', label: 'LS ↕', type: 3, code: 1 },   // ABS_Y
@@ -130,12 +197,12 @@ export const AXIS_SOURCES: AxisSource[] = [
 // Mouse axis targets (mode 'd' — fixed REL step per 16 ms tick while pressed,
 // mode 'm' — analog axis mapped to REL scroll).
 export const MOUSE_AXES = [
-  { id: 'ml',  label: 'Pointer ←', rel: 0, sens:  -10, dead: 0, mode: 'd' },
-  { id: 'mr',  label: 'Pointer →', rel: 0, sens:   10, dead: 0, mode: 'd' },
-  { id: 'mu',  label: 'Pointer ↑', rel: 1, sens:  -10, dead: 0, mode: 'd' },
-  { id: 'md',  label: 'Pointer ↓', rel: 1, sens:   10, dead: 0, mode: 'd' },
-  { id: 'mwu', label: 'Wheel ↑',   rel: 8, sens:  200, dead: 1, mode: 'm' },
-  { id: 'mwd', label: 'Wheel ↓',   rel: 8, sens: -200, dead: 1, mode: 'm' },
+  { id: 'ml', label: 'Pointer ←', rel: 0, sens: -10, dead: 0, mode: 'd' },
+  { id: 'mr', label: 'Pointer →', rel: 0, sens: 10, dead: 0, mode: 'd' },
+  { id: 'mu', label: 'Pointer ↑', rel: 1, sens: -10, dead: 0, mode: 'd' },
+  { id: 'md', label: 'Pointer ↓', rel: 1, sens: 10, dead: 0, mode: 'd' },
+  { id: 'mwu', label: 'Wheel ↑', rel: 8, sens: 200, dead: 1, mode: 'm' },
+  { id: 'mwd', label: 'Wheel ↓', rel: 8, sens: -200, dead: 1, mode: 'm' },
 ]
 
 const UNIT = 26
@@ -144,10 +211,14 @@ const ROW_H = 26
 const ROW_GAP = 3
 
 // Height of the full keyboard view — used to match mouse view height exactly.
-export const KBD_HEIGHT = 6 * ROW_H + 5 * ROW_GAP  // 171px
+export const KBD_HEIGHT = 6 * ROW_H + 5 * ROW_GAP // 171px
 
-
-function Row({ keys, bound, onPick, armedId }: {
+function Row({
+  keys,
+  bound,
+  onPick,
+  armedId,
+}: {
   keys: KbdKey[]
   bound: Record<string, string>
   onPick: (id: string) => void
@@ -155,7 +226,7 @@ function Row({ keys, bound, onPick, armedId }: {
 }) {
   return (
     <div className="flex" style={{ gap: GAP, height: ROW_H }}>
-      {keys.map(k => {
+      {keys.map((k) => {
         const id = `k:${k.c}`
         const src = bound[id]
         const isArmed = armedId === id
@@ -168,7 +239,11 @@ function Row({ keys, bound, onPick, armedId }: {
               style={{
                 width: (k.w ?? 1) * UNIT,
                 height: '100%',
-                background: src ? 'hsl(174,100%,37%)' : isArmed ? 'hsl(174,50%,22%)' : 'hsl(220,11%,16%)',
+                background: src
+                  ? 'hsl(174,100%,37%)'
+                  : isArmed
+                    ? 'hsl(174,50%,22%)'
+                    : 'hsl(220,11%,16%)',
                 borderColor: isArmed ? 'hsl(174,100%,55%)' : 'hsl(220,9%,28%)',
                 color: src || isArmed ? 'white' : 'hsl(220,8%,72%)',
               }}
@@ -183,7 +258,11 @@ function Row({ keys, bound, onPick, armedId }: {
   )
 }
 
-export function KeyboardView({ bound, onPick, armedId }: {
+export function KeyboardView({
+  bound,
+  onPick,
+  armedId,
+}: {
   bound: Record<string, string>
   onPick: (id: string) => void
   armedId: string | null
@@ -205,18 +284,22 @@ export function KeyboardView({ bound, onPick, armedId }: {
       </div>
       <div className="flex" style={{ gap: 10 }}>
         {cluster(KBD_ROWS.slice(1))}
-        {cluster([
-          ...NAV_ROWS,
-          [{ l: '', c: -1, w: 0 }],
-          ...ARROW_ROWS,
-        ].map(r => r.filter(k => k.c !== -1)))}
+        {cluster(
+          [...NAV_ROWS, [{ l: '', c: -1, w: 0 }], ...ARROW_ROWS].map((r) =>
+            r.filter((k) => k.c !== -1),
+          ),
+        )}
         {cluster(NUMPAD_ROWS)}
       </div>
     </div>
   )
 }
 
-export function MouseView({ bound, onPick, armedId }: {
+export function MouseView({
+  bound,
+  onPick,
+  armedId,
+}: {
   bound: Record<string, string>
   onPick: (id: string) => void
   armedId: string | null
@@ -225,7 +308,7 @@ export function MouseView({ bound, onPick, armedId }: {
     if (armedId === id) return 'hsl(174,50%,22%)'
     return bound[id] ? 'hsl(174,100%,37%)' : 'hsl(220,11%,16%)'
   }
-  const bord = (id: string) => armedId === id ? 'hsl(174,100%,55%)' : 'hsl(220,9%,28%)'
+  const bord = (id: string) => (armedId === id ? 'hsl(174,100%,55%)' : 'hsl(220,9%,28%)')
   const pn: React.CSSProperties = { pointerEvents: 'none' }
   const zn = (id: string): React.SVGProps<SVGElement> => ({
     onClick: () => onPick(id),
@@ -247,70 +330,218 @@ export function MouseView({ bound, onPick, armedId }: {
       <rect x="25" y="8" width="150" height="170" rx="65" fill="hsl(220,11%,13%)" />
 
       {/* Left button fill */}
-      <path d="M 25 73 A 65 65 0 0 1 90 8 L 100 8 L 100 105 L 25 105 Z"
-        fill={fill('c:272')} {...(zn('c:272') as React.SVGProps<SVGPathElement>)} />
+      <path
+        d="M 25 73 A 65 65 0 0 1 90 8 L 100 8 L 100 105 L 25 105 Z"
+        fill={fill('c:272')}
+        {...(zn('c:272') as React.SVGProps<SVGPathElement>)}
+      />
       {/* Right button fill */}
-      <path d="M 175 73 A 65 65 0 0 0 110 8 L 100 8 L 100 105 L 175 105 Z"
-        fill={fill('c:273')} {...(zn('c:273') as React.SVGProps<SVGPathElement>)} />
+      <path
+        d="M 175 73 A 65 65 0 0 0 110 8 L 100 8 L 100 105 L 175 105 Z"
+        fill={fill('c:273')}
+        {...(zn('c:273') as React.SVGProps<SVGPathElement>)}
+      />
 
       {/* Scroll wheel — overlaid on centre, mwu (top) / mwd (bottom) */}
-      <rect x="87" y="18" width="26" height="33" rx="10"
+      <rect
+        x="87"
+        y="18"
+        width="26"
+        height="33"
+        rx="10"
         fill={fill('m:mwu')}
-        {...(zn('m:mwu') as React.SVGProps<SVGRectElement>)} />
-      <rect x="87" y="53" width="26" height="33" rx="10"
+        {...(zn('m:mwu') as React.SVGProps<SVGRectElement>)}
+      />
+      <rect
+        x="87"
+        y="53"
+        width="26"
+        height="33"
+        rx="10"
         fill={fill('m:mwd')}
-        {...(zn('m:mwd') as React.SVGProps<SVGRectElement>)} />
+        {...(zn('m:mwd') as React.SVGProps<SVGRectElement>)}
+      />
 
       {/* Direction row 1: ← ↑ → */}
-      <rect x="27" y="112" width="44" height="27" rx="8"
-        fill={fill('m:ml')} clipPath="url(#mc)"
-        {...(zn('m:ml') as React.SVGProps<SVGRectElement>)} />
-      <rect x="76" y="112" width="48" height="27" rx="8"
-        fill={fill('m:mu')} clipPath="url(#mc)"
-        {...(zn('m:mu') as React.SVGProps<SVGRectElement>)} />
-      <rect x="129" y="112" width="44" height="27" rx="8"
-        fill={fill('m:mr')} clipPath="url(#mc)"
-        {...(zn('m:mr') as React.SVGProps<SVGRectElement>)} />
+      <rect
+        x="27"
+        y="112"
+        width="44"
+        height="27"
+        rx="8"
+        fill={fill('m:ml')}
+        clipPath="url(#mc)"
+        {...(zn('m:ml') as React.SVGProps<SVGRectElement>)}
+      />
+      <rect
+        x="76"
+        y="112"
+        width="48"
+        height="27"
+        rx="8"
+        fill={fill('m:mu')}
+        clipPath="url(#mc)"
+        {...(zn('m:mu') as React.SVGProps<SVGRectElement>)}
+      />
+      <rect
+        x="129"
+        y="112"
+        width="44"
+        height="27"
+        rx="8"
+        fill={fill('m:mr')}
+        clipPath="url(#mc)"
+        {...(zn('m:mr') as React.SVGProps<SVGRectElement>)}
+      />
       {/* Direction row 2: ↓ */}
-      <rect x="62" y="147" width="76" height="27" rx="8"
-        fill={fill('m:md')} clipPath="url(#mc)"
-        {...(zn('m:md') as React.SVGProps<SVGRectElement>)} />
+      <rect
+        x="62"
+        y="147"
+        width="76"
+        height="27"
+        rx="8"
+        fill={fill('m:md')}
+        clipPath="url(#mc)"
+        {...(zn('m:md') as React.SVGProps<SVGRectElement>)}
+      />
 
       {/* ── Outlines (pointer-events:none) ── */}
-      <rect x="25" y="8" width="150" height="170" rx="65"
-        fill="none" stroke={bord('body')} strokeWidth="1.5" style={pn} />
-      <path d="M 25 73 A 65 65 0 0 1 90 8 L 100 8 L 100 105 L 25 105 Z"
-        fill="none" stroke={bord('c:272')} strokeWidth="1" style={pn} />
-      <path d="M 175 73 A 65 65 0 0 0 110 8 L 100 8 L 100 105 L 175 105 Z"
-        fill="none" stroke={bord('c:273')} strokeWidth="1" style={pn} />
+      <rect
+        x="25"
+        y="8"
+        width="150"
+        height="170"
+        rx="65"
+        fill="none"
+        stroke={bord('body')}
+        strokeWidth="1.5"
+        style={pn}
+      />
+      <path
+        d="M 25 73 A 65 65 0 0 1 90 8 L 100 8 L 100 105 L 25 105 Z"
+        fill="none"
+        stroke={bord('c:272')}
+        strokeWidth="1"
+        style={pn}
+      />
+      <path
+        d="M 175 73 A 65 65 0 0 0 110 8 L 100 8 L 100 105 L 175 105 Z"
+        fill="none"
+        stroke={bord('c:273')}
+        strokeWidth="1"
+        style={pn}
+      />
       <line x1="100" y1="10" x2="100" y2="100" stroke={bord('body')} strokeWidth="1" style={pn} />
       <line x1="27" y1="105" x2="173" y2="105" stroke={bord('body')} strokeWidth="1" style={pn} />
       {/* Wheel outer enclosure + divider */}
-      <rect x="87" y="18" width="26" height="68" rx="10"
-        fill="none" stroke={bord('body')} strokeWidth="1" style={pn} />
+      <rect
+        x="87"
+        y="18"
+        width="26"
+        height="68"
+        rx="10"
+        fill="none"
+        stroke={bord('body')}
+        strokeWidth="1"
+        style={pn}
+      />
       <line x1="87" y1="52" x2="113" y2="52" stroke={bord('body')} strokeWidth="1" style={pn} />
-      <rect x="87" y="18" width="26" height="33" rx="10"
-        fill="none" stroke={bord('m:mwu')} strokeWidth="1" style={pn} />
-      <rect x="87" y="53" width="26" height="33" rx="10"
-        fill="none" stroke={bord('m:mwd')} strokeWidth="1" style={pn} />
-      <rect x="27" y="112" width="44" height="27" rx="8"
-        fill="none" stroke={bord('m:ml')} strokeWidth="1" clipPath="url(#mc)" style={pn} />
-      <rect x="76" y="112" width="48" height="27" rx="8"
-        fill="none" stroke={bord('m:mu')} strokeWidth="1" clipPath="url(#mc)" style={pn} />
-      <rect x="129" y="112" width="44" height="27" rx="8"
-        fill="none" stroke={bord('m:mr')} strokeWidth="1" clipPath="url(#mc)" style={pn} />
-      <rect x="62" y="147" width="76" height="27" rx="8"
-        fill="none" stroke={bord('m:md')} strokeWidth="1" clipPath="url(#mc)" style={pn} />
+      <rect
+        x="87"
+        y="18"
+        width="26"
+        height="33"
+        rx="10"
+        fill="none"
+        stroke={bord('m:mwu')}
+        strokeWidth="1"
+        style={pn}
+      />
+      <rect
+        x="87"
+        y="53"
+        width="26"
+        height="33"
+        rx="10"
+        fill="none"
+        stroke={bord('m:mwd')}
+        strokeWidth="1"
+        style={pn}
+      />
+      <rect
+        x="27"
+        y="112"
+        width="44"
+        height="27"
+        rx="8"
+        fill="none"
+        stroke={bord('m:ml')}
+        strokeWidth="1"
+        clipPath="url(#mc)"
+        style={pn}
+      />
+      <rect
+        x="76"
+        y="112"
+        width="48"
+        height="27"
+        rx="8"
+        fill="none"
+        stroke={bord('m:mu')}
+        strokeWidth="1"
+        clipPath="url(#mc)"
+        style={pn}
+      />
+      <rect
+        x="129"
+        y="112"
+        width="44"
+        height="27"
+        rx="8"
+        fill="none"
+        stroke={bord('m:mr')}
+        strokeWidth="1"
+        clipPath="url(#mc)"
+        style={pn}
+      />
+      <rect
+        x="62"
+        y="147"
+        width="76"
+        height="27"
+        rx="8"
+        fill="none"
+        stroke={bord('m:md')}
+        strokeWidth="1"
+        clipPath="url(#mc)"
+        style={pn}
+      />
 
       {/* Labels */}
-      <text x="62" y="73" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>L</text>
-      <text x="138" y="73" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>R</text>
-      <text x="100" y="39" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>↑</text>
-      <text x="100" y="73" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>↓</text>
-      <text x="49" y="130" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>←</text>
-      <text x="100" y="130" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>↑</text>
-      <text x="151" y="130" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>→</text>
-      <text x="100" y="166" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>↓</text>
+      <text x="62" y="73" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+        L
+      </text>
+      <text x="138" y="73" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+        R
+      </text>
+      <text x="100" y="39" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+        ↑
+      </text>
+      <text x="100" y="73" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+        ↓
+      </text>
+      <text x="49" y="130" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+        ←
+      </text>
+      <text x="100" y="130" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+        ↑
+      </text>
+      <text x="151" y="130" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+        →
+      </text>
+      <text x="100" y="166" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+        ↓
+      </text>
     </svg>
   )
 }
