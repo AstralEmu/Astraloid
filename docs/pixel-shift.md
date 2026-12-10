@@ -1,28 +1,45 @@
-# Pixel shift for the second OLED panel on Android 17
+# Pixel shift of the OLED panels on Android 17
 
-Status: **no safe mechanism exists to run this from a `system_ext` component
-without a framework patch.** The only unpatched route requires
-`android.permission.ACCESS_SURFACE_FLINGER`, a signature permission that grants
-full SurfaceFlinger control, so it fails the least-privilege requirement. This
-document records the proof and the options; it is the deliverable for that
-reason. No app, native daemon or product fragment is added by this change.
+Status: **delivered** by `overlay/pixel-shift`, a service inside system_server,
+without any framework patch (route approved by the owner on 2026-12-10). It
+publishes no binder interface, asks for no permission and shows no notification.
+Not yet observed on a device (section 7).
 
-Verified against the synced `android-17.0.0_r1` (`lineage-24.0`) tree. All
-paths below are relative to the AOSP tree root.
+Paths starting with `overlay/`, `scripts/` or `tests/` are in this repository;
+all others are relative to the synced `android-17.0.0_r1` (`lineage-24.0`) tree.
 
-## 1. What the previous implementation used
+## 1. The delivered service
 
-`thor-shift` runs as `app_process` and reflectively calls:
+Every 60 s of uptime the offset advances by one pixel along a serpentine walk of
+the square of radius 4 px, the scheme of
+`BurnInProtectionHelper#adjustOffsets`, and is applied to every enumerated
+display that is not virtual or overlay (a recording or cast target is not a
+panel). No display id is written anywhere. On shutdown the walk stops and every
+panel goes back to (0, 0). Radius and interval are the two constants of
+`PixelShiftService`.
 
-1. `android.view.SurfaceControl.getPhysicalDisplayToken(long)` to obtain the
-   physical display token;
-2. `android.view.SurfaceControl$Transaction#setDisplayProjection(IBinder, int,
-   Rect, Rect)` to translate the display projection.
+| Piece | Proof |
+|---|---|
+| Walk, bounded and continuous | `overlay/pixel-shift/src/org/astraloid/server/pixelshift/PixelShiftPath.java`, tested by `tests/pixel-shift/PathTest.java` |
+| Service, enumeration, reset | `overlay/pixel-shift/src/org/astraloid/server/pixelshift/PixelShiftService.java` |
+| Jar and overlay, modelled on `tv-services` | `overlay/pixel-shift/Android.bp`; `frameworks/opt/tv/tvsystem/services/services/Android.bp` |
+| On the system_server classpath | `overlay/pixel-shift/product.mk` (`PRODUCT_SYSTEM_SERVER_JARS_EXTRA`, as `device/google/atv/products/atv_system_ext.mk:33`; the list is described in `build/make/core/product.mk`) |
+| Class started from the framework array | `frameworks/base/services/java/com/android/server/SystemServer.java:3298-3310` |
+| The array is empty upstream and may be overlaid | `frameworks/base/core/res/res/values/config.xml:5606`; `frameworks/base/core/res` declares no `<overlayable>` |
+| Nothing else of this device sets the array | the only other values in the tree are in `frameworks/opt/tv` and `device/google/sdv`, not part of this product |
+| The framework burn-in helper does not compete for the offset | `frameworks/base/core/res/res/values/config.xml:4368` (`config_enableBurnInProtection` is false, no override in `device/ayn` or `hardware/ayn`) |
+| Input follows the shifted picture | `frameworks/base/services/core/java/com/android/server/display/DisplayDevice.java:453-457` (the viewport's physical frame is the projected display rect) |
 
-Call 1 no longer exists on the Java side. Call 2 still exists but needs a token
-that an app can no longer obtain (sections 2 and 3).
+`DisplayManager` has no `getDisplayIds()` method: the ids come from
+`DisplayManager.getDisplays()`
+(`frameworks/base/core/java/android/hardware/display/DisplayManager.java:897`).
 
 ## 2. Proof: Android 17 exposes no display token to Java
+
+The old module's `thor-shift` ran as `app_process` and reflectively called
+`SurfaceControl.getPhysicalDisplayToken(long)`, then
+`SurfaceControl$Transaction#setDisplayProjection`. Sections 2 to 4 show why
+that cannot be ported as an app or a daemon.
 
 | Claim | Proof |
 |---|---|
@@ -90,66 +107,28 @@ binding a JNI shim against private `libgui`
 privilege, and it re-creates the private-ABI dependency that broke the original
 tool.
 
-## 5. Options
+## 5. Routes not taken
 
-### A. Framework patch: expose the existing offset path over `IDisplayManager` (recommended)
+An app calling a new `IDisplayManager` method, or an extension of
+`BurnInProtectionHelper` to every display, both need a framework patch carried
+on every rebase. A JNI shim on `libgui` needs `ACCESS_SURFACE_FLINGER`
+(section 4). The system_server service needs neither.
 
-Reuse the proven server path instead of touching SurfaceFlinger from an app:
+## 6. Checks
 
-1. `frameworks/base/core/res/AndroidManifest.xml`: add a signature permission
-   `android.permission.CONTROL_DISPLAY_OFFSETS`.
-2. `frameworks/base/core/java/android/hardware/display/IDisplayManager.aidl`:
-   add `@EnforcePermission("CONTROL_DISPLAY_OFFSETS") void setDisplayOffsets(int
-   displayId, int x, int y);`.
-3. `DisplayManagerService.java`: implement the binder method next to the other
-   display methods; it forwards to the existing
-   `setDisplayOffsetsInternal(displayId, x, y)`.
-4. `DisplayManagerGlobal.java` and `DisplayManager.java`: add the hidden
-   wrapper (`@RequiresPermission`), update `core/api/system-current.txt` with
-   `make update-api`.
-5. Build the `system_ext` app as the other Thor modules do
-   (`android_app`, `platform_apis: true`, `certificate: "platform"`,
-   `system_ext_specific: true`), add it to its own
-   `overlay/<module>/product.mk` fragment, and grant only
-   `CONTROL_DISPLAY_OFFSETS` through its privapp allowlist. The manifest sets
-   `android:usesNonSdkApi="true"` to call the hidden wrapper
-   (`frameworks/base/core/java/android/content/pm/PackageParser.java:3666-3667`).
-   The app enumerates panels with `DisplayManager` (no hardcoded IDs), walks a
-   bounded offset, and resets it to `(0, 0)` when disabled. No `su`, no shell
-   uid, and system_server keeps the SurfaceFlinger privilege.
+- `bash tests/test.sh` runs `tests/pixel-shift/test.sh` (walk on the host JVM,
+  packaging contract, installed paths); the CI job installs the JDK.
+- With the tree tools: `javac` 21 (`-source 8`, boot classpath made of
+  `core-oj`, `core-libart`, `framework.jar` and `services.core.unboosted`)
+  compiles both sources without error; `aapt2` links the overlay against
+  `framework-res` and the array holds the service class.
 
-Cost: a small framework patch per platform rebase. Benefit: least privilege,
-same code path as the framework's own burn-in protection, no native ABI.
+## 7. Unverified on device
 
-### B. No framework patch: JNI against `libgui` (rejected)
+No ROM was built and no console was used.
 
-A `system_ext` app with a JNI library calling
-`getPhysicalDisplayToken`/`setDisplayProjection` and holding
-`ACCESS_SURFACE_FLINGER` would work without a framework patch, but grants the
-app full SurfaceFlinger control and depends on a private platform ABI. Rejected
-against the least-privilege requirement.
-
-### C. Framework-side: apply burn-in protection to every OLED display
-
-Extend `BurnInProtectionHelper` (or `PhoneWindowManager`'s instantiation) to
-drive a configured list of display IDs instead of only
-`Display.DEFAULT_DISPLAY`. No app at all; the policy moves into the framework.
-Still a framework patch, and it couples the ROM to a modified framework class
-on every rebase.
-
-## 6. Scope of this change
-
-- Added: this document.
-- Not added: app sources, native sources, Soong module, product fragment.
-  There is no component to wire, so no `product.mk` fragment is produced.
-- `tests/test.sh` is unaffected: no code, script or manifest changed.
-
-## 7. Verification status
-
-- Proven by reading the synced tree listed above; every claim carries a
-  `file:line`.
-- Not verified in this environment: no ROM build and no on-device check were
-  run, and the host test suite was not executed (the shell tool could not write
-  its temporary files: `EDQUOT` on the volume holding the Claude temporary
-  directory). Option A must be built and checked on the device before it is
-  adopted.
+- Soong build, dexpreopt checks of the new system_server jar, and boot.
+- Service start, and no crash or SELinux denial in system_server.
+- The offset actually visible on both panels, including after rotation.
+- Touch accuracy while shifted.
+- Whether the 4 px black edge is noticeable.
