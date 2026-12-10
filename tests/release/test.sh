@@ -40,17 +40,17 @@ cmp "$tmp/src/build-info.txt" "$tmp/out/build-info.txt"
 cmp "$tmp/src/lineage-test.zip" "$tmp/back/lineage-test.zip"
 
 # A corrupted part, a missing part and a forged whole-file list are all refused.
-cp -r "$tmp/out" "$tmp/bad"
+cp -a "$tmp/out" "$tmp/bad"
 printf 'x' | dd of="$tmp/bad/lineage-test.zip.part001" bs=1 seek=10 conv=notrunc status=none
 expect_failure "corrupted part" "bad or unlisted part" "$reassemble" "$tmp/bad" "$tmp/bad-out"
 [ ! -e "$tmp/bad-out/lineage-test.zip" ] || die "a corrupted file was written"
 
-cp -r "$tmp/out" "$tmp/missing"
+cp -a "$tmp/out" "$tmp/missing"
 rm "$tmp/missing/lineage-test.zip.part003"
 expect_failure "missing part" "checksum mismatch" "$reassemble" "$tmp/missing" "$tmp/missing-out"
 [ ! -e "$tmp/missing-out/lineage-test.zip" ] || die "an incomplete file was written"
 
-cp -r "$tmp/out" "$tmp/forged"
+cp -a "$tmp/out" "$tmp/forged"
 sed -i 's/^./0/' "$tmp/forged/SHA256SUMS.whole"
 expect_failure "forged whole list" "does not match SHA256SUMS" "$reassemble" "$tmp/forged" "$tmp/forged-out"
 
