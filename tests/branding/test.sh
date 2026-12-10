@@ -102,6 +102,15 @@ python3 -I "$root/scripts/svg-to-vector.py" --plain "$b/logo_couleur.svg" "$tmp/
 cmp "$tmp/logo.xml" "$b/parts/res/drawable/logo_lineage.xml" \
     || die "logo_lineage.xml is stale: run scripts/svg-to-vector.py --plain"
 
+# Setup wizard (first boot): name, logo and welcome animation.
+has "$b/product.mk" 'AstraloidSetupWizardOverlay' 'product fragment'
+has "$b/setupwizard/Android.bp" 'name: "AstraloidSetupWizardOverlay"' 'setupwizard Android.bp'
+has "$b/setupwizard/AndroidManifest.xml" 'android:targetPackage="org.lineageos.setupwizard"' 'setupwizard manifest'
+has "$b/setupwizard/res/values/strings.xml" '<string name="os_name" translatable="false">Astraloid</string>' 'setupwizard name'
+cmp "$tmp/logo.xml" "$b/setupwizard/res/drawable/logo.xml" \
+    || die "setupwizard logo.xml is stale: run scripts/svg-to-vector.py --plain"
+python3 -I "$root/tests/branding/check_lottie.py" "$b/setupwizard/res/raw/lottie_welcome.json"
+
 # Launcher icon: the committed vectors equal what the converter produces from the logos.
 python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_couleur.svg" "$tmp/fg.xml"
 python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_gris.svg" "$tmp/mono.xml"

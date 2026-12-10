@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Dark theme. Midnight blue (primary) and the yellow of the logo (secondary). -->
+<resources>
+    <color name="materialColorPrimary">#3D56C4</color>
+    <color name="materialColorOnPrimary">#FFFFFF</color>
+    <color name="setup_compat_footer_primary_button_bg_color">#3D56C4</color>
+    <color name="setup_compat_footer_primary_button_text_color">#FFFFFF</color>
+</resources>

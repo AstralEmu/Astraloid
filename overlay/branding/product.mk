@@ -6,4 +6,5 @@
 # Static resource overlays: LineageOS names on the about-phone screen (L29).
 PRODUCT_PACKAGES += \
     AstraloidSdkOverlay \
-    AstraloidPartsOverlay
+    AstraloidPartsOverlay \
+    AstraloidSetupWizardOverlay

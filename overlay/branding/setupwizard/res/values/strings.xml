@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <!-- Not translated upstream: every locale builds its "Welcome to ..." from it. -->
+    <string name="os_name" translatable="false">Astraloid</string>
+    <string name="setup_services">Astraloid features</string>
+    <string name="update_recovery_title">Update Astraloid recovery</string>
+    <string name="update_recovery_description">Updates the Astraloid recovery on first boot subsequent to every update.</string>
+    <string name="update_recovery_setting">Update the Astraloid recovery alongside the OS</string>
+    <!-- The statistics and their privacy policy belong to LineageOS: name it. -->
+    <string name="services_pp_explanation">These services work for you to extend the capabilities of your device. Data will be used in accordance with the LineageOS privacy policy.</string>
+    <string name="services_help_improve_cm">Help improve LineageOS</string>
+    <string name="services_metrics_label">%1$s by automatically sending diagnostic and usage data to LineageOS. This information cannot be used to identify you and lends a hand to teams working on things like battery life, app performance, and new LineageOS features.</string>
+</resources>
