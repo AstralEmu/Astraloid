@@ -10,7 +10,11 @@ android_app {
     platform_apis: true,
     certificate: "platform",
     system_ext_specific: true,
-    min_sdk_version: "26",
+    // DynamicsProcessing and its Eq/Limiter/Config classes are API 28
+    // (frameworks/base/media/java/android/media/audiofx/DynamicsProcessing.java:721,477,917,182);
+    // declaring 26 made Soong's lint report nine NewApi errors, which are build errors for
+    // this module (build/soong/java/lint.go:35,379).
+    min_sdk_version: "28",
     // The app implements API 33 behaviour: keep the target explicit so the
     // boot-time foreground service does not fall under the API 34+ type rule.
     target_sdk_version: "33",

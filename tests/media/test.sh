@@ -14,7 +14,7 @@ has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
 lacks() { ! grep -Fq -- "$2" "$1" || die "$3: unexpected '$2' in $1"; }
 
 # Soong modules: built from source, platform APIs, platform-signed, system_ext.
-for spec in "ThorDream|$dream|30" "ThorEq|$eq|26"; do
+for spec in "ThorDream|$dream|30" "ThorEq|$eq|28"; do
     IFS='|' read -r name app minsdk <<< "$spec"
     bp=$app/Android.bp
     [ -f "$bp" ] || die "Android.bp is missing for $name"
@@ -97,7 +97,7 @@ assert m.get(A + 'versionCode') is None, 'the platform build owns versionCode'
 assert m.get(A + 'versionName') is None, 'the platform build owns versionName'
 sdk = m.find('uses-sdk')
 assert sdk is not None, 'eq uses-sdk is missing'
-assert sdk.get(A + 'minSdkVersion') == '26', 'eq minSdk must be 26'
+assert sdk.get(A + 'minSdkVersion') == '28', 'eq minSdk must be 28 (DynamicsProcessing is API 28)'
 assert sdk.get(A + 'targetSdkVersion') is None, 'targetSdk belongs to Android.bp'
 uses = {p.get(A + 'name') for p in m.findall('uses-permission')}
 assert uses == {
@@ -119,6 +119,12 @@ svc = app.find('service')
 assert svc.get(A + 'name') == '.EqService', 'eq service name'
 assert svc.get(A + 'stopWithTask') == 'false', 'eq service must outlive the task'
 PY
+
+# The build property drives the merged manifest. Keep it at the API level the
+# equalizer needs, so a later edit cannot silently reintroduce the NewApi build
+# errors lint reports for DynamicsProcessing (API 28).
+eq_minsdk=$(sed -n 's/.*min_sdk_version: "\([0-9]*\)".*/\1/p' "$eq/Android.bp")
+(( eq_minsdk >= 28 )) || die "eq min_sdk_version is $eq_minsdk, DynamicsProcessing needs 28"
 
 # The screensaver is an inline asset: no external script, no network need.
 asset=$dream/assets/screensaver.html
