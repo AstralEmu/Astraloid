@@ -177,16 +177,24 @@ full update: see `docs/dev-loop.md`.
 
 ## Backup
 
-Neither the LineageOS guide for the Thor nor this repository describes a backup
-procedure. What the sources do state:
+The LineageOS guide for the Thor describes no backup. The install step *Format
+data / factory reset* deletes the internal storage (see "Install the ROM"):
+copy your files off the console first.
 
-- the install step *Format data / factory reset* deletes the internal storage
-  (see "Install the ROM");
-- unlocking the bootloader wipes the console in the usual way (**Unverified**
-  for the Thor: see "Unlock the bootloader").
+`scripts/backup-device.sh <empty directory>` copies every partition but
+`userdata`, and the partition tables, over `adb root` (USB debugging and Rooted
+debugging enabled), and checks each copy against the device by SHA-256.
+`fastboot` cannot read partitions, so there is no fastboot backup. The result
+holds data unique to your console: keep it private.
 
-Copy everything you need off the console before you start. **Unverified**: a
-tested backup and restore method for the Thor.
+If the console no longer reaches fastboot, only the Qualcomm emergency download
+mode (EDL) is left, with a factory package from AYN (programmer
+`xbl_s_devprg_ns.melf` and the `rawprogram` XML files,
+[user report](https://mitanyan98.hatenablog.com/entry/2026/07/10/044006)). No
+public official download for the Thor was found: ask AYN for it.
+
+**Unverified**: the backup script on a real Thor, restoring from its output, and
+the EDL procedure.
 
 ## Known limits
 
@@ -196,7 +204,8 @@ tested backup and restore method for the Thor.
   `docs/apps.md:99`, `docs/defaults.md:97`, `docs/pixel-shift.md:151`.
 - Development signing keys (`README.md:24`); no OTA channel and no release
   yet (`README.md:78-80`).
-- Bootloader unlock, backup and the build images are not sourced (see above).
+- Bootloader unlock and the build images are not sourced; restoring a backup
+  is untested (see above).
 - The wiki's "What next" section: relocking the bootloader is covered by the
   LineageOS FAQ (<https://wiki.lineageos.org/faq#canshould-i-relock-my-bootloader>);
   do not uninstall system apps; rooting is not supported; apps may refuse to
