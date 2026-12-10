@@ -74,7 +74,7 @@ assert_record "hardware one-shot" "$root" thor-hardware-permissions $'ONESHOT\t1
 refute_record "daemon is not one-shot" "$root" thor-inputd $'ONESHOT\t1'
 
 assert_record "vendor overlay" "$root" AstraloidDefaultsOverlay \
-    $'INSTALL\t0644\t/vendor/overlay/AstraloidDefaultsOverlay/AstraloidDefaultsOverlay.apk'
+    $'INSTALL\t0644\t/vendor/overlay/AstraloidDefaultsOverlay.apk'
 assert_record "vendor partition" "$root" AstraloidDefaultsOverlay $'PARTITION\tvendor'
 
 assert_record "prebuilt app" "$root" Obtainium \

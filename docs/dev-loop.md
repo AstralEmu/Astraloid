@@ -20,7 +20,7 @@ installed path is derived from the module's own Blueprint properties by
 | --- | --- |
 | `system_ext_specific` / `vendor` or `vendor_specific` / `product_specific` / default | partition `system_ext` / `vendor` / `product` / `system` |
 | `android_app`, `android_app_import` | `/<partition>/app/<name>/<name>.apk` |
-| `runtime_resource_overlay` | `/<partition>/overlay/<name>/<name>.apk` |
+| `runtime_resource_overlay` | `/<partition>/overlay/[<theme>/]<name>.apk` (`build/soong/java/rro.go:210`) |
 | `cc_binary` | `/<partition>/bin/[<relative_install_path>/]<name>` |
 | `cc_binary` with `init_rc` | also `/<partition>/etc/init/<rc basename>` |
 | `prebuilt_etc` | `/<partition>/etc/[<sub_dir>/]<filename, src basename or name>` |

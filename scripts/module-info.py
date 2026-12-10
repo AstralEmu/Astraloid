@@ -310,7 +310,11 @@ def installs_for(module_type, props, bp_path):
     if module_type in ("android_app", "android_app_import"):
         records.append(("0644", "/%s/app/%s/%s.apk" % (partition, stem, stem)))
     elif module_type == "runtime_resource_overlay":
-        records.append(("0644", "/%s/overlay/%s/%s.apk" % (partition, stem, stem)))
+        # Soong installs an RRO flat, as <partition>/overlay/<name>.apk, with an
+        # optional theme subdirectory (build/soong/java/rro.go:210).
+        theme = props.get("theme")
+        themes = "/" + theme.strip("/") if isinstance(theme, str) and theme else ""
+        records.append(("0644", "/%s/overlay%s/%s.apk" % (partition, themes, stem)))
     elif module_type == "cc_binary":
         bindir = "/%s/bin" % partition
         relative = props.get("relative_install_path")
