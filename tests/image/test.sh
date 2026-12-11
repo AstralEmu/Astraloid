@@ -25,7 +25,7 @@ expect_failure() { # <label> <expected message> <command...>
 
 fixture=$tmp/repo
 mkdir -p "$fixture/scripts" "$fixture/overlay/widget/configs" "$fixture/overlay/branding"
-cp "$root/scripts/lib.sh" "$root/scripts/module-info.py" "$root/scripts/check-product.sh" "$fixture/scripts/"
+cp "$root/scripts/lib.sh" "$root/scripts/module-info.py" "$root/scripts/check-product.sh" "$root/scripts/wizard-colors.py" "$fixture/scripts/"
 cat > "$fixture/overlay/widget/Android.bp" <<'BP'
 // SPDX-License-Identifier: MPL-2.0
 prebuilt_etc {
@@ -49,7 +49,27 @@ printf 'logo\n' > "$fixture/overlay/branding/recovery/res-xxhdpi/logo_image.png"
 cp "$fixture/overlay/branding/recovery/res-xxhdpi/logo_image.png" "$built/recovery/root/res/images/logo_image.png"
 for image in boot dtbo vbmeta vendor_boot recovery; do printf 'image\n' > "$built/$image.img"; done
 
+# Setup wizard colours: the stand-in aapt2 prints the "APK" it is given.
+mkdir -p "$fixture/overlay/branding/setupwizard" "$built/system/framework" \
+    "$built/system_ext/priv-app/LineageSetupWizard" "$built/system_ext/overlay"
+cat > "$tmp/aapt2" <<'SH'
+#!/bin/sh
+cat "$3"
+SH
+chmod +x "$tmp/aapt2"
+export AAPT2=$tmp/aapt2
+printf '    resource 0x01060060 color/system_primary_light\n' > "$built/system/framework/framework-res.apk"
+printf '    resource 0x7f060001 color/accent\n      () @0x01060060\n' \
+    > "$built/system_ext/priv-app/LineageSetupWizard/LineageSetupWizard.apk"
+wizard_overlay=$built/system_ext/overlay/AstraloidSetupWizardOverlay.apk
+printf '    resource 0x7f010001 color/accent\n      () #ff3d56c4\n' > "$wizard_overlay"
+
 "$check" "$built" "$fixture" >/dev/null || die "a complete image was rejected"
+
+cp "$wizard_overlay" "$tmp/overlay.apk"
+: > "$wizard_overlay"
+expect_failure "wizard colour left to the system" "still follows the system palette" "$check" "$built" "$fixture"
+cp "$tmp/overlay.apk" "$wizard_overlay"
 
 mv "$built/system_ext/etc/widget.conf" "$tmp/kept.conf"
 expect_failure "missing overlay file" "is missing from the built image" "$check" "$built" "$fixture"

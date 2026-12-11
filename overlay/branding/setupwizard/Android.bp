@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Static runtime resource overlay on the first-boot wizard (org.lineageos.setupwizard):
-// ROM name, logo, welcome animation and button colors.
+// ROM name, logo, welcome animation and accent colors.
 
 runtime_resource_overlay {
     name: "AstraloidSetupWizardOverlay",
