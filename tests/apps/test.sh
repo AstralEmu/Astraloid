@@ -469,29 +469,9 @@ expect_failure "license blob mismatch" "license blob mismatch" \
     env APPS_SOURCES="$sources" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
     APPS_ABI=arm64-v8a bash "$resolver" "$tmp/pin-badlicense"
 
-# App list: hands the pack to Obtainium as an ordinary app.
-importer=$apps/importer
-src=$importer/src/org/astraloid/applist
-command -v javac >/dev/null || die "a JDK (javac) is required for the app list tests"
-javac -d "$tmp/classes" "$src/Plan.java" "$root/tests/apps/PlanTest.java"
-java -cp "$tmp/classes" org.astraloid.applist.PlanTest "$tmp/pin"
-
+# The helper app that once imported the pack is gone: the boot script replaces it.
 lacks "$frag" 'AstraloidAppList' "overlay/apps/product.mk (replaced by astraloid-applist)"
-for unwanted in 'certificate:' 'privileged: true' 'platform_apis: true'; do
-    lacks "$importer/Android.bp" "$unwanted" "app list Android.bp (ordinary app)"
-done
-permissions=$(sed -n 's/.*<uses-permission android:name="android\.permission\.\([A-Z_]*\)".*/\1/p' \
-    "$importer/AndroidManifest.xml" | sort | tr '\n' ' ')
-[ "$permissions" = 'ACCESS_NETWORK_STATE INTERNET POST_NOTIFICATIONS RECEIVE_BOOT_COMPLETED ' ] \
-    || die "unexpected app list permissions: $permissions"
-lacks "$importer/AndroidManifest.xml" 'sharedUserId' "app list manifest"
-if grep -RInwE 'su|installMethod|installRoot|rootPretend' "$importer"; then
-    die "the app list must use no root and set no Obtainium preference"
-fi
-for module in AstraloidAppList default-permissions-astraloid-applist; do
-    records=$(python3 -I "$root/scripts/module-info.py" "$root" "$module")
-    if grep -q '^INSTALL' <<< "$records"; then die "$module must not be installed"; fi
-done
+[ ! -e "$apps/importer" ] || die "overlay/apps/importer must not exist"
 records=$(python3 -I "$root/scripts/module-info.py" "$root" obtainium-emulation-pack)
 grep -Fq '/product/' <<< "$records" || die "obtainium-emulation-pack is not installed on product"
 

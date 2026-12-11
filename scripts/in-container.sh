@@ -85,6 +85,15 @@ fetch_prebuilt_apps() {
         || die "cannot fetch the preinstalled apps"
 }
 
+# A module deployed on a console must carry the same signature as its ROM, so module
+# builds follow the same signing mode.
+check_signing() {
+    local certificate
+    certificate=$(get_build_var DEFAULT_SYSTEM_DEV_CERTIFICATE) \
+        || die "cannot read DEFAULT_SYSTEM_DEV_CERTIFICATE"
+    verify_signing "${ASTRALOID_SIGNING:?}" "$certificate"
+}
+
 do_build() {
     [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
     apply_overlay /astraloid /tree
@@ -107,6 +116,7 @@ do_build() {
     source build/envsetup.sh
     breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
     set -e
+    check_signing
     # apply_overlay deleted the fetched apps; the target ABI selects the asset.
     fetch_prebuilt_apps
     # The overlay only matters if the product configuration consumed it.
@@ -147,6 +157,7 @@ do_module() {
     source build/envsetup.sh
     breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
     set -e
+    check_signing
     # apply_overlay removed every downloaded prebuilt, and Soong reads the whole
     # overlay whatever the module: all of them are fetched again, once the target
     # ABI is known.

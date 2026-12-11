@@ -185,7 +185,7 @@ The same command runs in CI. Settings are environment variables:
 `ASTRALOID_MIN_DISK_GIB` (default 400), `ASTRALOID_JOBS`, `ASTRALOID_CPUS` (default: half the CPUs),
 `ASTRALOID_MEMORY_GIB` (optional container memory cap, the rest goes to swap; unset: no cap), `ASTRALOID_SYNC_JOBS` (default 4: android.googlesource.com answers `RESOURCE_EXHAUSTED` and HTTP 429 above its per-IP quota), `CCACHE_DIR` (compiler cache directory shared with the build container, default `$ASTRALOID_HOME/ccache`; the CI runner sets it), `ASTRALOID_CCACHE_GIB` (cache size, default 50 for our own directory, otherwise the cache's own limit), `ASTRALOID_SYNC_ATTEMPTS` (sync attempts, default 8, resumed each time), `ASTRALOID_SYNC_RETRY_DELAY` (seconds, default 60, multiplied by the attempt number), `ASTRALOID_VARIANT`, `CONTAINER_ENGINE`.
 
-Builds are signed with the public AOSP test keys: for development only.
+A build signs with your private keys and stops without them ([Signing](#signing)).
 
 ## Back up the console
 
@@ -251,9 +251,25 @@ LineageOS stops including `vendor/extra`, when a project of
 `manifests/astraloid.xml` is missing from the tree, or when the overlay property
 `ro.astraloid.version` is absent from the product configuration.
 
-Release publishing is prepared but disabled. After signing and the OTA channel
-(L5), set the `ASTRALOID_RELEASE_PUBLISH` repository variable to `true` and run
-the workflow manually with a `release_tag`.
+Release publishing is prepared but disabled. Once the
+`ASTRALOID_RELEASE_PUBLISH` repository variable is `true`, every scheduled build
+publishes a GitHub release and the update feed on GitHub Pages (source: GitHub
+Actions); a manual run publishes when it names a `release_tag`.
+
+## Signing
+
+`./astraloid` signs with the keys of `ASTRALOID_KEYS_DIR` (default
+`$HOME/.android-certs`, a `vendor/lineage-priv/keys` directory with its
+`keys.mk`, created as the [LineageOS signing guide](https://wiki.lineageos.org/signing_builds)
+describes). It is mounted read-only into the build, never copied. A development
+build signed with the public AOSP test keys is explicit:
+
+    ASTRALOID_SIGNING=test ./astraloid
+
+Back the directory up: a console only accepts updates signed with the keys of the
+ROM it runs. On the CI runner, set the `ASTRALOID_KEYS_DIR` repository variable
+to a path the container engine sees. Anyone who can push a branch and start a
+build on that runner can read the keys.
 
 `tests/test.sh` keeps its temporary files in `$HOME/.cache/astraloid/tmp`
 unless `TMPDIR` says otherwise.
