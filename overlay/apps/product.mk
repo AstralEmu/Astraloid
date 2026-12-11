@@ -9,4 +9,10 @@ PRODUCT_PACKAGES += \
     Obtainium-LICENSE \
     obtainium-emulation-pack-LICENSE \
     obtainium-source-offer \
-    AstraloidAppList
+    obtainium-pack-source \
+    astraloid-applist
+
+# One JSON per app of the pack, split by fetch-apps.sh; the boot script copies
+# them into Obtainium's list. The ids are known only once the pack is fetched.
+PRODUCT_COPY_FILES += $(foreach f,$(wildcard vendor/extra/apps/apps/*.json),\
+    $(f):$(TARGET_COPY_OUT_PRODUCT)/etc/obtainium/apps/$(notdir $(f)))

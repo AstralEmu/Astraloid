@@ -51,6 +51,12 @@ javac -Xlint:all -Werror -d "$work/java" \
     "$root/tests/input/LayoutMergeTest.java"
 java -cp "$work/java" com.thor.assistant.LayoutMergeTest
 
+echo "[host] panel control values"
+javac -d "$work/java" \
+    "$root/overlay/thor-assistant/src/com/thor/assistant/ControlValues.java" \
+    "$root/tests/input/ControlValuesTest.java"
+java -cp "$work/java" com.thor.assistant.ControlValuesTest
+
 echo "[host] compiling daemon policy"
 "$cc" -std=c99 -O2 -Wall -Wextra -Werror -I"$root/overlay/input" \
     "$root/tests/input/test_daemon_policy.c" \

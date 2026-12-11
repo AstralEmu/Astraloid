@@ -111,6 +111,51 @@ cmp "$tmp/logo.xml" "$b/setupwizard/res/drawable/logo.xml" \
     || die "setupwizard logo.xml is stale: run scripts/svg-to-vector.py --plain"
 python3 -I "$root/tests/branding/check_lottie.py" "$b/setupwizard/res/raw/lottie_welcome.json"
 
+# Diagnostics removal: applied on a git checkout, repeatable, undone before a sync, loud when stale.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    wizard=$tmp/diag/packages/apps/SetupWizard
+    vendor=$tmp/diag/vendor/lineage
+    defaults=overlay/common/lineage-sdk/defaults.xml
+    patches=$tmp/diagrepo/overlay/branding/diagnostics
+    mkdir -p "$wizard" "$vendor/${defaults%/*}" "$patches"
+    printf 'step\n' > "$wizard/script.xml"
+    printf 'true\n' > "$vendor/$defaults"
+    for repo in "$wizard" "$vendor"; do
+        git -C "$repo" init -q
+        git -C "$repo" add .
+        git -C "$repo" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    done
+    printf -- '--- a/script.xml\n+++ b/script.xml\n@@ -1 +1 @@\n-step\n+none\n' > "$patches/setupwizard.patch"
+    printf -- '--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-true\n+false\n' "$defaults" "$defaults" > "$patches/vendor-lineage.patch"
+    remove_diagnostics "$tmp/diagrepo" "$tmp/diag"
+    remove_diagnostics "$tmp/diagrepo" "$tmp/diag"
+    [ "$(cat "$wizard/script.xml")" = none ] || die 'the setup wizard patch was not applied'
+    [ "$(cat "$vendor/$defaults")" = false ] || die 'the diagnostics default patch was not applied'
+    restore_diagnostics "$tmp/diag"
+    [ -z "$(git -C "$wizard" status --porcelain)$(git -C "$vendor" status --porcelain)" ] \
+        || die 'restore_diagnostics left changes behind'
+    printf -- '--- a/script.xml\n+++ b/script.xml\n@@ -1 +1 @@\n-gone\n+none\n' > "$patches/setupwizard.patch"
+    if (remove_diagnostics "$tmp/diagrepo" "$tmp/diag") 2>/dev/null; then die 'a stale diagnostics patch was accepted'; fi
+)
+
+# The app list patch applies after the diagnostics one and a stale one stops the build.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    has "$root/scripts/in-container.sh" 'open_apps_after_setup /astraloid /tree' 'in-container.sh'
+    has "$root/overlay/apps/setupwizard.patch" '+        openAppList(context)' 'wizard patch'
+    wizard=$tmp/open/packages/apps/SetupWizard
+    mkdir -p "$wizard" "$tmp/openrepo/overlay/apps"
+    printf 'finish\n' > "$wizard/utils.kt"
+    git -C "$wizard" init -q
+    printf -- '--- a/utils.kt\n+++ b/utils.kt\n@@ -1 +1 @@\n-finish\n+open\n' > "$tmp/openrepo/overlay/apps/setupwizard.patch"
+    open_apps_after_setup "$tmp/openrepo" "$tmp/open"
+    [ "$(cat "$wizard/utils.kt")" = open ] || die 'the app list wizard patch was not applied'
+    if (open_apps_after_setup "$tmp/openrepo" "$tmp/open") 2>/dev/null; then die 'a stale app list patch was accepted'; fi
+)
+
 # Default wallpaper: the same picture under every qualifier LineageOS ships one for,
 # so that none of the upstream variants is picked instead.
 has "$b/product.mk" 'AstraloidWallpaperOverlay' 'product fragment'

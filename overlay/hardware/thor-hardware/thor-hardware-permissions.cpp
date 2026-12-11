@@ -116,6 +116,11 @@ void HandOverBacklights(gid_t gid) {
     }
 }
 
+// Hands the trigger mode of the joystick driver to the group.
+void HandOverTriggers(gid_t gid) {
+    HandOver(gid, "/sys/class/moorechip-joystick/joystick/triggers");
+}
+
 }  // namespace
 
 int main() {
@@ -152,6 +157,7 @@ int main() {
 
     HandOverStickLeds(gid);
     HandOverBacklights(gid);
+    HandOverTriggers(gid);
 
     fprintf(stderr, "thor-hardware-permissions: %d attribute(s) handed to %s, %d failure(s)\n",
             g_applied, kGroupName, g_failed);

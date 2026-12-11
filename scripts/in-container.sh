@@ -53,6 +53,7 @@ repo_sync() {
     remove_stale_locks /tree
     restore_recovery /tree
     restore_launcher /tree
+    restore_diagnostics /tree
     repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
         --retry-fetches=3 --force-sync -j"$ASTRALOID_SYNC_JOBS"
 }
@@ -93,6 +94,8 @@ do_build() {
     verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
     brand_recovery /astraloid /tree
     patch_launcher /astraloid /tree
+    remove_diagnostics /astraloid /tree
+    open_apps_after_setup /astraloid /tree
     build_ui
     setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}

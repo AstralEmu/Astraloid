@@ -327,6 +327,13 @@ def test_init_service(script: Callable[[str], Any], tmp_path: Path) -> None:
             {"name": "Src", "filename": "f", "sub_dir": 7},
             [("0644", "/system/etc/f")],
         ),
+        (
+            "sh_binary",
+            {"name": "tool", "filename": "run-tool", "init_rc": ["tool.rc"]},
+            [("0755", "/system/bin/run-tool"), ("0644", "/system/etc/init/tool.rc")],
+        ),
+        ("sh_binary", {"name": "tool"}, [("0755", "/system/bin/tool")]),
+        ("android_app", {"name": "Off", "enabled": False}, []),
         ("unknown_type", {"name": "X"}, []),
         ("android_app", {}, [("0644", "/system/app//.apk")]),
     ],
@@ -454,6 +461,20 @@ def test_main_without_service_or_package(
         "INSTALL\t0644\t/system/overlay/Theme.apk",
         "RESTART\tnone",
     ]
+
+
+def test_main_disabled_module_installs_nothing(
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = script("module-info.py")
+    write_file(
+        tmp_path / "repo/overlay/off/Android.bp",
+        'android_app { name: "Off", enabled: false, required: ["Dep"] }\n'
+        'prebuilt_etc { name: "Dep" }\n',
+    )
+    assert module.main(["module-info.py", str(tmp_path / "repo"), "Off"]) == 0
+    out = capsys.readouterr().out
+    assert "INSTALL" not in out and "REQUIRED" not in out
 
 
 def test_entry_point(scripts_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
