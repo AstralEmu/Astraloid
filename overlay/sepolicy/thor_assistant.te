@@ -13,6 +13,13 @@ type thor_assistant_app, domain, coredomain;
 
 app_domain(thor_assistant_app)
 
+# GPU load and clock: granted by vendor/astraloid_gpu.te.
+typeattribute thor_assistant_app thor_gpu_reader;
+
+# Trigger mode: hardware/ayn labels the joystick nodes with a public attribute
+# and grants the same access to AynParts.
+rw_dir_file(thor_assistant_app, vendor_sysfs_joystick_type)
+
 # Hardware sysfs types owned by this policy. genfs_contexts labels the
 # canonical device paths and the class directories (enumeration reads the
 # class inode); see docs/hardware.md for the derivation.
@@ -39,8 +46,7 @@ allow thor_assistant_app sysfs_leds:lnk_file read;
 # Read-only metrics. Thermal zones are a public system type; /proc/stat is a
 # public proc type. RAM (/proc/meminfo) and CPU frequency (sysfs_devices_
 # system_cpu) are already granted to every app domain. Battery level, current,
-# voltage and the display refresh rate use framework APIs instead; the GPU
-# readouts have no proved producer and are dropped (docs/hardware.md).
+# voltage and the display refresh rate use framework APIs instead.
 r_dir_file(thor_assistant_app, sysfs_thermal)
 r_dir_file(thor_assistant_app, thor_sysfs_hwmon)
 allow thor_assistant_app proc_stat:file r_file_perms;

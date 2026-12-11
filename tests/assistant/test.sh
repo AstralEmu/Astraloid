@@ -87,6 +87,8 @@ priv = ET.parse(app + '/permissions/privapp-permissions-thor-assistant.xml').get
 pp = priv.find('privapp-permissions')
 assert pp.get('package') == 'com.thor.assistant'
 assert {p.get('name') for p in pp.findall('permission')} == {
+    'android.permission.MODIFY_AUDIO_ROUTING',
+    'android.permission.MODIFY_DAY_NIGHT_MODE',
     'android.permission.REBOOT',
     'android.permission.SYSTEM_ALERT_WINDOW',
     'android.permission.WRITE_SECURE_SETTINGS',
@@ -214,33 +216,81 @@ for want in \
     'Settings.System'; do
     has "$js" "$want" 'ThorJsBridge (L14)'
 done
+# The AYN settings keys have no reader on LineageOS: every restored control is
+# implemented by the app, never by writing a key nothing consumes.
 for gone in \
-    'setDisplayMode' 'dual_screen_display_mode' 'sys.temp.disabled.touch' \
+    'dual_screen_display_mode' 'sys.temp.disabled.touch' \
     'screen_focus_lock' 'secondary_screen_volume_level' 'trigger_input_mode' \
     'global_gamepad_to_mouse_mode' 'tcc_theme_mode' \
     'Runtime.getRuntime' 'ProcessBuilder' 'exec(' 'shell('; do
     lacks "$js" "$gone" 'ThorJsBridge (L14)'
 done
-for gone in \
-    'setDisplayMode' 'dual_screen_display_mode' 'sys.temp.disabled.touch' \
-    'screen_focus_lock' 'secondary_screen_volume_level' 'trigger_input_mode' \
-    'global_gamepad_to_mouse_mode' 'tcc_theme_mode'; do
-    lacks "$app/ui/src/App.tsx" "$gone" 'App.tsx (L14)'
+
+# The panel has the module's sections, and every control calls a bridge method
+# the app implements.
+ui=$app/ui/src/App.tsx
+src=$app/src/com/thor/assistant
+for title in 'Controller Style' 'Trigger Mode' 'FPS' 'Display Mode' 'Volume' \
+    'Brightness' 'Focus Lock' 'Ambient Light' 'OLED Repair' 'Theme'; do
+    grep -Eq ">$title<|^ *$title$" "$ui" || die "module UI section is missing: $title"
+done
+for label in 'label="Both" value={vBoth}' 'label="Top" value={vTop}' \
+    'label="Bottom" value={vBot}' "label: 'GPU'"; do
+    has "$ui" "$label" 'App.tsx (module UI)'
+done
+lacks "$ui" 'setFanMode' 'App.tsx (the module UI has no fan control)'
+while read -r method; do
+    grep -Eq "public [A-Za-z]+(\[\])? $method\(" "$js" \
+        || die "the UI calls $method, which the bridge does not implement"
+done < <(grep -oE 'bridge\(\)\?\.[A-Za-z]+|b\.(get|set)[A-Za-z]+' "$ui" \
+    | sed -E 's/.*\.//' | sort -u)
+
+# Display mode: black window per disabled panel, backlight off, AYN restore.
+screens=$src/ThorScreenControls.java
+has "$screens" 'TYPE_SECURE_SYSTEM_OVERLAY' 'display mode'
+has "$js" 'screens.applyBlanking(mode)' 'display mode'
+has "$js" 'writeFile(BACKLIGHT_BOTTOM, "0")' 'display mode'
+has "$src/ThorAssistantService.java" 'isBottomScreenOff()' 'display mode (AYN button)'
+# Focus lock and theme.
+has "$screens" 'addUniqueIdAssociationByDescriptor' 'focus lock'
+has "$screens" 'setNightMode' 'theme'
+# Trigger mode: driver attribute, handed over by the helper, allowed by policy.
+node=/sys/class/moorechip-joystick/joystick/triggers
+has "$js" "$node" 'trigger mode'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" "$node" 'trigger mode'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware vendor_sysfs_joystick_type:file setattr;' 'trigger mode'
+has "$root/overlay/sepolicy/thor_assistant.te" 'rw_dir_file(thor_assistant_app, vendor_sysfs_joystick_type)' 'trigger mode'
+# Bottom volume.
+has "$src/ThorBottomVolume.java" 'getPlayerProxy().setVolume(' 'bottom volume'
+has "$src/ThorBottomVolume.java" 'getAllRootTaskInfosOnDisplay' 'bottom volume'
+has "$src/ThorAssistantService.java" 'onTasksChanged()' 'bottom volume'
+# GPU ring.
+has "$root/overlay/sepolicy/public/attributes" 'attribute thor_gpu_reader;' 'GPU policy'
+has "$root/overlay/BoardConfigExtra.mk" 'SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += vendor/extra/sepolicy/public' 'GPU policy'
+has "$root/overlay/sepolicy/thor_assistant.te" 'typeattribute thor_assistant_app thor_gpu_reader;' 'GPU policy'
+has "$root/overlay/sepolicy/vendor/astraloid_gpu.te" 'r_dir_file(thor_gpu_reader, vendor_sysfs_kgsl)' 'GPU policy'
+# Module background duties.
+has "$src/ThorDeviceServices.java" 'setUserPreferredDisplayMode' 'FPS sync'
+has "$src/ThorDeviceServices.java" 'shutdown(false, null, false)' 'battery watchdog'
+# Signature and privileged permissions the controls need.
+for perm in INTERNAL_SYSTEM_WINDOW ASSOCIATE_INPUT_DEVICE_TO_DISPLAY MODIFY_DAY_NIGHT_MODE \
+    MODIFY_AUDIO_ROUTING MODIFY_USER_PREFERRED_DISPLAY_MODE; do
+    has "$app/AndroidManifest.xml" "android.permission.$perm" 'manifest'
+done
+for perm in MODIFY_DAY_NIGHT_MODE MODIFY_AUDIO_ROUTING; do
+    has "$app/permissions/privapp-permissions-thor-assistant.xml" "android.permission.$perm" 'privapp'
 done
 has "$js" 'BatteryManager.BATTERY_PROPERTY_CAPACITY' 'ThorJsBridge (L14)'
 has "$js" 'BatteryManager.EXTRA_VOLTAGE' 'ThorJsBridge (L14)'
 has "$js" 'ACTION_BATTERY_CHANGED' 'ThorJsBridge (L14)'
-lacks "$js" 'gpubusy' 'ThorJsBridge (L14)'
 has "$js" 'getMode().getRefreshRate()' 'ThorJsBridge (L14)'
 lacks "$js" '/sys/class/power_supply' 'ThorJsBridge (L14)'
-lacks "$js" 'gpuclk' 'ThorJsBridge (L14)'
 lacks "$js" 'measured_fps' 'ThorJsBridge (L14)'
-lacks "$app/ui/src/App.tsx" 'getGpuClockHz' 'App.tsx (L14)'
-lacks "$app/ui/src/App.tsx" 'getGpuBusyPct' 'App.tsx (L14)'
+has "$js" 'gpu_busy_percentage' 'ThorJsBridge (L14)'
+has "$js" 'gpuclk' 'ThorJsBridge (L14)'
 has "$js" 'public int getFanMode()' 'ThorJsBridge (L14)'
-has "$js" 'public void setFanMode(int percent)' 'ThorJsBridge (L14)'
-has "$app/ui/src/App.tsx" 'setFanMode' 'App.tsx (L14)'
-has "$app/ui/src/App.tsx" '>Fan<' 'App.tsx (L14)'
+lacks "$js" 'setFanMode' 'ThorJsBridge (L14)'
+has "$app/ui/src/App.tsx" "label: 'Fan'" 'App.tsx (L14)'
 
 # SELinux: a dedicated app domain, canonical-path labels for backlight and fan,
 # and the one-shot helper that hands the root-owned pwm1 attribute to system.

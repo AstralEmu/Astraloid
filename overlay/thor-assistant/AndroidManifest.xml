@@ -19,6 +19,19 @@
     <!-- Enables the AYN key accessibility service through Settings.Secure. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
+    <!-- Display mode: black window over the disabled panel. It also keeps the
+         system's "displaying over other apps" notification away, which the
+         module silenced with a global setting. -->
+    <uses-permission android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
+    <!-- Focus lock: binds the gamepads to one panel. -->
+    <uses-permission android:name="android.permission.ASSOCIATE_INPUT_DEVICE_TO_DISPLAY" />
+    <!-- Theme. -->
+    <uses-permission android:name="android.permission.MODIFY_DAY_NIGHT_MODE" />
+    <!-- Bottom volume: sees which application owns each player. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_ROUTING" />
+    <!-- The bottom panel follows the top refresh rate. -->
+    <uses-permission android:name="android.permission.MODIFY_USER_PREFERRED_DISPLAY_MODE" />
+
     <!-- Authenticates this app to thor-inputd, which re-checks it on every
          transaction. Declared here because the daemon and the assistant ship
          together; other platform-signed callers may request it. -->

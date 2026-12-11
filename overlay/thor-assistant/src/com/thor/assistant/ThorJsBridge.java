@@ -38,6 +38,9 @@ public class ThorJsBridge {
     private static final String BACKLIGHT_BOTTOM =
         "/sys/class/backlight/panel1-backlight/brightness";
     private static final String HWMON_ROOT = "/sys/class/hwmon";
+    private static final String GPU_CLASS = "/sys/class/kgsl";
+    private static final String JOYSTICK_TRIGGERS =
+        "/sys/class/moorechip-joystick/joystick/triggers";
 
     // peak_refresh_rate / min_refresh_rate (float Hz)
     public static final float FPS_60  = 60.0f;
@@ -57,11 +60,15 @@ public class ThorJsBridge {
     private ThorMappingEngine mappingEngine;
     private ThorTopOverlay    topOverlay;
     private ThorOverlay       thorOverlay;
+    private final ThorScreenControls screens;
+    private final ThorBottomVolume  bottomVolume;
     private volatile String   overlayTargetPkg = null;
 
     public ThorJsBridge(Context context, Runnable onDismiss) {
         this.context = context;
         this.onDismiss = onDismiss;
+        this.screens = new ThorScreenControls(context);
+        this.bottomVolume = new ThorBottomVolume(context);
     }
 
     public void setMappingEngine(ThorMappingEngine engine) { this.mappingEngine = engine; }
@@ -165,6 +172,124 @@ public class ThorJsBridge {
         setBottomBrightness(getBottomBrightness());
         setJoystickLightColor(getJoystickLightColor());
         setJoystickLightEnabled(getJoystickLightEnabled());
+        screens.restore();
+        bottomVolume.start();
+        restoreTriggerMode();
+        // After the brightness restore: a blanked panel stays dark.
+        setDisplayMode(getDisplayMode());
+    }
+
+    /** Called when a task may have changed panel. */
+    void onTasksChanged() {
+        bottomVolume.refresh();
+    }
+
+    // ── Display mode ──────────────────────────────────────────────────────────
+
+    @JavascriptInterface
+    public int getDisplayMode() {
+        return screens.displayMode();
+    }
+
+    @JavascriptInterface
+    public void setDisplayMode(int mode) {
+        int previous = screens.displayMode();
+        screens.storeDisplayMode(mode);
+        screens.applyBlanking(mode);
+        if (ControlValues.blanksTop(mode)) writeFile(BACKLIGHT_TOP, "0");
+        else if (ControlValues.blanksTop(previous)) setTopBrightness(getTopBrightness());
+        if (ControlValues.blanksBottom(mode)) writeFile(BACKLIGHT_BOTTOM, "0");
+        else if (ControlValues.blanksBottom(previous)) setBottomBrightness(getBottomBrightness());
+    }
+
+    /** True when the display mode left the panel that hosts the assistant dark. */
+    boolean isBottomScreenOff() {
+        return ControlValues.blanksBottom(getDisplayMode());
+    }
+
+    // ── Focus lock, theme ─────────────────────────────────────────────────────
+
+    @JavascriptInterface
+    public int getScreenFocusLock() {
+        return screens.focusLock();
+    }
+
+    @JavascriptInterface
+    public void setScreenFocusLock(int mode) {
+        screens.setFocusLock(mode);
+    }
+
+    @JavascriptInterface
+    public int getThemeMode() {
+        return screens.themeMode();
+    }
+
+    @JavascriptInterface
+    public void setThemeMode(int mode) {
+        screens.setThemeMode(mode);
+    }
+
+    // ── Trigger mode ──────────────────────────────────────────────────────────
+    // The moorechip joystick driver owns the trigger behaviour; LineageOS
+    // AynParts writes the same attribute.
+
+    @JavascriptInterface
+    public int getTriggerMode() {
+        return ControlValues.triggerFromNode(readFile(JOYSTICK_TRIGGERS));
+    }
+
+    @JavascriptInterface
+    public void setTriggerMode(int mode) {
+        if (writeFile(JOYSTICK_TRIGGERS, ControlValues.triggerNode(mode))) {
+            context.getSharedPreferences("thor", Context.MODE_PRIVATE)
+                .edit().putInt("trigger_mode", mode).apply();
+        }
+    }
+
+    /** The driver forgets the mode at reboot; an unset choice is left alone. */
+    private void restoreTriggerMode() {
+        int mode = context.getSharedPreferences("thor", Context.MODE_PRIVATE)
+            .getInt("trigger_mode", -1);
+        if (mode >= 0) setTriggerMode(mode);
+    }
+
+    // ── Bottom volume ─────────────────────────────────────────────────────────
+
+    @JavascriptInterface
+    public int getBottomVolume() {
+        return bottomVolume.level();
+    }
+
+    @JavascriptInterface
+    public void setBottomVolume(int level) {
+        bottomVolume.setLevel(level);
+    }
+
+    // ── GPU readouts ──────────────────────────────────────────────────────────
+
+    @JavascriptInterface
+    public int getGpuBusyPct() {
+        String s = readGpu("gpu_busy_percentage");
+        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); }
+        catch (NumberFormatException e) { return 0; }
+    }
+
+    @JavascriptInterface
+    public long getGpuClockHz() {
+        try { return Long.parseLong(readGpu("gpuclk").trim()); }
+        catch (NumberFormatException e) { return 0; }
+    }
+
+    /** The kgsl device that exposes the attribute, whatever its name. */
+    private String readGpu(String attribute) {
+        File[] devices = new File(GPU_CLASS).listFiles();
+        if (devices != null) {
+            for (File device : devices) {
+                File node = new File(device, attribute);
+                if (node.exists()) return String.valueOf(readFile(node.getPath()));
+            }
+        }
+        return "";
     }
 
     /** Returns current peak refresh rate in Hz (60.0 or 120.0). */
@@ -278,15 +403,6 @@ public class ThorJsBridge {
         if (path == null) return 0;
         try { return Integer.parseInt(readFile(path).trim()) * 100 / 255; }
         catch (Exception e) { return 0; }
-    }
-
-    /** Sets the fan duty cycle, 0-100 percent. */
-    @JavascriptInterface
-    public void setFanMode(int percent) {
-        String path = fanPwmPath();
-        if (path == null) return;
-        int pwm = Math.max(0, Math.min(100, percent)) * 255 / 100;
-        writeFile(path, String.valueOf(pwm));
     }
 
     // ── Volume ────────────────────────────────────────────────────────────────
