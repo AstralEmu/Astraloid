@@ -33,4 +33,10 @@ $(call inherit-product, vendor/extra/performance/product.mk)
 $(call inherit-product, vendor/extra/pixel-shift/product.mk)
 
 PRODUCT_PRODUCT_PROPERTIES += \
-    ro.astraloid.version=$(ASTRALOID_VERSION)
+    ro.astraloid.version=$(ASTRALOID_VERSION) \
+    lineage.updater.uri=https://astralemu.github.io/Astraloid/api/v2/devices/{device}/builds
+
+# The Updater (packages/apps/Updater, DeviceInfoUtils.PROP_UPDATER_URI) replaces
+# {device} with ro.lineage.device. scripts/ota-feed.sh writes that path from the
+# zip itself and the release job publishes it to GitHub Pages; until Pages is
+# enabled the Updater reports that the check failed instead of showing updates.

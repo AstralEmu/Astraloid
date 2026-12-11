@@ -265,6 +265,9 @@ bash "$root/tests/devloop/test.sh"
 # Release assets split below 2 GiB and reassembled (L30).
 bash "$root/tests/release/test.sh"
 
+# OTA feed the Updater reads (L5).
+bash "$root/tests/ota/test.sh"
+
 # Boot animation and launcher icon (L28).
 bash "$root/tests/branding/test.sh"
 

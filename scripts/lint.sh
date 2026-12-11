@@ -17,5 +17,6 @@ fi
 
 cd "$repo_dir"
 "$engine" run --rm -v "$PWD:/mnt:ro" -w /mnt docker.io/koalaman/shellcheck:v0.12.0 -x \
-    astraloid scripts/*.sh tests/test.sh tests/devloop/test.sh tests/release/test.sh
+    astraloid scripts/*.sh tests/test.sh tests/devloop/test.sh tests/release/test.sh \
+    tests/ota/test.sh
 "$engine" run --rm -v "$PWD:/mnt:ro" -w /mnt docker.io/rhysd/actionlint:1.7.12 -color=false

@@ -173,3 +173,32 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.release_tag }}
         run: gh release create "$TAG" release-assets/* --title "$TAG" --notes-file release-assets/build-info.txt
+      - name: Build the OTA feed
+        # The feed the Updater reads: one entry per build, every value taken from the zip
+        # itself (META-INF/com/android/metadata, its size and its digest).
+        env:
+          BASE: https://github.com/${{ github.repository }}/releases/download/${{ inputs.release_tag }}/
+        run: scripts/ota-feed.sh dist "$BASE" feed
+      - name: Publish the OTA feed to GitHub Pages
+        # The site is served from the gh-pages branch (Settings > Pages: branch
+        # gh-pages, root, a one-time owner action). The branch only gains a commit:
+        # the job refuses a non-fast-forward push instead of forcing one.
+        env:
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          set -eu
+          site="$GITHUB_WORKSPACE/ota-site"
+          git init -q -b gh-pages "$site"
+          git -C "$site" remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git -C "$site" fetch -q --depth 1 origin gh-pages; then
+              git -C "$site" reset -q --hard FETCH_HEAD
+          fi
+          cp -a feed/. "$site/"
+          git -C "$site" add -A
+          if git -C "$site" diff --cached --quiet; then
+              echo "the feed of $TAG was already published"
+              exit 0
+          fi
+          git -C "$site" -c user.name=astraloid-ci -c user.email=ci@localhost \
+              commit -q -m "ota: feed for $TAG"
+          git -C "$site" push -q origin gh-pages
