@@ -170,6 +170,11 @@ python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_couleur.svg" "$tmp/fg.xml"
 python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_gris.svg" "$tmp/mono.xml"
 cmp "$tmp/fg.xml" "$app/res/drawable/ic_launcher_foreground.xml" \
     || die "ic_launcher_foreground.xml is stale: run scripts/svg-to-vector.py"
+cmp "$tmp/fg.xml" "$b/setupwizard/res/drawable/ic_launcher_foreground.xml" \
+    || die "the wizard ic_launcher_foreground.xml is stale: run scripts/svg-to-vector.py"
+for lesson in "$b"/setupwizard/res/raw/lottie_system_nav_*.json; do
+    python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$lesson"
+done
 cmp "$tmp/mono.xml" "$app/res/drawable/ic_launcher_monochrome.xml" \
     || die "ic_launcher_monochrome.xml is stale: run scripts/svg-to-vector.py"
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="1" height="1"/></svg>' > "$tmp/bad.svg"

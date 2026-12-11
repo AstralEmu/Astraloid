@@ -52,8 +52,15 @@ for built_picture in "$images"/*.png; do
 done
 (( branded > 0 )) || die "the build installed no Astraloid recovery picture"
 
-# Setup wizard: no accent colour of the built app is left to the system palette.
+# Setup wizard: every fixed colour of the upstream brand is replaced (sources and built APKs),
+# and nothing the wallpaper decides is frozen.
 if [ -d "$repo_dir/overlay/branding/setupwizard" ]; then
+    tree=${TREE:-$out/../../../..}
+    wizard_src=$tree/packages/apps/SetupWizard
+    [ -d "$wizard_src" ] || die "no setup wizard sources at $wizard_src: set TREE"
+    python3 "$repo_dir/scripts/wizard-colors.py" audit "$wizard_src" \
+        "$repo_dir/overlay/branding/setupwizard/res" \
+        || die "the setup wizard sources have a fixed colour the overlay does not replace"
     aapt2=${AAPT2:-$out/../../../host/linux-x86/bin/aapt2}
     [ -x "$aapt2" ] || die "aapt2 not found at $aapt2: set AAPT2"
     python3 "$repo_dir/scripts/wizard-colors.py" check "$aapt2" "$out/system/framework/framework-res.apk" \

@@ -59,17 +59,30 @@ SH
 chmod +x "$tmp/aapt2"
 export AAPT2=$tmp/aapt2
 printf '    resource 0x01060060 color/system_primary_light\n' > "$built/system/framework/framework-res.apk"
-printf '    resource 0x7f060001 color/accent\n      () @0x01060060\n' \
+printf '    resource 0x7f060001 color/accent\n      () @0x01060060\n    resource 0x7f060002 color/brand\n      () #ff167c80\n' \
     > "$built/system_ext/priv-app/LineageSetupWizard/LineageSetupWizard.apk"
 wizard_overlay=$built/system_ext/overlay/AstraloidSetupWizardOverlay.apk
-printf '    resource 0x7f010001 color/accent\n      () #ff3d56c4\n' > "$wizard_overlay"
+printf '    resource 0x7f010001 color/brand\n      () #ff3d56c4\n' > "$wizard_overlay"
+# The sources of the wizard: one fixed colour of the upstream brand, replaced by the overlay.
+export TREE=$tmp/tree
+mkdir -p "$TREE/packages/apps/SetupWizard/app/src/main/res/values" "$fixture/overlay/branding/setupwizard/res/values"
+printf '<resources><color name="brand">#167C80</color></resources>\n' \
+    > "$TREE/packages/apps/SetupWizard/app/src/main/res/values/colors.xml"
+printf '<resources><color name="brand">#3D56C4</color></resources>\n' \
+    > "$fixture/overlay/branding/setupwizard/res/values/colors.xml"
 
 "$check" "$built" "$fixture" >/dev/null || die "a complete image was rejected"
 
 cp "$wizard_overlay" "$tmp/overlay.apk"
 : > "$wizard_overlay"
-expect_failure "wizard colour left to the system" "still follows the system palette" "$check" "$built" "$fixture"
+expect_failure "wizard brand colour left" "is a fixed colour of the upstream brand" "$check" "$built" "$fixture"
+printf '    resource 0x7f010001 color/accent\n      () #ff3d56c4\n' > "$wizard_overlay"
+expect_failure "wallpaper colour frozen" "freezes a wallpaper colour" "$check" "$built" "$fixture"
 cp "$tmp/overlay.apk" "$wizard_overlay"
+cp "$fixture/overlay/branding/setupwizard/res/values/colors.xml" "$tmp/brand.xml"
+printf '<resources/>\n' > "$fixture/overlay/branding/setupwizard/res/values/colors.xml"
+expect_failure "wizard source colour left" "brand #167C80 is left" "$check" "$built" "$fixture"
+cp "$tmp/brand.xml" "$fixture/overlay/branding/setupwizard/res/values/colors.xml"
 
 mv "$built/system_ext/etc/widget.conf" "$tmp/kept.conf"
 expect_failure "missing overlay file" "is missing from the built image" "$check" "$built" "$fixture"
