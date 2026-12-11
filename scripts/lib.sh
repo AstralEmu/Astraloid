@@ -81,6 +81,29 @@ brand_recovery() { # <repository> <tree>
     python3 "$1/scripts/recovery-images.py" "$art" "$rec" || die "cannot brand the recovery pictures"
 }
 
+# Undo the diagnostics removal, for the same reason as restore_recovery.
+restore_diagnostics() { # <tree>
+    if [ -e "$1/packages/apps/SetupWizard/.git" ]; then
+        git -C "$1/packages/apps/SetupWizard" checkout -q -- . \
+            || die "cannot restore packages/apps/SetupWizard"
+    fi
+    [ -e "$1/vendor/lineage/.git" ] || return 0
+    git -C "$1/vendor/lineage" checkout -q -- overlay/common/lineage-sdk \
+        || die "cannot restore vendor/lineage/overlay/common/lineage-sdk"
+}
+
+# No LineageOS diagnostics: the wizard step that offers them is a hardcoded entry of its script and
+# vendor/lineage turns the collection on by default, so both are patched. A patch that no longer
+# applies stops the build rather than ship the step again.
+remove_diagnostics() { # <repository> <tree>
+    local patches=$1/overlay/branding/diagnostics
+    restore_diagnostics "$2"
+    git -C "$2/packages/apps/SetupWizard" apply "$patches/setupwizard.patch" \
+        || die "the setup wizard patch no longer applies: update overlay/branding/diagnostics/setupwizard.patch"
+    git -C "$2/vendor/lineage" apply "$patches/vendor-lineage.patch" \
+        || die "the diagnostics default patch no longer applies: update overlay/branding/diagnostics/vendor-lineage.patch"
+}
+
 # Print name, path and revision of every <project> of a manifest, as TSV.
 manifest_projects() { # <manifest.xml>
     python3 - "$1" <<'PY'
