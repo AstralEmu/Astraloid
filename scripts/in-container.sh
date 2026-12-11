@@ -115,7 +115,7 @@ do_build() {
 # The installed files are derived from the module's Android.bp, so the deploy
 # helper on the host uses the same records.
 do_module() {
-    local module=${1:-} records bp dir script fetch_dir='' jobs key mode path
+    local module=${1:-} records jobs key mode path
     [ -n "$module" ] || die "module requires a name"
     [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
     apply_overlay /astraloid /tree
@@ -127,22 +127,6 @@ do_module() {
 
     records=$(python3 /astraloid/scripts/module-info.py /astraloid "$module") \
         || die "cannot resolve the overlay module $module"
-    # apply_overlay removed the downloads of a fetched prebuilt module: note the
-    # fetch-*.sh script that sits next to its Android.bp. It runs after
-    # breakfast, once the target ABI is known, and before Soong reads the file.
-    bp=$(printf '%s\n' "$records" | awk -F '\t' '$1 == "BP" { print $2; exit }')
-    if [ -n "$bp" ]; then
-        dir=$(dirname -- "$bp")
-        case $dir in
-            overlay/*)
-                for script in "/astraloid/$dir"/fetch-*.sh; do
-                    [ -f "$script" ] || continue
-                    fetch_dir=$dir
-                    break
-                done
-                ;;
-        esac
-    fi
     # A module whose directory holds a ui/package.json needs the generated UI.
     if printf '%s\n' "$records" | awk -F '\t' '$1 == "UI" { found = 1 } END { exit !found }'; then
         build_ui
@@ -156,17 +140,10 @@ do_module() {
     source build/envsetup.sh
     breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
     set -e
-    if [ -n "$fetch_dir" ]; then
-        APPS_ABI=$(get_build_var TARGET_CPU_ABI) \
-            || die "cannot read TARGET_CPU_ABI for the prebuilt sources"
-        [ -n "$APPS_ABI" ] \
-            || die "TARGET_CPU_ABI is empty: cannot select the prebuilt sources"
-        export APPS_ABI
-        for script in "/astraloid/$fetch_dir"/fetch-*.sh; do
-            bash "$script" "/tree/vendor/extra/${fetch_dir#overlay/}" \
-                || die "cannot fetch the prebuilt sources of $module"
-        done
-    fi
+    # apply_overlay removed every downloaded prebuilt, and Soong reads the whole
+    # overlay whatever the module: all of them are fetched again, once the target
+    # ABI is known.
+    fetch_prebuilt_apps
     m -j"$jobs" "$module" || die "incremental build of $module failed"
 
     while IFS=$'\t' read -r key mode path; do

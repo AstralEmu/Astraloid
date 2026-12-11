@@ -411,6 +411,12 @@ APPS_SOURCES=$sources CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=arm64-v8a \
 [ "$(count api)" -ge 4 ] || die "the default fetch did not resolve the releases"
 [ -f "$tmp/dest-auto/resolved.pin" ] || die "the default fetch wrote no resolved.pin"
 
+# A build from an earlier pin records it for Soong, as a resolving build does.
+APPS_PIN=$tmp/dest-auto/resolved.pin CURL=$tmp/curl FIXTURE_DIR=$fixtures \
+    bash "$fetch" "$tmp/dest-pinned" > /dev/null
+cmp "$tmp/dest-auto/resolved.pin" "$tmp/dest-pinned/resolved.pin" \
+    || die "a fetch from APPS_PIN wrote no resolved.pin"
+
 # A checksum mismatch is fatal and leaves no file behind.
 sed "s/^OBTAINIUM_SHA256=.*/OBTAINIUM_SHA256=$zero_sha/" "$tmp/pin" > "$tmp/pin-bad"
 expect_failure "checksum mismatch" "checksum mismatch" \

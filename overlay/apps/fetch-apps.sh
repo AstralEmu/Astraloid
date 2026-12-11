@@ -147,6 +147,11 @@ fetch_apps() { # <destination-directory>
     # shellcheck disable=SC1090
     . "$pin"
     check_pin "$pin" || return 1
+    # Soong installs the pin that was used, wherever it came from.
+    if [ ! "$pin" -ef "$dest/resolved.pin" ]; then
+        install -m 0644 -- "$pin" "$dest/resolved.pin" \
+            || { printf 'error: cannot record the pin in %s\n' "$dest" >&2; return 1; }
+    fi
 
     printf 'resolved: Obtainium %s sha256:%s\n' "$OBTAINIUM_VERSION" "$OBTAINIUM_SHA256"
     printf 'resolved: emulation pack %s sha256:%s\n' "$PACK_VERSION" "$PACK_SHA256"

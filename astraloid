@@ -110,6 +110,12 @@ ccache_gib=${ASTRALOID_CCACHE_GIB:-}
 [ -n "$ccache_gib" ] || [ -n "${CCACHE_DIR:-}" ] || ccache_gib=50
 
 version=$(git -C "$repo_dir" describe --always --dirty)
+# An already resolved pin of the preinstalled apps (offline or reproducible build).
+pin_args=()
+if [ -n "${APPS_PIN:-}" ]; then
+    [[ $APPS_PIN = /* && -f $APPS_PIN ]] || die "APPS_PIN must be the absolute path of a resolved.pin: $APPS_PIN"
+    pin_args=(-v "$APPS_PIN:/apps.pin:ro" -e APPS_PIN=/apps.pin)
+fi
 # A sleeping machine stops the build: hold a sleep lock for as long as it runs.
 awake=()
 if command -v systemd-inhibit >/dev/null && systemd-inhibit --what=sleep:idle true 2>/dev/null; then
@@ -120,7 +126,7 @@ exec "${awake[@]}" "$engine" run --rm --init --name "$container" "${user_args[@]
     --security-opt label=disable \
     --cpus "$cpus" --cpu-shares 256 "${memory_args[@]}" \
     -v "$repo_dir:/astraloid:ro" \
-    "${docs_args[@]}" \
+    "${docs_args[@]}" "${pin_args[@]}" \
     -v "$ASTRALOID_HOME/tree:/tree" \
     -v "$ASTRALOID_HOME/home:/home/build" \
     -e HOME=/home/build -e USER=build \
