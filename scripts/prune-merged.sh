@@ -7,7 +7,8 @@
 # the base (git merge-base --is-ancestor); nothing else is ever deleted.
 # Environment: PRUNE_BASE (default origin/flow), PRUNE_PROTECTED (space separated names kept
 # whatever happens, default "flow develop main"), PRUNE_REMOTE_PATTERN (ERE a remote branch name
-# must match, default "<kind>/<ticket>-<slug>").
+# must match, default "<kind>/<ticket>-<slug>"), PRUNE_TICKET_PATTERN (ERE whose group 1 is the ticket
+# id of a branch name; the tip commit of a branch must cite it to count as merged work).
 set -euo pipefail
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -40,6 +41,16 @@ is_protected() { # <name>
     return 1
 }
 is_merged() { git merge-base --is-ancestor "$1" "$base_sha"; }
+# A branch created from flow and not committed yet is an ancestor of flow too. Merged work always
+# ends on a commit that cites its ticket (the commit rule), a fresh branch ends on someone else's.
+ticket_pattern=${PRUNE_TICKET_PATTERN:-^[A-Za-z]+/((tk-[0-9a-f]+)|([A-Za-z][0-9]+))(-|$)}
+ticket_of() { [[ $1 =~ $ticket_pattern ]] && printf '%s' "${BASH_REMATCH[1]}"; }
+keep_reason() { # <ref> <branch name>: why it stays; prints nothing when it can be deleted
+    local ticket
+    is_merged "$1" || { printf 'not merged into %s' "$base"; return 0; }
+    ticket=$(ticket_of "$2") || { printf 'the name carries no ticket id'; return 0; }
+    grep -Fqw -- "$ticket" <<<"$(git log -1 --format=%B "$1")" || printf 'no commit of its own citing %s' "$ticket"
+}
 say() { printf '%s\n' "$*"; }
 
 if [ -n "$remote" ]; then
@@ -50,7 +61,8 @@ if [ -n "$remote" ]; then
         [ "$name" = HEAD ] && continue
         if is_protected "$name"; then say "keep remote $name: protected"; continue; fi
         if ! [[ $name =~ $remote_pattern ]]; then say "keep remote $name: name is not <kind>/<ticket>-<slug>"; continue; fi
-        if ! is_merged "$ref"; then say "keep remote $name: not merged into $base"; continue; fi
+        reason=$(keep_reason "$ref" "$name")
+        if [ -n "$reason" ]; then say "keep remote $name: $reason"; continue; fi
         if (( apply )); then
             git push --quiet "$remote" --delete "$name" || { say "keep remote $name: push --delete failed"; continue; }
         fi
@@ -71,7 +83,8 @@ worktree_decision() {
     if [ -n "$locked" ]; then say "keep worktree $path: locked"; return; fi
     if [ -z "$name" ]; then say "keep worktree $path: detached HEAD"; return; fi
     if is_protected "$name"; then say "keep worktree $path: branch $name is protected"; return; fi
-    if ! is_merged "refs/heads/$name"; then say "keep worktree $path: branch $name not merged into $base"; return; fi
+    reason=$(keep_reason "refs/heads/$name" "$name")
+    if [ -n "$reason" ]; then say "keep worktree $path: branch $name $reason"; return; fi
     if [ -n "$(git -C "$path" status --porcelain 2>/dev/null || echo unreadable)" ]; then
         say "keep worktree $path: uncommitted changes"; return
     fi
@@ -112,7 +125,8 @@ while IFS= read -r name; do
         say "keep branch $name: checked out in ${held[$name]}"; continue
     fi
     sha=$(git rev-parse "refs/heads/$name")
-    if ! is_merged "$sha"; then say "keep branch $name: not merged into $base"; continue; fi
+    reason=$(keep_reason "$sha" "$name")
+    if [ -n "$reason" ]; then say "keep branch $name: $reason"; continue; fi
     if (( apply )); then
         git update-ref -d "refs/heads/$name" "$sha" || { say "keep branch $name: update-ref refused"; continue; }
     fi

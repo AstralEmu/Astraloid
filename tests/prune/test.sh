@@ -26,18 +26,32 @@ git -C "$repo" remote add origin "$origin"
 commit "$repo" base
 git -C "$repo" branch main
 git -C "$repo" branch develop
-git -C "$repo" branch fix/tk-aaaaaa-merged
-git -C "$repo" branch fix/tk-bbbbbb-merged-wt
-git -C "$repo" branch fix/tk-cccccc-dirty-wt
+# Merged work ends on a commit that cites its ticket, as every commit of the flow does.
+land() { # <branch> <ticket>: a branch with its own commit, fast-forwarded into flow
+    git -C "$repo" switch -q -c "$1" flow
+    commit "$repo" "work (#$2)"
+    git -C "$repo" switch -q flow
+    git -C "$repo" merge -q --ff-only "$1"
+}
+land fix/tk-aaaaaa-merged tk-aaaaaa
+land fix/tk-bbbbbb-merged-wt tk-bbbbbb
+land fix/tk-cccccc-dirty-wt tk-cccccc
+land fix/tk-ffffff-current tk-ffffff
+land feature/L1-merged L1
+# Fresh branches sit on the flow tip, which is the commit of another ticket: they are ancestors of
+# flow but carry no work, so they must never be taken for merged ones.
+git -C "$repo" branch fix/tk-a1b2c3-fresh-wt
+git -C "$repo" branch fix/tk-d4e5f6-fresh
 git -C "$repo" branch fix/tk-dddddd-unmerged
 git -C "$repo" branch fix/tk-eeeeee-unmerged-wt
 git -C "$repo" worktree add -q "$tmp/wt-merged" fix/tk-bbbbbb-merged-wt
 git -C "$repo" worktree add -q "$tmp/wt-dirty" fix/tk-cccccc-dirty-wt
 git -C "$repo" worktree add -q "$tmp/wt-unmerged" fix/tk-eeeeee-unmerged-wt
+git -C "$repo" worktree add -q "$tmp/wt-fresh" fix/tk-a1b2c3-fresh-wt
+git -C "$tmp/wt-unmerged" commit -q --allow-empty -m "unmerged work in a worktree (#tk-eeeeee)"
 git -C "$repo" switch -q fix/tk-dddddd-unmerged
-commit "$repo" "unmerged work"
-git -C "$tmp/wt-unmerged" commit -q --allow-empty -m "unmerged work in a worktree"
-git -C "$repo" switch -q -c fix/tk-ffffff-current flow
+commit "$repo" "unmerged work (#tk-dddddd)"
+git -C "$repo" switch -q fix/tk-ffffff-current
 printf 'x' > "$tmp/wt-dirty/untracked"
 # flow moves on: the merged branches are now behind it.
 git -C "$repo" switch -q flow
@@ -76,6 +90,13 @@ has "$out" "keep worktree $tmp/wt-unmerged: branch fix/tk-eeeeee-unmerged-wt not
 [ -d "$tmp/wt-unmerged" ] || die "unmerged worktree removed"
 branch_exists fix/tk-eeeeee-unmerged-wt || die "unmerged worktree branch deleted"
 
+# A branch with no commit of its own is kept, with or without a clean worktree.
+has "$out" "keep worktree $tmp/wt-fresh: branch fix/tk-a1b2c3-fresh-wt no commit of its own citing tk-a1b2c3" "fresh worktree"
+[ -d "$tmp/wt-fresh" ] || die "the worktree of a fresh branch was removed"
+branch_exists fix/tk-a1b2c3-fresh-wt || die "a fresh branch with a worktree was deleted"
+has "$out" "keep branch fix/tk-d4e5f6-fresh: no commit of its own citing tk-d4e5f6" "fresh branch"
+branch_exists fix/tk-d4e5f6-fresh || die "a fresh branch was deleted"
+
 # The current branch is merged (it sits on the old flow tip) and still stays; so do the protected names.
 has "$out" "keep branch fix/tk-ffffff-current: current branch" "current branch"
 branch_exists fix/tk-ffffff-current || die "current branch deleted"
@@ -84,16 +105,24 @@ for name in flow main develop; do
     branch_exists "$name" || die "protected branch $name deleted"
 done
 # PRUNE_PROTECTED is read: with a shorter list, main is a plain merged branch.
+land fix/tk-b0b0b0-env tk-b0b0b0
+git -C "$repo" switch -q fix/tk-ffffff-current
+out=$(cd "$repo" && PRUNE_BASE=flow PRUNE_PROTECTED="flow fix/tk-b0b0b0-env" "$prune")
+has "$out" "keep branch fix/tk-b0b0b0-env: protected" "PRUNE_PROTECTED is read"
 out=$(cd "$repo" && PRUNE_BASE=flow PRUNE_PROTECTED="flow" "$prune")
-has "$out" "would delete branch main: merged into flow" "PRUNE_PROTECTED is read"
+has "$out" "would delete branch fix/tk-b0b0b0-env: merged into flow" "PRUNE_PROTECTED is read"
 
 # A missing base and a bad argument fail.
 if (cd "$repo" && "$prune" --base no-such-ref) >/dev/null 2>&1; then die "a missing base was accepted"; fi
 if (cd "$repo" && "$prune" --bogus) >/dev/null 2>&1; then die "an unknown argument was accepted"; fi
 
 # Remote mode: merged <kind>/<ticket>-<slug> branches are deleted, the rest stays.
+# The local apply above removed feature/L1-merged: land a branch again to push it.
+land feature/L1-merged L1
+git -C "$repo" push -q origin flow
+git -C "$repo" switch -q fix/tk-ffffff-current
 git -C "$repo" push -q origin main develop fix/tk-ffffff-current fix/tk-dddddd-unmerged
-git -C "$repo" push -q origin flow:refs/heads/feature/L1-merged flow:refs/heads/oddname
+git -C "$repo" push -q origin feature/L1-merged fix/tk-d4e5f6-fresh flow:refs/heads/oddname
 out=$(cd "$repo" && "$prune" --remote origin)
 has "$out" "would delete remote feature/L1-merged: merged into origin/flow" "remote dry run"
 remote_exists feature/L1-merged || die "the remote dry run deleted a branch"
@@ -101,10 +130,11 @@ out=$(cd "$repo" && "$prune" --apply --remote origin)
 has "$out" "deleted remote feature/L1-merged: merged into origin/flow" "remote apply"
 has "$out" "deleted remote fix/tk-ffffff-current: merged into origin/flow" "remote apply"
 has "$out" "keep remote fix/tk-dddddd-unmerged: not merged into origin/flow" "remote unmerged"
+has "$out" "keep remote fix/tk-d4e5f6-fresh: no commit of its own citing tk-d4e5f6" "remote fresh branch"
 has "$out" "keep remote oddname: name is not <kind>/<ticket>-<slug>" "remote name pattern"
 has "$out" "keep remote flow: protected" "remote protected"
 remote_exists feature/L1-merged && die "merged remote branch kept"
-for name in flow main develop fix/tk-dddddd-unmerged oddname; do
+for name in flow main develop fix/tk-dddddd-unmerged fix/tk-d4e5f6-fresh oddname; do
     remote_exists "$name" || die "remote branch $name deleted"
 done
 
