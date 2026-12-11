@@ -57,6 +57,8 @@ check_cxx() {
 check_java() {
     local files=(
         overlay/thor-assistant/src/com/thor/assistant/ImeOverride.java
+        overlay/thor-assistant/src/com/thor/assistant/ControlValues.java
+        tests/input/ControlValuesTest.java
         overlay/pixel-shift/src/org/astraloid/server/pixelshift/PixelShiftPath.java
         tests/input/ImeOverrideTest.java
         overlay/thor-assistant/src/com/thor/assistant/DreamRestore.java

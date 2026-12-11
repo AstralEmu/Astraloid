@@ -33,6 +33,7 @@ public class ThorAssistantService extends Service {
     private ThorOverlay        overlay;
     private ThorMappingEngine  mappingEngine;
     private ThorTopOverlay     topOverlay;
+    private ThorDeviceServices deviceServices;
     private TaskStackListener  taskListener;
     private final Handler      mainHandler = new Handler(Looper.getMainLooper());
     private BroadcastReceiver  dbgReceiver;
@@ -56,6 +57,8 @@ public class ThorAssistantService extends Service {
         overlay.getBridge().setMappingEngine(mappingEngine);
         overlay.getBridge().setTopOverlay(topOverlay);
         overlay.getBridge().setThorOverlay(overlay);
+        deviceServices = new ThorDeviceServices(this);
+        deviceServices.start();
 
         // The foreground package comes from the system task stack and the AYN
         // button from the accessibility key filter; no broadcast is involved.
@@ -108,6 +111,7 @@ public class ThorAssistantService extends Service {
         if (dreamReceiver != null) {
             try { unregisterReceiver(dreamReceiver); } catch (Exception ignored) {}
         }
+        if (deviceServices != null) deviceServices.stop();
         if (mappingEngine != null) mappingEngine.shutdown();
         if (overlay != null) overlay.hide();
         super.onDestroy();
@@ -123,6 +127,12 @@ public class ThorAssistantService extends Service {
         private final Handler           mainHandler;
         ForegroundTaskListener(ThorOverlay o, ThorMappingEngine e, Handler h) {
             overlay = o; engine = e; mainHandler = h;
+        }
+
+        @Override
+        public void onTaskStackChanged() {
+            // A task may have changed panel: the bottom volume follows it.
+            mainHandler.post(() -> overlay.getBridge().onTasksChanged());
         }
 
         @Override
@@ -147,6 +157,10 @@ public class ThorAssistantService extends Service {
             overlay.stopWhiteMode();
             ThorJsBridge b = overlay.getBridge();
             if (b != null) b.cancelOledPoweroff();
+        } else if (overlay.getBridge().isBottomScreenOff()) {
+            // As the module: the button first brings the dark panel back.
+            overlay.getBridge().setDisplayMode(ControlValues.DISPLAY_DUAL);
+            overlay.show();
         } else {
             overlay.toggle();
         }
