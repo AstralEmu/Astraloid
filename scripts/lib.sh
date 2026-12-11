@@ -277,6 +277,56 @@ docs_mount_args() { # <repository>
     printf '%s\n' -v "$target:$mount:ro"
 }
 
+# Signing (L5). A release build signs with the private keys of one directory outside the
+# repository (ASTRALOID_KEYS_DIR, default $HOME/.android-certs: a lineage-priv keys directory
+# with its keys.mk). It is mounted read-only on vendor/lineage-priv/keys, which
+# vendor/lineage/config/common.mk includes when present: the keys are never copied. Without
+# them the build stops; a build signed with the public AOSP test keys is asked for with
+# ASTRALOID_SIGNING=test.
+signing_mode() {
+    case ${ASTRALOID_SIGNING:-release} in
+        release|test) printf '%s\n' "${ASTRALOID_SIGNING:-release}" ;;
+        *) die "ASTRALOID_SIGNING must be release or test: $ASTRALOID_SIGNING" ;;
+    esac
+}
+
+# Print the container arguments of the signing mode, one per line.
+signing_args() { # <repository> <tree>
+    local mode dir repo file
+    mode=$(signing_mode) || exit 1
+    if [ "$mode" = test ]; then
+        printf '%s\n' -e ASTRALOID_SIGNING=test
+        return 0
+    fi
+    dir=${ASTRALOID_KEYS_DIR:-$HOME/.android-certs}
+    [[ $dir = /* ]] || die "ASTRALOID_KEYS_DIR must be an absolute path: $dir"
+    [ -d "$dir" ] \
+        || die "no signing keys at $dir: set ASTRALOID_KEYS_DIR, or ASTRALOID_SIGNING=test for a development build"
+    dir=$(realpath -- "$dir") || die "cannot resolve the signing keys directory"
+    repo=$(realpath -- "$1") || die "cannot resolve $1"
+    [[ $dir/ != "$repo"/* ]] || die "the signing keys must stay outside the repository: $dir"
+    [[ $dir != *:* ]] || die "the signing keys path cannot hold a colon: $dir"
+    for file in keys.mk releasekey.pk8 releasekey.x509.pem; do
+        [ -s "$dir/$file" ] \
+            || die "incomplete signing keys: $file is missing or empty in $dir (ASTRALOID_SIGNING=test builds without them)"
+    done
+    # Created by this user, so the engine does not create the mount point as another one.
+    mkdir -p "$2/vendor/lineage-priv/keys" || die "cannot create the keys mount point in $2"
+    printf '%s\n' -v "$dir:/tree/vendor/lineage-priv/keys:ro" -e ASTRALOID_SIGNING=release
+}
+
+# The product configuration has the last word on the certificate: stop when it does not
+# match the mode asked for (keys.mk not included, or keys left in the tree).
+verify_signing() { # <mode> <DEFAULT_SYSTEM_DEV_CERTIFICATE>
+    case $1:$2 in
+        release:vendor/lineage-priv/keys/*) ;;
+        release:*) die "release build, but the product signs with '$2' instead of the keys of vendor/lineage-priv/keys" ;;
+        test:build/make/target/product/security/testkey) ;;
+        test:*) die "test build, but the product signs with '$2' instead of the AOSP test key" ;;
+        *) die "unknown signing mode: $1" ;;
+    esac
+}
+
 # The Thor product. The build entry point and the deploy helper share this
 # single default; ASTRALOID_DEVICE overrides it.
 default_device() { printf '%s\n' "${ASTRALOID_DEVICE:-odin2thor}"; }

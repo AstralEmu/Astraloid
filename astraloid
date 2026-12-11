@@ -63,6 +63,12 @@ default_disk=400
 [ -d "$ASTRALOID_HOME/tree/out" ] && default_disk=50
 min_disk=${ASTRALOID_MIN_DISK_GIB:-$default_disk}
 check_disk_space "$ASTRALOID_HOME" "$min_disk"
+# Resolved before anything long starts; a sync signs nothing.
+signing=()
+if [ "$step" != sync ]; then
+    signing_lines=$(signing_args "$repo_dir" "$ASTRALOID_HOME/tree") || exit 1
+    mapfile -t signing <<< "$signing_lines"
+fi
 if [ "$step" = precheck ]; then
     printf 'precheck: %s has %s GiB free, %s GiB required\n' \
         "$ASTRALOID_HOME" "$(free_space_gib "$ASTRALOID_HOME")" "$min_disk"
@@ -126,7 +132,7 @@ exec "${awake[@]}" "$engine" run --rm --init --name "$container" "${user_args[@]
     --security-opt label=disable \
     --cpus "$cpus" --cpu-shares 256 "${memory_args[@]}" \
     -v "$repo_dir:/astraloid:ro" \
-    "${docs_args[@]}" "${pin_args[@]}" \
+    "${docs_args[@]}" "${pin_args[@]}" "${signing[@]}" \
     -v "$ASTRALOID_HOME/tree:/tree" \
     -v "$ASTRALOID_HOME/home:/home/build" \
     -e HOME=/home/build -e USER=build \
