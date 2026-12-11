@@ -223,6 +223,7 @@ public class ThorAssistantService extends Service {
     static class DreamReceiver extends BroadcastReceiver {
         private final ThorOverlay    overlay;
         private final ThorTopOverlay topOverlay;
+        private final DreamRestore   restore = new DreamRestore();
         DreamReceiver(ThorOverlay o, ThorTopOverlay t) { overlay = o; topOverlay = t; }
 
         @Override
@@ -231,10 +232,11 @@ public class ThorAssistantService extends Service {
             if (Intent.ACTION_DREAMING_STARTED.equals(action)) {
                 // Screensaver starting — pull both overlays off the display.
                 if (topOverlay.isEditing()) topOverlay.hideEditMode();
+                restore.started(overlay.isAttached());
                 overlay.hide();
             } else if (Intent.ACTION_DREAMING_STOPPED.equals(action)) {
-                // Screensaver ending — restore the stats overlay.
-                overlay.show();
+                // Screensaver ending — restore the panel only if it was open.
+                if (restore.stopped()) overlay.show();
             }
         }
     }

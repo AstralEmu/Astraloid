@@ -38,6 +38,12 @@ javac -Xlint:all -Werror -d "$work/java" \
     "$root/tests/input/ImeOverrideTest.java"
 java -cp "$work/java" com.thor.assistant.ImeOverrideTest
 
+echo "[host] panel restore after dreaming"
+javac -Xlint:all -Werror -d "$work/java" \
+    "$root/overlay/thor-assistant/src/com/thor/assistant/DreamRestore.java" \
+    "$root/tests/input/DreamRestoreTest.java"
+java -cp "$work/java" com.thor.assistant.DreamRestoreTest
+
 echo "[host] layout merge (per-game profile over the controller style)"
 javac -Xlint:all -Werror -d "$work/java" \
     "$root/overlay/thor-assistant/src/com/thor/assistant/MappingEntry.java" \

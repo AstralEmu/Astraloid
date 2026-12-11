@@ -59,6 +59,8 @@ check_java() {
         overlay/thor-assistant/src/com/thor/assistant/ImeOverride.java
         overlay/pixel-shift/src/org/astraloid/server/pixelshift/PixelShiftPath.java
         tests/input/ImeOverrideTest.java
+        overlay/thor-assistant/src/com/thor/assistant/DreamRestore.java
+        tests/input/DreamRestoreTest.java
         tests/pixel-shift/PathTest.java
     )
     ( cd "$root" && "$javac" -d "$work/java" "${files[@]}" ) \
