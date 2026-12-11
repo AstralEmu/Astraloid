@@ -251,6 +251,34 @@ done
     has "$root/scripts/in-container.sh" 'restore_launcher /tree' 'sync restores the launcher'
     has "$root/scripts/in-container.sh" 'patch_launcher /astraloid /tree' 'build patches the launcher'
 )
+
+# Wallpaper offset: centred on a secondary display, applied on a git checkout, repeatable,
+# undone before a sync, loud when stale.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    wm=services/core/java/com/android/server/wm
+    base=$tmp/wallpaper/frameworks/base
+    patches=$tmp/wallpaperrepo/overlay/branding/framework
+    mkdir -p "$base/$wm" "$patches"
+    printf 'left\n' > "$base/$wm/WallpaperController.java"
+    git -C "$base" init -q
+    git -C "$base" add .
+    git -C "$base" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    printf -- '--- a/%s/WallpaperController.java\n+++ b/%s/WallpaperController.java\n@@ -1 +1 @@\n-left\n+centre\n' "$wm" "$wm" \
+        > "$patches/wallpaper-offset.patch"
+    patch_wallpaper_offset "$tmp/wallpaperrepo" "$tmp/wallpaper"
+    patch_wallpaper_offset "$tmp/wallpaperrepo" "$tmp/wallpaper"
+    [ "$(cat "$base/$wm/WallpaperController.java")" = centre ] || die 'the wallpaper offset patch was not applied'
+    restore_wallpaper_offset "$tmp/wallpaper"
+    [ -z "$(git -C "$base" status --porcelain)" ] || die 'restore_wallpaper_offset left changes behind'
+    printf -- '--- a/%s/WallpaperController.java\n+++ b/%s/WallpaperController.java\n@@ -1 +1 @@\n-other\n+centre\n' "$wm" "$wm" \
+        > "$patches/wallpaper-offset.patch"
+    if (patch_wallpaper_offset "$tmp/wallpaperrepo" "$tmp/wallpaper") 2>/dev/null; then die 'a stale wallpaper offset patch was accepted'; fi
+    has "$root/scripts/in-container.sh" 'restore_wallpaper_offset /tree' 'sync restores the wallpaper controller'
+    has "$root/scripts/in-container.sh" 'patch_wallpaper_offset /astraloid /tree' 'build patches the wallpaper controller'
+    has "$b/framework/wallpaper-offset.patch" '!mDisplayContent.isDefaultDisplay ? 0.5f' 'centred on a secondary display'
+)
 for id in launch_on_top_screen launch_on_bottom_screen; do
     grep -q "^+.*<string name=\"$id\">" "$b/launcher/screen-choice.patch" || die "missing launcher label: $id"
 done

@@ -122,6 +122,24 @@ remove_diagnostics() { # <repository> <tree>
         || die "the diagnostics default patch no longer applies: update overlay/branding/diagnostics/vendor-lineage.patch"
 }
 
+# Undo the wallpaper offset patch, for the same reason as restore_recovery.
+restore_wallpaper_offset() { # <tree>
+    [ -e "$1/frameworks/base/.git" ] || return 0
+    git -C "$1/frameworks/base" checkout -q -- services/core/java/com/android/server/wm/WallpaperController.java \
+        || die "cannot restore frameworks/base WallpaperController.java"
+}
+
+# The wallpaper is centred on a secondary display: the window manager defaults the horizontal
+# offset to the left edge when no launcher scrolls the wallpaper, which is the case of the
+# secondary launcher, and the bottom panel is narrower than the picture. A patch that no longer
+# applies stops the build rather than ship an off-centre wallpaper.
+patch_wallpaper_offset() { # <repository> <tree>
+    [ -e "$2/frameworks/base/.git" ] || die "frameworks/base is missing from $2: the sync did not complete"
+    restore_wallpaper_offset "$2"
+    git -C "$2/frameworks/base" apply "$1/overlay/branding/framework/wallpaper-offset.patch" \
+        || die "the wallpaper offset patch no longer applies: update overlay/branding/framework/wallpaper-offset.patch"
+}
+
 # Open Obtainium when the first-boot wizard ends. Call after remove_diagnostics, which resets the
 # wizard sources first.
 open_apps_after_setup() { # <repository> <tree>
