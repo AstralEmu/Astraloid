@@ -53,7 +53,7 @@ rw_dir_file(thor_assistant_app, thor_sysfs_backlight)
 rw_dir_file(thor_assistant_app, vendor_sysfs_ayn_leds_type)
 
 # Fan PWM: thor-hardware-permissions hands the file to the supplementary
-# hardware group (astraloid_hw) at boot.
+# hardware group (system_ext_astraloid_hw) at boot.
 rw_dir_file(thor_assistant_app, thor_sysfs_fan)
 
 # Shared preferences live in app_data_file (seapp_contexts). app_domain()

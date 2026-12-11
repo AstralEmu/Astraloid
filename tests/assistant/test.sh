@@ -100,7 +100,7 @@ gid = ET.parse(app + '/permissions/astraloid-hardware-gid.xml').getroot()
 gid_perm = gid.find('permission')
 assert gid_perm is not None and gid_perm.get('name') == 'com.astraloid.permission.HARDWARE'
 gid_group = gid_perm.find('group')
-assert gid_group is not None and gid_group.get('gid') == 'astraloid_hw'
+assert gid_group is not None and gid_group.get('gid') == 'system_ext_astraloid_hw'
 PY
 
 # Java: PowerManager replaces the su poweroff; the 3-arg startForeground and the
@@ -299,8 +299,24 @@ done
 has "$root/overlay/sepolicy/seapp_contexts" 'domain=thor_assistant_app' 'seapp_contexts'
 has "$root/overlay/sepolicy/seapp_contexts" 'user=_app seinfo=platform isPrivApp=true name=com.thor.assistant domain=thor_assistant_app type=app_data_file levelFrom=all' 'seapp_contexts'
 lacks "$root/overlay/sepolicy/genfs_contexts" 'drm/card0/panel0-backlight' 'genfs_contexts'
-has "$root/overlay/config.fs" '[AID_ASTRALOID_HW]' 'config.fs'
-has "$root/overlay/config.fs" 'value:2999' 'config.fs'
+has "$root/overlay/config.fs" '[AID_SYSTEM_EXT_ASTRALOID_HW]' 'config.fs'
+has "$root/overlay/config.fs" 'value:7500' 'config.fs'
+# build/make/tools/fs_config/fs_config_generator.py refuses an AID without a partition
+# prefix or outside that partition's range, and bionic resolves a name of
+# /system_ext/etc/group only with the system_ext_ prefix (grp_pwd.cpp). This overlay's
+# groups live in system_ext (AID_SYSTEM_EXT_RESERVED: 7500-7999).
+python3 -I - "$root/overlay/config.fs" <<'PY' || die 'config.fs: an AID breaks the system_ext rule'
+import configparser
+import sys
+
+config = configparser.ConfigParser()
+config.read(sys.argv[1], encoding='utf-8')
+aids = [s for s in config.sections() if s.startswith('AID_')]
+assert aids, 'no AID section'
+for section in aids:
+    assert section.startswith('AID_SYSTEM_EXT_'), section
+    assert 7500 <= int(config[section]['value'], 0) <= 7999, section
+PY
 has "$root/overlay/BoardConfigExtra.mk" 'TARGET_FS_CONFIG_GEN += vendor/extra/config.fs' 'BoardConfigExtra.mk'
 has "$root/overlay/sepolicy/vendor/astraloid_sysfs.te" 'allow domain vendor_sysfs_graphics:dir search;' 'astraloid_sysfs.te'
 if grep -RFq 'sysfs:file' "$root/overlay/sepolicy"; then
@@ -314,12 +330,12 @@ has "$js" 'device/driver' 'ThorJsBridge (L14)'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'chown(' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '0660' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'getgrnam(kGroupName)' 'thor-hardware-permissions'
-has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"astraloid_hw"' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"system_ext_astraloid_hw"' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"/sys/class/leds"' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"/sys/class/backlight"' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'multi_intensity' 'thor-hardware-permissions'
 lacks "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '1000' 'thor-hardware-permissions'
-lacks "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '2999' 'thor-hardware-permissions'
+lacks "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '7500' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.rc" 'sys.boot_completed=1' 'thor-hardware-permissions.rc'
 has "$root/overlay/hardware/product.mk" 'thor-hardware-permissions' 'hardware/product.mk'
 

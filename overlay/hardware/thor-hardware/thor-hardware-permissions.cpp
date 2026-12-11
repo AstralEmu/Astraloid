@@ -30,7 +30,7 @@
 namespace {
 
 constexpr mode_t kMode = 0660;
-constexpr const char* kGroupName = "astraloid_hw";
+constexpr const char* kGroupName = "system_ext_astraloid_hw";
 
 int g_applied;
 int g_failed;

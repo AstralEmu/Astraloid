@@ -2,7 +2,7 @@
 # One-shot boot helper. The fan, panel backlight and stick LED attributes are
 # owned by root or the system UID. Thor Assistant runs at a normal app UID, so
 # the helper hands every attribute to the supplementary group declared by
-# overlay/config.fs ([AID_ASTRALOID_HW]) once per boot, keeping the owner.
+# overlay/config.fs ([AID_SYSTEM_EXT_ASTRALOID_HW]) once per boot, keeping the owner.
 
 # coredomain: the binary is a system_file_type (system_ext), and domain.te
 # neverallows entrypoint on it for any domain outside coredomain.

@@ -6,6 +6,6 @@
      the boot helper gives the nodes mode 0660 for it. -->
 <permissions>
     <permission name="com.astraloid.permission.HARDWARE">
-        <group gid="astraloid_hw" />
+        <group gid="system_ext_astraloid_hw" />
     </permission>
 </permissions>
