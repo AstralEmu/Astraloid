@@ -980,7 +980,7 @@ def forge_call(flavor, api, tok, method, path, body=None):
     return json.loads(raw) if raw else {}
 
 
-SELF_JOB = "auto-merge (PR into the default branch when green)"  # job name in both CI templates
+SELF_JOB = re.compile(r"^auto-merge\b")  # the merging job, named "auto-merge (...)" in every CI template
 
 
 def require_green(ctx, sha, call, target):
@@ -999,7 +999,7 @@ def require_green(ctx, sha, call, target):
             items += [(x.get("context", "?"), x["state"] if x["state"] in ("success", "pending") else "failure", "")
                       for x in r.get("statuses") or []]
         others = [(n, s) for n, s, _ in items
-                  if not any(re.sub(r" \((push|pull_request)\)$", "", p.strip()) == SELF_JOB for p in n.split(" / "))]
+                  if not any(SELF_JOB.match(p.strip()) for p in n.split(" / "))]
         bad = ["%s=%s" % i for i in others if i[1] != "success"]
         if others and not bad:
             return
