@@ -247,7 +247,8 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/docs/*.sh \
         "$root"/tests/backup/*.sh \
         "$root"/tests/branding/*.sh "$root"/tests/performance/*.sh \
-        "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh
+        "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh \
+        "$root"/tests/prune/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
@@ -295,5 +296,8 @@ bash "$root/tests/pixel-shift/test.sh"
 
 # First-boot defaults of the old module.
 bash "$root/tests/module-parity/test.sh"
+
+# Cleanup of merged branches and worktrees (tk-61cbb6).
+bash "$root/tests/prune/test.sh"
 
 echo "tests passed"
