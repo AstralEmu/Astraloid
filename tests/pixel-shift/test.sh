@@ -15,8 +15,10 @@ has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
 d=$root/overlay/pixel-shift
 src=$d/src/org/astraloid/server/pixelshift
 command -v javac >/dev/null || die "a JDK (javac) is required for the pixel shift tests"
-javac -d "$work" "$src/PixelShiftPath.java" "$root/tests/pixel-shift/PathTest.java"
+javac -d "$work" "$src/PixelShiftPath.java" "$src/PixelShiftSchedule.java" \
+    "$root/tests/pixel-shift/PathTest.java" "$root/tests/pixel-shift/ScheduleTest.java"
 java -cp "$work" org.astraloid.server.pixelshift.PathTest
+java -cp "$work" org.astraloid.server.pixelshift.ScheduleTest
 
 # shellcheck disable=SC2016
 has "$root/overlay/product.mk" '$(call inherit-product, vendor/extra/pixel-shift/product.mk)' 'product wiring'

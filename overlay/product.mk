@@ -32,5 +32,8 @@ $(call inherit-product, vendor/extra/performance/product.mk)
 # Pixel shift of the OLED panels.
 $(call inherit-product, vendor/extra/pixel-shift/product.mk)
 
+# First-boot defaults of the old module.
+$(call inherit-product, vendor/extra/module-parity/product.mk)
+
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.astraloid.version=$(ASTRALOID_VERSION)

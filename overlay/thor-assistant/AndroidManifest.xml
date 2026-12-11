@@ -14,6 +14,8 @@
          foreground service notification out of the shade. -->
     <!-- OLED repair powers the device off through PowerManager. -->
     <uses-permission android:name="android.permission.REBOOT" />
+    <!-- The AYN button wakes the device out of the screensaver. -->
+    <uses-permission android:name="android.permission.DEVICE_POWER" />
     <!-- Foreground package: ActivityTaskManager task stack listener. -->
     <uses-permission android:name="android.permission.MANAGE_ACTIVITY_TASKS" />
     <!-- Enables the AYN key accessibility service through Settings.Secure. -->

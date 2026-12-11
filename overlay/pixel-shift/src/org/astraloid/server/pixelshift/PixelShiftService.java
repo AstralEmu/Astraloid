@@ -24,9 +24,8 @@ import com.android.server.SystemService;
 public final class PixelShiftService extends SystemService {
     /** Largest offset on each axis, in pixels. */
     private static final int RADIUS_PX = 4;
-    private static final long STEP_INTERVAL_MS = 60_000L;
 
-    private final PixelShiftPath mPath = new PixelShiftPath(RADIUS_PX);
+    private final PixelShiftSchedule mSchedule = new PixelShiftSchedule(RADIUS_PX);
     private final Runnable mStep = this::step;
     private Handler mHandler;
     private DisplayManager mDisplayManager;
@@ -55,13 +54,13 @@ public final class PixelShiftService extends SystemService {
                 stop();
             }
         }, new IntentFilter(Intent.ACTION_SHUTDOWN), null, mHandler);
-        mHandler.postDelayed(mStep, STEP_INTERVAL_MS);
+        mHandler.postDelayed(mStep, PixelShiftSchedule.STEP_INTERVAL_MS);
     }
 
     private void step() {
-        mPath.advance();
-        apply(mPath.x(), mPath.y());
-        mHandler.postDelayed(mStep, STEP_INTERVAL_MS);
+        final long hold = mSchedule.advance();
+        apply(mSchedule.x(), mSchedule.y());
+        mHandler.postDelayed(mStep, hold);
     }
 
     private void stop() {
