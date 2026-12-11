@@ -207,8 +207,9 @@ has "$app/ui/src/App.tsx" 'getDisplayHeight()' 'App.tsx'
 for want in \
     '/sys/class/leds' \
     'multi_intensity' \
-    '/sys/class/backlight/panel0-backlight/brightness' \
-    '/sys/class/backlight/panel1-backlight/brightness' \
+    'setBrightness(panel.getDisplayId(), value)' \
+    'setPanelBrightness(ThorDisplays.primary(context), Math.min(255, clamped) / 255f)' \
+    'setPanelBrightness(ThorDisplays.secondary(context), bottomSysfs(clamped) / 4095f)' \
     '/sys/class/hwmon' \
     '"pwm-fan"' \
     '"pwm1"' \
@@ -249,7 +250,12 @@ done < <(grep -oE 'bridge\(\)\?\.[A-Za-z]+|b\.(get|set)[A-Za-z]+' "$ui" \
 screens=$src/ThorScreenControls.java
 has "$screens" 'TYPE_SECURE_SYSTEM_OVERLAY' 'display mode'
 has "$js" 'screens.applyBlanking(mode)' 'display mode'
-has "$js" 'writeFile(BACKLIGHT_BOTTOM, "0")' 'display mode'
+has "$js" 'setPanelBrightness(ThorDisplays.secondary(context), 0f)' 'display mode'
+has "$app/AndroidManifest.xml" 'android.permission.CONTROL_DISPLAY_BRIGHTNESS' 'brightness'
+for t in vendor_sysfs_ayn_leds vendor_sysfs_joystick; do
+    has "$root/overlay/sepolicy/vendor/astraloid_mls.te" "typeattribute $t mlstrustedobject;" 'MLS write'
+done
+has "$root/overlay/sepolicy/thor_assistant.te" 'type thor_sysfs_fan, fs_type, sysfs_type, mlstrustedobject;' 'MLS write'
 has "$src/ThorAssistantService.java" 'isBottomScreenOff()' 'display mode (AYN button)'
 # Focus lock and theme.
 has "$screens" 'addUniqueIdAssociationByDescriptor' 'focus lock'
@@ -283,9 +289,9 @@ done
 has "$js" 'BatteryManager.BATTERY_PROPERTY_CAPACITY' 'ThorJsBridge (L14)'
 has "$js" 'BatteryManager.EXTRA_VOLTAGE' 'ThorJsBridge (L14)'
 has "$js" 'ACTION_BATTERY_CHANGED' 'ThorJsBridge (L14)'
-has "$js" 'getMode().getRefreshRate()' 'ThorJsBridge (L14)'
+has "$js" '/sys/class/drm/sde-crtc-0/measured_fps' 'ThorJsBridge (module FPS readout)'
+has "$root/overlay/sepolicy/vendor/astraloid_gpu.te" 'allow thor_gpu_reader vendor_sysfs_graphics:file r_file_perms;' 'FPS readout'
 lacks "$js" '/sys/class/power_supply' 'ThorJsBridge (L14)'
-lacks "$js" 'measured_fps' 'ThorJsBridge (L14)'
 has "$js" 'gpu_busy_percentage' 'ThorJsBridge (L14)'
 has "$js" 'gpuclk' 'ThorJsBridge (L14)'
 has "$js" 'public int getFanMode()' 'ThorJsBridge (L14)'

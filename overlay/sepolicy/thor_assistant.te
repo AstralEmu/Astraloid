@@ -24,7 +24,9 @@ rw_dir_file(thor_assistant_app, vendor_sysfs_joystick_type)
 # canonical device paths and the class directories (enumeration reads the
 # class inode); see docs/hardware.md for the derivation.
 type thor_sysfs_backlight, fs_type, sysfs_type;
-type thor_sysfs_fan, fs_type, sysfs_type;
+# The app runs with MLS categories (seapp levelFrom=all): without
+# mlstrustedobject it may read the node but never write it.
+type thor_sysfs_fan, fs_type, sysfs_type, mlstrustedobject;
 type thor_sysfs_hwmon, fs_type, sysfs_type;
 
 # Service discovery for the framework APIs used by the app. app_domain()

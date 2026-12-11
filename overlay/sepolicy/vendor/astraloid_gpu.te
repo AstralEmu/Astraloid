@@ -2,3 +2,5 @@
 # GPU ring of Thor Assistant: read-only access to the kgsl load and clock.
 r_dir_file(thor_gpu_reader, vendor_sysfs_kgsl)
 allow thor_gpu_reader vendor_sysfs_kgsl_gpuclk:file r_file_perms;
+# FPS readout of the panel: measured_fps of the display driver.
+allow thor_gpu_reader vendor_sysfs_graphics:file r_file_perms;

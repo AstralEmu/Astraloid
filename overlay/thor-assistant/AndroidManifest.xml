@@ -25,6 +25,8 @@
     <uses-permission android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
     <!-- Focus lock: binds the gamepads to one panel. -->
     <uses-permission android:name="android.permission.ASSOCIATE_INPUT_DEVICE_TO_DISPLAY" />
+    <!-- Brightness of each panel. -->
+    <uses-permission android:name="android.permission.CONTROL_DISPLAY_BRIGHTNESS" />
     <!-- Theme. -->
     <uses-permission android:name="android.permission.MODIFY_DAY_NIGHT_MODE" />
     <!-- Bottom volume: sees which application owns each player. -->
