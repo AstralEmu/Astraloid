@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+# Upstream release sources of the preinstalled apps, resolved at build time by
+# resolve-apps.sh. No version, tag, asset name or checksum is written here: the
+# resolver asks the GitHub releases API for the latest release, derives the
+# asset name, and verifies the digest the API publishes. ${tag} and ${abi} in
+# an asset pattern are replaced by the resolved release tag and by APPS_ABI
+# (the target's TARGET_CPU_ABI, set by scripts/in-container.sh).
+#
+# When a release publishes no digest for the selected asset, the resolver uses
+# an "<asset>.sha256" or "SHA256SUMS" asset of the same release; with neither it
+# stops instead of trusting the download.
+OBTAINIUM_REPO=ImranR98/Obtainium
+OBTAINIUM_ASSET_PATTERN='app-{abi}-release.apk'
+OBTAINIUM_LICENSE_PATH=LICENSE.txt
+PACK_REPO=RJNY/Obtainium-Emulation-Pack
+PACK_ASSET_PATTERN='obtainium-emulation-pack-{tag}.json'
+PACK_LICENSE_PATH=LICENSE

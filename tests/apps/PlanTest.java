@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Host test of the app list decisions, on the committed pin file. */
+/** Host test of the app list decisions, on a resolved pin file. */
 public final class PlanTest {
     private static void check(String label, Object got, Object want) {
         if (!want.equals(got)) {

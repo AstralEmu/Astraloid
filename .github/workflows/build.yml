@@ -39,7 +39,8 @@ jobs:
       # The Thor Assistant UI test builds the bundle with Vite 8.
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.12.0'
+          # The major line: setup-node resolves the latest 22.x at run time.
+          node-version: '22'
       # The pixel shift test runs its path logic on a JVM.
       - uses: actions/setup-java@v4
         with:

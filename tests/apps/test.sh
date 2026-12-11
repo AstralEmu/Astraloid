@@ -1,48 +1,101 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Contract tests for the preinstalled app pack (L21): Obtainium is fetched at
-# build time and pinned by version and SHA-256, the emulation pack is
-# redistributable (Unlicense), Cocoon is not bundled, and the old module's
-# installer spoofing is not reproduced.
+# Contract tests for the preinstalled app pack (L21): Obtainium, its licenses
+# and the emulation pack are resolved from the latest upstream release at build
+# time, verified against the digest the API publishes, and no version, asset
+# name or checksum is maintained by hand. The emulation pack is redistributable
+# (Unlicense), Cocoon is not bundled, and the old module's installer spoofing is
+# not reproduced.
 #
 # Run from tests/test.sh or directly.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 apps=$root/overlay/apps
 docs=$root/docs/apps.md
+inc=$root/scripts/in-container.sh
 
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
 lacks() { ! grep -Fq -- "$2" "$1" || die "$3: unexpected '$2' in $1"; }
+expect_failure() { # <label> <expected message> <command...>
+    local label=$1 want=$2 out rc
+    shift 2
+    set +e
+    out=$("$@" 2>&1)
+    rc=$?
+    set -e
+    (( rc != 0 )) || die "$label: expected a failure"
+    [[ $out == *"$want"* ]] || die "$label: missing '$want' in: $out"
+}
 
 [ -d "$apps" ] || die "overlay/apps is missing"
 
-# Pins: versioned HTTPS URLs, known versions, 64-hex SHA-256.
-pin=$apps/obtainium.pin
-[ -f "$pin" ] || die "obtainium.pin is missing"
-# shellcheck disable=SC1090
-source "$pin"
-for var in OBTAINIUM_VERSION OBTAINIUM_ASSET OBTAINIUM_SHA256 OBTAINIUM_URL \
-    OBTAINIUM_LICENSE_URL OBTAINIUM_LICENSE_SHA256 \
-    PACK_VERSION PACK_ASSET PACK_SHA256 PACK_URL \
-    PACK_LICENSE_URL PACK_LICENSE_SHA256; do
-    [ -n "${!var:-}" ] || die "obtainium.pin does not define $var"
+# Sources: upstream repositories and asset patterns, never a version or hash.
+sources=$apps/apps.sources
+[ -f "$sources" ] || die "apps.sources is missing"
+for var in OBTAINIUM_REPO OBTAINIUM_ASSET_PATTERN OBTAINIUM_LICENSE_PATH \
+    PACK_REPO PACK_ASSET_PATTERN PACK_LICENSE_PATH; do
+    has "$sources" "$var=" "apps.sources"
 done
-[ "$OBTAINIUM_VERSION" = v1.7.5 ] || die "unexpected Obtainium version: $OBTAINIUM_VERSION"
-[ "$OBTAINIUM_ASSET" = app-arm64-v8a-release.apk ] \
-    || die "unexpected Obtainium asset: $OBTAINIUM_ASSET"
-[ "$PACK_VERSION" = v8.2.0 ] || die "unexpected pack version: $PACK_VERSION"
-[ "$PACK_ASSET" = obtainium-emulation-pack-v8.2.0.json ] \
-    || die "unexpected pack asset: $PACK_ASSET"
-for sha in "$OBTAINIUM_SHA256" "$OBTAINIUM_LICENSE_SHA256" "$PACK_SHA256" "$PACK_LICENSE_SHA256"; do
-    [ ${#sha} -eq 64 ] || die "a pinned SHA-256 is not 64 characters: $sha"
-    case $sha in *[!0-9a-f]*) die "a pinned SHA-256 is not lowercase hex: $sha" ;; esac
+for absent in '_VERSION=' '_SHA256=' '_ASSET=' 'v1.7.5' 'v8.2.0'; do
+    lacks "$sources" "$absent" "apps.sources (hand-maintained pin)"
 done
-for url in "$OBTAINIUM_URL" "$OBTAINIUM_LICENSE_URL" "$PACK_URL" "$PACK_LICENSE_URL"; do
-    case $url in https://*) ;; *) die "a pinned URL is not HTTPS: $url" ;; esac
+[ ! -e "$apps/obtainium.pin" ] || die "the hand-pinned obtainium.pin must be gone"
+[ ! -e "$apps/obtainium-source-offer.txt" ] \
+    || die "the source offer is generated at build time, not committed"
+
+# Resolver: GitHub releases API, published digest, checksum-file fallback,
+# license verified against the contents API blob hash.
+resolver=$apps/resolve-apps.sh
+[ -f "$resolver" ] || die "resolve-apps.sh is missing"
+bash -n "$resolver" || die "resolve-apps.sh has a syntax error"
+[ -x "$resolver" ] || die "resolve-apps.sh is not executable"
+for want in \
+    'https://api.github.com/repos/$repo/releases/latest' \
+    'api.github.com/repos/$repo/contents/' \
+    'APPS_ABI' \
+    'sha256:' \
+    '.sha256' \
+    'SHA256SUMS' \
+    'git-blob' \
+    'publishes no digest'; do
+    has "$resolver" "$want" "resolve-apps.sh"
 done
-case $OBTAINIUM_URL in *"/$OBTAINIUM_VERSION/"*) ;; *) die "the Obtainium URL is not versioned: $OBTAINIUM_URL" ;; esac
-case $PACK_URL in *"/$PACK_VERSION/"*) ;; *) die "the pack URL is not versioned: $PACK_URL" ;; esac
+lacks "$resolver" 'http://' "resolve-apps.sh (plain HTTP)"
+
+# Fetch script: strict HTTPS, retries, hash check, atomic install, offer.
+fetch=$apps/fetch-apps.sh
+[ -f "$fetch" ] || die "fetch-apps.sh is missing"
+bash -n "$fetch" || die "fetch-apps.sh has a syntax error"
+[ -x "$fetch" ] || die "fetch-apps.sh is not executable"
+for want in \
+    "--proto '=https'" \
+    "--proto-redir '=https'" \
+    '--tlsv1.2' \
+    '--retry 3' \
+    'mktemp' \
+    'mv -f' \
+    'sha256sum' \
+    'checksum mismatch' \
+    'resolve-apps.sh' \
+    'APPS_PIN'; do
+    has "$fetch" "$want" "fetch-apps.sh"
+done
+lacks "$fetch" 'http://' "fetch-apps.sh (plain HTTP)"
+
+# The source offer is a template filled from the resolved pin.
+template=$apps/obtainium-source-offer.txt.in
+[ -f "$template" ] || die "the source offer template is missing"
+for want in '@OBTAINIUM_VERSION@' '@OBTAINIUM_URL@' '@OBTAINIUM_SHA256@' \
+    'GNU General Public License' 'version 3'; do
+    has "$template" "$want" "obtainium-source-offer.txt.in"
+done
+lacks "$template" 'v1.7.5' "the source offer template (hand-pinned version)"
+
+# No committed app file may hold a version tag or a 64-hex checksum.
+if grep -RInE --exclude=test.sh -e '\bv[0-9]+\.[0-9]+\.[0-9]+' -e '[0-9a-f]{64}' "$apps"; then
+    die "a hand-maintained version or checksum is committed in overlay/apps"
+fi
 
 # Soong: upstream-presigned product app, unprivileged; fetched files only.
 bp=$apps/Android.bp
@@ -61,10 +114,14 @@ for want in \
     'name: "Obtainium-LICENSE"' \
     'name: "obtainium-emulation-pack-LICENSE"' \
     'name: "obtainium-source-offer"' \
-    'src: "obtainium-source-offer.txt"'; do
+    'src: "obtainium-source-offer.txt"' \
+    'name: "obtainium-pack-source"' \
+    'src: "resolved.pin"' \
+    'filename: "obtainium.pin"'; do
     has "$bp" "$want" "Android.bp"
 done
 has "$bp" 'preprocessed: true' "Android.bp (targetSdk >= 30: Soong refuses a presigned APK without it)"
+lacks "$bp" 'src: "obtainium.pin"' "Android.bp (the pin is resolved at build time)"
 lacks "$bp" 'certificate:' "Android.bp (a presigned APK must not set a certificate)"
 lacks "$bp" 'platform_apis: true' "Android.bp (the app is not a platform app)"
 lacks "$bp" 'system_ext_specific: true' "Android.bp (the app is a product app)"
@@ -79,13 +136,14 @@ if grep -RIn -e 'com.android.vending' -e 'pm install' "$apps"; then
     die "the old installer spoofing must not be reproduced"
 fi
 
-# No fetched binary or config is committed.
+# No fetched binary or generated file is committed.
 artifact=$(find "$apps" -type f \( -name '*.apk' -o -name '*.idsig' \
     -o -name '*.dex' -o -name '*.jar' -o -name '*.so' \) -print -quit)
 [ -z "$artifact" ] || die "a fetched artifact is committed: $artifact"
 for fetched in Obtainium.apk Obtainium-LICENSE.txt \
-    obtainium-emulation-pack.json emulation-pack-LICENSE.txt; do
-    [ ! -e "$apps/$fetched" ] || die "$fetched must be fetched, not committed"
+    obtainium-emulation-pack.json emulation-pack-LICENSE.txt \
+    resolved.pin obtainium-source-offer.txt; do
+    [ ! -e "$apps/$fetched" ] || die "$fetched must be resolved, not committed"
 done
 
 # Product fragment.
@@ -102,174 +160,314 @@ for want in \
     has "$frag" "$want" "overlay/apps/product.mk"
 done
 
-# GPL source offer: exact tag, exact hash, license name.
-offer=$apps/obtainium-source-offer.txt
-[ -s "$offer" ] || die "the Obtainium source offer is missing"
-for want in \
-    'GNU General Public License' \
-    'version 3' \
-    'https://github.com/ImranR98/Obtainium/tree/v1.7.5' \
-    "$OBTAINIUM_SHA256"; do
-    has "$offer" "$want" "obtainium-source-offer.txt"
-done
-
-# Fetch script: strict HTTPS, retries, hash check, atomic install.
-fetch=$apps/fetch-apps.sh
-[ -f "$fetch" ] || die "fetch-apps.sh is missing"
-bash -n "$fetch" || die "fetch-apps.sh has a syntax error"
-[ -x "$fetch" ] || die "fetch-apps.sh is not executable"
-for want in \
-    "--proto '=https'" \
-    "--proto-redir '=https'" \
-    '--tlsv1.2' \
-    '--retry 3' \
-    'mktemp' \
-    'mv -f' \
-    'sha256sum' \
-    'checksum mismatch'; do
-    has "$fetch" "$want" "fetch-apps.sh"
-done
-lacks "$fetch" 'http://' "fetch-apps.sh (plain HTTP)"
+# Build hook: the target ABI comes from the build, the fetch runs after breakfast.
+has "$inc" 'get_build_var TARGET_CPU_ABI' "scripts/in-container.sh (ABI resolved from the build)"
+has "$inc" 'fetch-apps.sh /tree/vendor/extra/apps' "scripts/in-container.sh (fetch hook)"
 
 # No host-specific path in the shipped files or the documentation.
 if grep -RIn --exclude=test.sh -e '/home/' -e '/tmp/' "$apps" "$root/tests/apps" "$docs"; then
     die "a host-specific path is committed"
 fi
 
-# Documentation: versions, hashes, licenses, exclusions and exact hook lines.
+# Documentation: rolling resolution, offline path, licenses, exclusions.
 [ -f "$docs" ] || die "docs/apps.md is missing"
 for want in \
-    'Obtainium' 'v1.7.5' "$OBTAINIUM_SHA256" 'GPL-3.0' \
-    'https://github.com/ImranR98/Obtainium/tree/v1.7.5' \
-    'emulation pack' 'v8.2.0' "$PACK_SHA256" 'Unlicense' \
-    'Cocoon' 'not bundled' 'com.android.vending' \
+    'latest release' 'apps.sources' 'resolve-apps.sh' 'resolved.pin' \
+    'APPS_PIN' 'digest' 'TARGET_CPU_ABI' 'checksum file' \
+    'GPL-3.0' 'Unlicense' 'Cocoon' 'not bundled' 'com.android.vending' \
     'bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps' \
     "\$(call inherit-product, vendor/extra/apps/product.mk)" \
     'tests/apps/test.sh'; do
     has "$docs" "$want" "docs/apps.md"
 done
+has "$docs" 'Superseded content (2026-12-11, tk-3efbeb)' \
+    "docs/apps.md (the historical pins are labelled)"
 
-# Fetch logic, with a stub curl and the real sha256sum. The stub records each
-# download so idempotence is measured, not assumed.
+# Resolver and fetch logic, with a stub curl and the real sha256sum. The stub
+# records API calls and downloads separately, so idempotence and the offline
+# pin path are measured, not assumed.
 TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
 mkdir -p "$TMPDIR"
 tmp=$(mktemp -d "$TMPDIR/l21-apps-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/fixtures"
-printf 'fixture apk\n' > "$tmp/fixtures/Obtainium.apk"
-printf '{"apps":[],"settings":{}}\n' > "$tmp/fixtures/pack.json"
-printf 'fixture GPL text\n' > "$tmp/fixtures/obtainium-license.txt"
-printf 'fixture Unlicense text\n' > "$tmp/fixtures/pack-license.txt"
-apk_sha=$(sha256sum "$tmp/fixtures/Obtainium.apk" | awk '{print $1}')
-pack_sha=$(sha256sum "$tmp/fixtures/pack.json" | awk '{print $1}')
-obt_lic_sha=$(sha256sum "$tmp/fixtures/obtainium-license.txt" | awk '{print $1}')
-pack_lic_sha=$(sha256sum "$tmp/fixtures/pack-license.txt" | awk '{print $1}')
+
+fixtures=$tmp/fixtures
+mkdir -p "$fixtures"
+printf 'fixture apk\n' > "$fixtures/Obtainium.apk"
+printf '{"apps":[],"settings":{}}\n' > "$fixtures/pack.json"
+printf 'fixture GPL text\n' > "$fixtures/obtainium-license.txt"
+printf 'fixture Unlicense text\n' > "$fixtures/pack-license.txt"
+apk_sha=$(sha256sum "$fixtures/Obtainium.apk" | awk '{print $1}')
+pack_sha=$(sha256sum "$fixtures/pack.json" | awk '{print $1}')
+printf '%s\n' "$apk_sha" > "$fixtures/apk.sha256"
+
+tag=v9.9.9
+pack_tag=v8.8.8
+arm_asset=app-arm64-v8a-release.apk
+x86_asset=app-x86_64-release.apk
+pack_asset=obtainium-emulation-pack-$pack_tag.json
+zero_sha=0000000000000000000000000000000000000000000000000000000000000000
+
+write_release() { # <out> <repo> <tag> <asset1> <sha1|-> <asset2> <sha2|-> <checksum|->
+    python3 - "$@" <<'PY'
+import json
+import sys
+
+out, repo, tag, a1, s1, a2, s2, cs = sys.argv[1:9]
+
+
+def asset(name, sha):
+    return {
+        "name": name,
+        "browser_download_url":
+            "https://github.com/%s/releases/download/%s/%s" % (repo, tag, name),
+        "digest": None if sha == "-" else "sha256:" + sha,
+    }
+
+
+assets = [asset(a1, s1), asset(a2, s2)]
+if cs != "-":
+    assets.append({
+        "name": cs,
+        "browser_download_url":
+            "https://github.com/%s/releases/download/%s/%s" % (repo, tag, cs),
+        "digest": "sha256:" + "0" * 64,
+    })
+json.dump({"tag_name": tag, "assets": assets}, open(out, "w", encoding="utf-8"))
+PY
+}
+
+write_contents() { # <out> <repo> <tag> <fixture> <path> [bad]
+    python3 - "$@" <<'PY'
+import base64
+import hashlib
+import json
+import sys
+
+out, repo, tag, fixture, path = sys.argv[1:6]
+bad = len(sys.argv) > 6 and sys.argv[6] == "bad"
+with open(fixture, "rb") as handle:
+    data = handle.read()
+blob = "0" * 40 if bad else hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+json.dump({
+    "encoding": "base64",
+    "size": len(data),
+    "sha": blob,
+    "content": str(base64.b64encode(data), "ascii"),
+    "download_url": "https://raw.githubusercontent.com/%s/%s/%s" % (repo, tag, path),
+}, open(out, "w", encoding="utf-8"))
+PY
+}
 
 cat > "$tmp/curl" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
-out=
+out=/dev/stdout
 url=
 while [ "$#" -gt 0 ]; do
     case $1 in
         --output|-o) out=$2; shift 2 ;;
-        --proto|--proto-redir|--retry|--retry-delay|--max-time) shift 2 ;;
+        --proto|--proto-redir|--retry|--retry-delay|--max-time|--header) shift 2 ;;
         --tlsv1.2|--fail|--silent|--show-error|--location) shift ;;
         http://*|https://*) url=$1; shift ;;
         *) shift ;;
     esac
 done
-[ -n "$out" ] && [ -n "$url" ] || exit 2
-n=0
-[ -f "$FIXTURE_DIR/count" ] && n=$(cat "$FIXTURE_DIR/count")
-n=$((n + 1))
-printf '%s\n' "$n" > "$FIXTURE_DIR/count"
+[ -n "$url" ] || exit 2
+bump() {
+    local file=$FIXTURE_DIR/$1 n=0
+    [ -f "$file" ] && n=$(cat "$file")
+    printf '%s\n' "$((n + 1))" > "$file"
+}
 case $url in
-    *LICENSE.txt) cp "$FIXTURE_DIR/obtainium-license.txt" "$out" ;;
-    *Obtainium-Emulation-Pack*LICENSE) cp "$FIXTURE_DIR/pack-license.txt" "$out" ;;
-    *.json) cp "$FIXTURE_DIR/pack.json" "$out" ;;
-    *.apk) cp "$FIXTURE_DIR/Obtainium.apk" "$out" ;;
+    https://api.github.com/repos/*/releases/latest)
+        bump api
+        repo=${url#https://api.github.com/repos/}
+        repo=${repo%/releases/latest}
+        cp "$FIXTURE_DIR/release-${repo//\//-}.json" "$out" ;;
+    https://api.github.com/repos/*/contents/*)
+        bump api
+        repo=${url#https://api.github.com/repos/}
+        repo=${repo%%/contents/*}
+        cp "$FIXTURE_DIR/contents-${repo//\//-}.json" "$out" ;;
+    *Obtainium-Emulation-Pack*LICENSE*)
+        bump download
+        cp "$FIXTURE_DIR/pack-license.txt" "$out" ;;
+    *Obtainium*LICENSE*)
+        bump download
+        cp "$FIXTURE_DIR/obtainium-license.txt" "$out" ;;
+    *app-arm64-v8a-release.apk.sha256|*app-x86_64-release.apk.sha256)
+        bump download
+        cp "$FIXTURE_DIR/apk.sha256" "$out" ;;
+    *app-arm64-v8a-release.apk|*app-x86_64-release.apk)
+        bump download
+        cp "$FIXTURE_DIR/Obtainium.apk" "$out" ;;
+    *obtainium-emulation-pack-*.json)
+        bump download
+        cp "$FIXTURE_DIR/pack.json" "$out" ;;
     *) exit 22 ;;
 esac
 SH
 chmod +x "$tmp/curl"
-
-cat > "$tmp/pin" <<EOF
-OBTAINIUM_VERSION=v1.7.5
-OBTAINIUM_ASSET=app-arm64-v8a-release.apk
-OBTAINIUM_SHA256=$apk_sha
-OBTAINIUM_URL=https://example.invalid/Obtainium/v1.7.5/app-arm64-v8a-release.apk
-OBTAINIUM_LICENSE_URL=https://example.invalid/Obtainium/v1.7.5/LICENSE.txt
-OBTAINIUM_LICENSE_SHA256=$obt_lic_sha
-PACK_VERSION=v8.2.0
-PACK_ASSET=obtainium-emulation-pack-v8.2.0.json
-PACK_SHA256=$pack_sha
-PACK_URL=https://example.invalid/Obtainium-Emulation-Pack/v8.2.0/obtainium-emulation-pack-v8.2.0.json
-PACK_LICENSE_URL=https://example.invalid/Obtainium-Emulation-Pack/v8.2.0/LICENSE
-PACK_LICENSE_SHA256=$pack_lic_sha
-EOF
-
-run_fetch() { # <pin> <destination>
-    APPS_PIN=$1 CURL="$tmp/curl" FIXTURE_DIR="$tmp/fixtures" bash -c '
-        set -euo pipefail
-        source "$1"
-        fetch_apps "$2"
-    ' -- "$fetch" "$2"
-}
-
-run_fetch "$tmp/pin" "$tmp/dest"
-[ "$(cat "$tmp/fixtures/count")" = 4 ] \
-    || die "expected 4 downloads, got $(cat "$tmp/fixtures/count")"
-for pair in \
-    "Obtainium.apk|$apk_sha" \
-    "obtainium-emulation-pack.json|$pack_sha" \
-    "Obtainium-LICENSE.txt|$obt_lic_sha" \
-    "emulation-pack-LICENSE.txt|$pack_lic_sha"; do
-    IFS='|' read -r name want <<< "$pair"
-    got=$(sha256sum "$tmp/dest/$name" | awk '{print $1}')
-    [ "$got" = "$want" ] || die "$name: expected $want, got $got"
-done
-
-before=$(cat "$tmp/fixtures/count")
-run_fetch "$tmp/pin" "$tmp/dest"
-after=$(cat "$tmp/fixtures/count")
-[ "$before" = "$after" ] || die "a second fetch re-downloaded pinned files"
-
-sed 's/^OBTAINIUM_SHA256=.*/OBTAINIUM_SHA256=0000000000000000000000000000000000000000000000000000000000000000/' \
-    "$tmp/pin" > "$tmp/pin-bad"
-set +e
-out=$(run_fetch "$tmp/pin-bad" "$tmp/dest-bad" 2>&1)
-rc=$?
-set -e
-(( rc != 0 )) || die "a checksum mismatch was accepted"
-[[ $out == *"checksum mismatch"* ]] || die "the mismatch is not reported: $out"
-[ ! -e "$tmp/dest-bad/Obtainium.apk" ] || die "a mismatched APK was installed"
-left=$(find "$tmp/dest-bad" -maxdepth 1 -type f -name '*.??????' -print -quit)
-[ -z "$left" ] || die "a temporary file was left after a mismatch: $left"
 
 cat > "$tmp/curl-fail" <<'SH'
 #!/usr/bin/env bash
 exit 7
 SH
 chmod +x "$tmp/curl-fail"
-set +e
-out=$(APPS_PIN="$tmp/pin" CURL="$tmp/curl-fail" FIXTURE_DIR="$tmp/fixtures" bash -c '
-    set -euo pipefail
-    source "$1"
-    fetch_apps "$2"
-' -- "$fetch" "$tmp/dest-fail" 2>&1)
-rc=$?
-set -e
-(( rc != 0 )) || die "a download failure was ignored"
-[[ $out == *"cannot download"* ]] || die "the download failure is not reported: $out"
+
+run_resolver() { # <out> [abi]
+    local out=$1 abi=${2-arm64-v8a}
+    APPS_SOURCES=$sources CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=$abi \
+        bash "$resolver" "$out"
+}
+
+run_fetch() { # <pin> <destination>
+    APPS_PIN=$1 CURL=$tmp/curl FIXTURE_DIR=$fixtures bash "$fetch" "$2"
+}
+
+reset_counts() { rm -f "$fixtures/api" "$fixtures/download"; }
+count() { cat "$fixtures/$1" 2>/dev/null || echo 0; }
+
+write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
+    "$tag" "$arm_asset" "$apk_sha" "$x86_asset" "$apk_sha" -
+write_release "$fixtures/release-RJNY-Obtainium-Emulation-Pack.json" \
+    RJNY/Obtainium-Emulation-Pack "$pack_tag" "$pack_asset" "$pack_sha" \
+    obtainium-emulation-pack-v0.0.0.json "$pack_sha" -
+write_contents "$fixtures/contents-ImranR98-Obtainium.json" ImranR98/Obtainium \
+    "$tag" "$fixtures/obtainium-license.txt" LICENSE.txt
+write_contents "$fixtures/contents-RJNY-Obtainium-Emulation-Pack.json" \
+    RJNY/Obtainium-Emulation-Pack "$pack_tag" "$fixtures/pack-license.txt" LICENSE
+
+# Nominal resolution: latest tag, derived asset name, published digest.
+reset_counts
+if ! run_resolver "$tmp/pin" > "$tmp/resolve.log" 2>&1; then
+    cat "$tmp/resolve.log" >&2
+    die "the resolver failed"
+fi
+# shellcheck disable=SC1090
+source "$tmp/pin"
+[ "$OBTAINIUM_VERSION" = "$tag" ] || die "wrong Obtainium tag: $OBTAINIUM_VERSION"
+[ "$OBTAINIUM_ASSET" = "$arm_asset" ] || die "wrong Obtainium asset: $OBTAINIUM_ASSET"
+[ "$OBTAINIUM_SHA256" = "$apk_sha" ] || die "wrong Obtainium digest: $OBTAINIUM_SHA256"
+[ "$OBTAINIUM_URL" = "https://github.com/ImranR98/Obtainium/releases/download/$tag/$arm_asset" ] \
+    || die "wrong Obtainium URL: $OBTAINIUM_URL"
+[ "$PACK_VERSION" = "$pack_tag" ] || die "wrong pack tag: $PACK_VERSION"
+[ "$PACK_ASSET" = "$pack_asset" ] || die "wrong pack asset: $PACK_ASSET"
+[ "$PACK_SHA256" = "$pack_sha" ] || die "wrong pack digest: $PACK_SHA256"
+for var in OBTAINIUM_LICENSE_URL OBTAINIUM_LICENSE_SHA256 PACK_LICENSE_URL \
+    PACK_LICENSE_SHA256; do
+    [ -n "${!var:-}" ] || die "the resolved pin does not define $var"
+done
+has "$tmp/resolve.log" \
+    "resolved ImranR98/Obtainium $tag: $arm_asset sha256:$apk_sha" \
+    "the build log (resolved version and digest)"
+has "$tmp/resolve.log" \
+    "resolved RJNY/Obtainium-Emulation-Pack $pack_tag: $pack_asset sha256:$pack_sha" \
+    "the build log (resolved pack version and digest)"
+
+# The ABI is an input of the build, never a name written in the repository.
+run_resolver "$tmp/pin-x86" x86_64 > /dev/null
+[ "$(sed -n 's/^OBTAINIUM_ASSET=//p' "$tmp/pin-x86")" = "$x86_asset" ] \
+    || die "the x86_64 asset was not derived from APPS_ABI"
+expect_failure "missing ABI" "APPS_ABI" \
+    env APPS_SOURCES="$sources" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" APPS_ABI= \
+    bash "$resolver" "$tmp/pin-noabi"
+expect_failure "API failure" "cannot resolve the latest release" \
+    env APPS_SOURCES="$sources" CURL="$tmp/curl-fail" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$resolver" "$tmp/pin-noapi"
+
+# Fetch with the resolved pin: four downloads, hashes checked, offer rendered.
+reset_counts
+run_fetch "$tmp/pin" "$tmp/dest" > "$tmp/fetch.log" 2>&1
+[ "$(count download)" = 4 ] || die "expected 4 downloads, got $(count download)"
+for pair in \
+    "Obtainium.apk|$apk_sha" \
+    "obtainium-emulation-pack.json|$pack_sha" \
+    "Obtainium-LICENSE.txt|$(sha256sum "$fixtures/obtainium-license.txt" | awk '{print $1}')" \
+    "emulation-pack-LICENSE.txt|$(sha256sum "$fixtures/pack-license.txt" | awk '{print $1}')"; do
+    IFS='|' read -r name want <<< "$pair"
+    got=$(sha256sum "$tmp/dest/$name" | awk '{print $1}')
+    [ "$got" = "$want" ] || die "$name: expected $want, got $got"
+done
+offer=$tmp/dest/obtainium-source-offer.txt
+[ -s "$offer" ] || die "the source offer was not generated"
+for want in "$tag" "https://github.com/ImranR98/Obtainium/tree/$tag" \
+    "$OBTAINIUM_URL" "$apk_sha"; do
+    has "$offer" "$want" "the generated source offer"
+done
+# Idempotence and the offline path: a second fetch with the resolved pin reads
+# no API and re-downloads nothing.
+before=$(count download)
+api_before=$(count api)
+run_fetch "$tmp/pin" "$tmp/dest" > /dev/null
+[ "$(count download)" = "$before" ] || die "a second fetch re-downloaded pinned files"
+[ "$(count api)" = "$api_before" ] || die "a pinned fetch called the API"
+
+# Default fetch: it resolves first, without APPS_PIN.
+reset_counts
+APPS_SOURCES=$sources CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=arm64-v8a \
+    bash "$fetch" "$tmp/dest-auto" > /dev/null
+[ "$(count api)" -ge 4 ] || die "the default fetch did not resolve the releases"
+[ -f "$tmp/dest-auto/resolved.pin" ] || die "the default fetch wrote no resolved.pin"
+
+# A checksum mismatch is fatal and leaves no file behind.
+sed "s/^OBTAINIUM_SHA256=.*/OBTAINIUM_SHA256=$zero_sha/" "$tmp/pin" > "$tmp/pin-bad"
+expect_failure "checksum mismatch" "checksum mismatch" \
+    env APPS_PIN="$tmp/pin-bad" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    bash "$fetch" "$tmp/dest-bad"
+[ ! -e "$tmp/dest-bad/Obtainium.apk" ] || die "a mismatched APK was installed"
+left=$(find "$tmp/dest-bad" -maxdepth 1 -type f -name '*.??????' -print -quit)
+[ -z "$left" ] || die "a temporary file was left after a mismatch: $left"
+
+expect_failure "download failure" "cannot download" \
+    env APPS_PIN="$tmp/pin" CURL="$tmp/curl-fail" FIXTURE_DIR="$fixtures" \
+    bash "$fetch" "$tmp/dest-fail"
 [ ! -e "$tmp/dest-fail/Obtainium.apk" ] || die "a failed download installed an APK"
+
+# No digest: the release's checksum file is used and verified.
+write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
+    "$tag" "$arm_asset" - "$x86_asset" - "$arm_asset.sha256"
+reset_counts
+run_resolver "$tmp/pin-checksum" > /dev/null
+[ "$(sed -n 's/^OBTAINIUM_SHA256=//p' "$tmp/pin-checksum")" = "$apk_sha" ] \
+    || die "the checksum file was not used"
+run_fetch "$tmp/pin-checksum" "$tmp/dest-checksum" > /dev/null
+[ "$(count download)" = 5 ] || die "expected 5 downloads (checksum file included)"
+
+printf 'not-a-hash\n' > "$fixtures/apk.sha256"
+expect_failure "malformed checksum file" "no SHA-256" \
+    env APPS_SOURCES="$sources" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$resolver" "$tmp/pin-badsum"
+
+printf '%s\n' "$zero_sha" > "$fixtures/apk.sha256"
+run_resolver "$tmp/pin-wrongsum" > /dev/null
+expect_failure "wrong checksum file" "checksum mismatch" \
+    env APPS_PIN="$tmp/pin-wrongsum" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    bash "$fetch" "$tmp/dest-wrongsum"
+
+# No digest and no checksum file: the resolver refuses instead of trusting it.
+write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
+    "$tag" "$arm_asset" - "$x86_asset" - -
+expect_failure "no published digest" "publishes no digest" \
+    env APPS_SOURCES="$sources" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$resolver" "$tmp/pin-nodigest"
+
+# A license whose content does not match the published blob hash is refused.
+write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
+    "$tag" "$arm_asset" "$apk_sha" "$x86_asset" "$apk_sha" -
+write_contents "$fixtures/contents-ImranR98-Obtainium.json" ImranR98/Obtainium \
+    "$tag" "$fixtures/obtainium-license.txt" LICENSE.txt bad
+expect_failure "license blob mismatch" "license blob mismatch" \
+    env APPS_SOURCES="$sources" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$resolver" "$tmp/pin-badlicense"
 
 # App list: hands the pack to Obtainium as an ordinary app.
 importer=$apps/importer
 src=$importer/src/org/astraloid/applist
 command -v javac >/dev/null || die "a JDK (javac) is required for the app list tests"
 javac -d "$tmp/classes" "$src/Plan.java" "$root/tests/apps/PlanTest.java"
-java -cp "$tmp/classes" org.astraloid.applist.PlanTest "$pin"
+java -cp "$tmp/classes" org.astraloid.applist.PlanTest "$tmp/pin"
 
 has "$frag" 'AstraloidAppList' "overlay/apps/product.mk"
 for unwanted in 'certificate:' 'privileged: true' 'platform_apis: true'; do
