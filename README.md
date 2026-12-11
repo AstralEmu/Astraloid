@@ -3,6 +3,169 @@
 Unofficial custom ROM for the AYN Thor dual-screen handheld, based on LineageOS.
 Not affiliated with or endorsed by LineageOS or AYN. Work in progress.
 
+## What Astraloid is for
+
+The AYN Thor ships with a stock AYN ROM. LineageOS runs on it, but a plain
+LineageOS has none of the Thor-specific software: no control app for the second
+screen, no OLED protection, no first-boot setup for a gaming handheld. Until now
+that was added with a Magisk module (the `thor-module` project), which needs
+root and breaks when the base ROM changes. Astraloid builds the same behaviour
+into the ROM image itself, from source, on top of the official LineageOS
+`odin2thor` device: no root, no module to install, rebuilt from upstream on a
+schedule.
+
+Source of the "plain LineageOS" findings below: `thor-module/docs/LINEAGE-BASELINE.md`
+(a fresh LineageOS `odin2thor` build measured on a console, 2026-12-07). Source of
+every Astraloid claim: the file paths given next to it and the pages of `docs/`.
+
+## Status labels
+
+Every feature carries one of two labels. They are not decoration.
+
+- **Built in the ROM source**: the files named next to it are in this repository,
+  are wired into the product and are covered by the host tests
+  (`bash tests/test.sh`). It was not necessarily built into an image or run.
+- **Verified on the console**: the feature was run on an AYN Thor and the result
+  was recorded in `docs/`. At the time of writing no feature is in this state. Every
+  page of `docs/` that describes a feature ends with a list of what was not run on a
+  device, and the entries below follow it. A feature that was never run on the
+  console is written **built, not yet verified on device**.
+
+## Comparison
+
+"Not documented" means this repository has no measurement or source for that cell.
+It does not mean the stock ROM lacks the feature.
+
+| | Stock AYN ROM | Plain LineageOS (odin2thor) | Astraloid | Status |
+| --- | --- | --- | --- | --- |
+| Bottom screen control app (Thor Assistant) | AYN userspace reacts to the `dual_screen_*`, fan and LED settings (`LINEAGE-BASELINE.md`) | No AYN app besides `org.lineageos.settings.ayn` (AynParts) (`LINEAGE-BASELINE.md`) | `overlay/thor-assistant`, system app, no su, no root | built, not yet verified on device |
+| Stick LEDs, backlights, fan from the app | Not documented | Nodes exist (`/sys/class/leds`, `pwm1`, backlights) but nothing drives them | `overlay/hardware/thor-hardware`, supplementary group, SELinux policy in `overlay/sepolicy` | built, not yet verified on device |
+| Gamepad remap and touch mapping per game | Stock touch injection through `/dev/rstouch` (what the module assumed) | `/dev/rstouch` absent; the module's mapping broke (`LINEAGE-BASELINE.md`) | `overlay/input` (`thor-inputd`, `thor-input`) on `uinput`, mirrors the real gamepad | built, not yet verified on device |
+| Performance governor | Not documented | Default governors; idle CPU floors and GPU 680 MHz awake measured in `LINEAGE-BASELINE.md` | `overlay/performance` (`astraloid-perfd`), port of the module governor | built, not yet verified on device |
+| OLED pixel shift | Not documented | None (`config_enableBurnInProtection` is false, `docs/pixel-shift.md`) | `overlay/pixel-shift`, service in system_server | built, not yet verified on device |
+| Top screen is the primary display | Top, "stock AYN behaviour" (`docs/Handoff-Decisions.md`) | Top is the default display, the bottom one hosts its own launcher (`docs/Technique-Displays.md`) | Not changed: the cause of "the bottom feels primary" is not proven (`docs/Technique-Displays.md`) | open |
+| Launch menu for top or bottom screen | Not documented | None | Long press entries "Top screen" / "Bottom screen" (`overlay/branding/launcher/screen-choice.patch`) | built, not yet verified on device |
+| Wallpaper centred on the bottom screen | Not documented | Offset defaults to the left edge on display 1 (`docs/branding.md`) | `overlay/branding/framework/wallpaper-offset.patch` | built, not yet verified on device |
+| Preinstalled Obtainium and emulation pack | Not documented | None | `overlay/apps` (latest release resolved at build time, checksum verified) | built, not yet verified on device |
+| Argosy launcher preinstalled | Not documented | None | Entry in the Obtainium list, on branch `fix/tk-b4a0ab-obtainium-first-run`, not in `flow` | not in this tree |
+| First-boot wizard | Not documented | LineageOS wizard, upstream colours, diagnostics page | `overlay/branding/setupwizard` and `overlay/branding/diagnostics`: Astraloid name, logo and colours, no diagnostics page, opens Obtainium at the end (`overlay/apps/setupwizard.patch`) | built, not yet verified on device |
+| Boot animation | Not documented | LineageOS animation | `overlay/branding/bootanimation.zip` | built, not yet verified on device |
+| Recovery | Not documented | LineageOS recovery | Branded recovery and LED colour (`overlay/branding/recovery`) | built, not yet verified on device |
+| Root needed for the Thor features | Magisk module (`thor-module`) | Magisk module, many parts broken | No | by construction, see `docs/hardware.md` |
+| Charging limit | Not documented | Native: `vendor.lineage.health.IChargingControl` on `charging_enabled` (`docs/charging.md`) | Same LineageOS feature; limit 75 / recharge margin 5 as a first-boot default (`overlay/module-parity`) | built, not yet verified on device |
+| Install prerequisite | Not documented | Not documented | The Thor needs the firmware of an Android 13 stock version before flashing (`docs/install.md`, "Before you start") | documented |
+| Updates from the console | Not documented | LineageOS Updater channel (not documented in this repository) | None yet: no OTA channel and no release signing in this tree (`docs/Technique-OTA.md`); builds use public AOSP test keys, development only | open |
+| Up to date with upstream | Vendor updates | Official nightlies | Weekly scheduled build on `lineage-24.0` (`.github/workflows/build.yml`) | CI, see below |
+
+## What Astraloid adds
+
+### Thor Assistant on the bottom screen
+
+`overlay/thor-assistant` is a platform-signed system app (`overlay/thor-assistant/Android.bp`)
+with a React UI built during the ROM build (`overlay/thor-assistant/ui`). It runs at a normal
+app UID and receives hardware access through the `system_ext_astraloid_hw` group
+(`overlay/thor-assistant/permissions/astraloid-hardware-gid.xml`, `docs/hardware.md`); no su binary is used.
+Status of everything in this section: built, not yet verified on device.
+
+- Controls: display mode dual, top or bottom; focus lock auto, top or bottom; dark, light or system
+  theme; 60 or 120 Hz refresh rate; controller style Nintendo, Xbox or mouse; trigger mode normal or arrow
+  (`overlay/thor-assistant/ui/src/App.tsx`, `ThorJsBridge.java`).
+- Gauges: CPU, GPU, RAM and power rings, plus FPS, CPU temperature, fan and battery readouts
+  (`App.tsx`, `ThorJsBridge.java`).
+- Stick LEDs: on or off and a colour, written to the eight LED zones (`docs/hardware.md`, "Stick LEDs").
+- Brightness and volume for both screens, the top one, or the bottom one (`docs/hardware.md`, "Backlights";
+  `ThorBottomVolume.java`).
+- Fan: the duty cycle is shown, and the fan node is made writable by the helper. The thermal governor can
+  override a manual value (`docs/hardware.md`, "Fan"). The fan slider was removed to match the module UI.
+- Triggers, remap and touch mapping per game: a top-screen overlay edits layouts per package, the mapping engine
+  and `overlay/input` apply them (`ThorTopOverlay.java`, `ThorMappingEngine.java`, `overlay/input/README.md`).
+- OLED repair: an on-demand screen refresh for a chosen number of minutes (`ThorJsBridge.startOledRepair`).
+- 18-band system equalizer: `overlay/thor-eq`, Android `DynamicsProcessing`, preset values from JamesDSP, no code taken (`docs/media-notices.md`).
+- Screensaver: `overlay/thor-dream` ("Thor Screen Shield"), enabled by default through a resource overlay
+  (`overlay/defaults`, `docs/defaults.md`).
+
+Known open bug, not fixed in this tree: the assistant crashed on the console with the previous system-UID
+design (`docs/Handoff-Current-State.md`, tk-d67422). The UID design in this tree is the fix; it is untested.
+
+### Performance governor
+
+`astraloid-perfd` (`overlay/performance/governor.c`) reproduces the module's dynamic governor: demand is the
+maximum of CPU and GPU load, with an instant rise, a 12 percent decay and a transition hold, and it switches
+`schedutil` and `walt`. Clusters, CPU count and GPU nodes are read at run time. It was compared once to the shell
+original over random load traces, with identical results (`docs/performance.md`).
+Status: built, not yet verified on device. The page lists what is open: `msm_performance` may not be loaded,
+and other services may overwrite the floors.
+
+### Pixel shift for the OLED panels
+
+`overlay/pixel-shift` is a system_server service: every 60 s the picture moves by one pixel along a walk
+of radius 4 px on every real panel, and returns to (0, 0) on shutdown, with no notification and no permission
+(`PixelShiftService.java`, `PixelShiftPath.java`, `docs/pixel-shift.md`). `PixelShiftSchedule.java` adds the module's
+8 px refresh every four hours (`docs/defaults.md`, "Module parity"). The walk is tested on the host
+(`tests/pixel-shift`). Status: built, not yet verified on device.
+
+### Two screens
+
+- Long press on a launcher offers "Top screen" and "Bottom screen" for the app; a tap still launches on the touched
+  screen (`overlay/branding/launcher/screen-choice.patch`, `docs/Technique-Displays.md`). Built, not yet verified
+  on device; moving an already running task is not covered.
+- The default wallpaper is centred on the bottom screen (`overlay/branding/framework/wallpaper-offset.patch`,
+  `docs/branding.md`). Built, not yet verified on device.
+- Open: making the top screen the primary one in practice. The framework already treats it as the default display;
+  what makes the bottom feel primary is not proven, so nothing was changed (`docs/Technique-Displays.md`).
+
+### Preinstalled apps
+
+`overlay/apps` installs Obtainium and its emulation pack (83 entries, metadata only) and fills the Obtainium list
+once at first boot without a prompt (`overlay/apps/applist`); the wizard ends by opening Obtainium. The upstream APK
+keeps its own signature. Versions are never written by hand: `resolve-apps.sh` takes the latest release, and a
+download whose checksum does not match fails the build (`docs/apps.md`, `docs/Technique-Rolling-Release.md`).
+Cocoon is deliberately not bundled, its repository has no license. The Argosy launcher entry and the
+Obtainium first-run permission are written in `docs/apps.md` but live on the branch
+`fix/tk-b4a0ab-obtainium-first-run`, not in this tree. Status: built, not yet verified on device.
+
+### Branding
+
+- First-boot wizard: name, logo, Lottie welcome and colours of the Astraloid palette, with a build-time check
+  that no stock accent colour is left; the diagnostics page is removed (`overlay/branding/setupwizard`,
+  `overlay/branding/diagnostics`, `docs/branding.md`).
+- About phone and Settings entry name, plus the version logo (`AstraloidSdkOverlay`, `AstraloidPartsOverlay`).
+- Default wallpaper (`overlay/branding/wallpaper`), boot animation (`overlay/branding/bootanimation.zip`, 1920 x 1080,
+  225 frames) and branded recovery with a blue LED (`overlay/branding/recovery`).
+- Names are overridden in the default locale only; translated locales still show the upstream wording
+  (`docs/branding.md`). Status: built, not yet verified on device. `scripts/check-product.sh` checks the built tree.
+
+### Defaults and module parity
+
+Restored from the module as first-boot defaults that a user change is never overwritten by: screen timeout, night mode,
+lock screen off, Wi-Fi scan throttling off, charging limit, and a debloat list (`overlay/module-parity`,
+`overlay/defaults`, `docs/defaults.md`). The lock screen is off by default, as in the module: this is a security
+trade-off. Swappiness is set after the vendor script (`overlay/defaults`). Status: built, not yet verified on device.
+
+### Charging control
+
+LineageOS already provides it on the Thor through its health HAL; Astraloid adds no daemon. The sources are
+recorded so that a device-tree change that drops it is noticed (`docs/charging.md`). Settings > Battery uses it.
+Status: checked against the sources, not yet verified on device.
+
+### Rolling release and CI
+
+Upstream versions are resolved at build time, never pinned by hand (`docs/Technique-Rolling-Release.md`); the LineageOS
+projects follow `lineage-24.0`. CI runs the host tests and lint on GitHub-hosted runners and a weekly ROM build on the
+self-hosted runner. Release publishing is prepared and disabled (`docs/release.md`). Over-the-air updates with signed
+releases are described in `docs/Technique-OTA.md` and are not part of this tree; no release was published.
+
+## Not done
+
+- Nothing above was run on a console from a build of this tree.
+- OTA updates and release signing are not in this tree; the top screen as practical primary screen is open.
+- Items the module did that were deliberately not ported are listed in `docs/defaults.md`, "Not ported".
+
+## Presentation video
+
+Placeholder: a link to a presentation video will go here once one exists. There are no screenshots on purpose,
+none was taken from a console.
+
 ## Build
 
 Needs podman or docker, about 400 GB of disk and ideally 64 GB of RAM. The free
