@@ -1,0 +1,151 @@
+--- a/res/values/strings.xml
++++ b/res/values/strings.xml
+@@ -221,6 +221,10 @@
+     <string name="uninstall_drop_target_label">Uninstall</string>
+     <!-- Label for app info drop target. [CHAR_LIMIT=20] -->
+     <string name="app_info_drop_target_label">App info</string>
++    <!-- Long press entry: open the app on the upper panel. [CHAR_LIMIT=20] -->
++    <string name="launch_on_top_screen">Top screen</string>
++    <!-- Long press entry: open the app on the lower panel. [CHAR_LIMIT=20] -->
++    <string name="launch_on_bottom_screen">Bottom screen</string>
+     <!-- Label for install to private profile shortcut label. [CHAR_LIMIT=20] -->
+     <string name="install_private_system_shortcut_label">Install in private</string>
+     <!-- Label for uninstall app private profile shortcut.-->
+--- a/src/com/android/launcher3/popup/SystemShortcut.java
++++ b/src/com/android/launcher3/popup/SystemShortcut.java
+@@ -11,18 +11,24 @@
+ import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_SYSTEM_SHORTCUT_WIDGETS_TAP;
+ import static com.android.launcher3.testing.shared.ResourceUtils.INVALID_RESOURCE_HANDLE;
+ 
++import android.app.ActivityOptions;
++import android.content.ActivityNotFoundException;
+ import android.content.ComponentName;
+ import android.content.Context;
+ import android.content.Intent;
++import android.content.pm.LauncherApps;
+ import android.content.pm.ShortcutInfo;
+ import android.graphics.Rect;
++import android.hardware.display.DisplayManager;
+ import android.os.Process;
+ import android.os.UserHandle;
+ import android.util.Log;
++import android.view.Display;
+ import android.view.View;
+ import android.view.accessibility.AccessibilityNodeInfo;
+ import android.widget.ImageView;
+ import android.widget.TextView;
++import android.widget.Toast;
+ 
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+@@ -196,6 +202,68 @@
+ 
+     public static final Factory<ActivityContext> APP_INFO = AppInfo::new;
+ 
++    /** Opens the app on the default display, the upper panel of a dual screen device. */
++    public static final Factory<ActivityContext> TOP_SCREEN = (context, itemInfo, originalView) ->
++            LaunchOnScreen.create(context, itemInfo, originalView, false /* second */,
++                    R.string.launch_on_top_screen);
++
++    /** Opens the app on the second display, the lower panel of a dual screen device. */
++    public static final Factory<ActivityContext> BOTTOM_SCREEN =
++            (context, itemInfo, originalView) -> LaunchOnScreen.create(context, itemInfo,
++                    originalView, true /* second */, R.string.launch_on_bottom_screen);
++
++    /** Launches an item on a screen the user picks; a plain tap keeps the touched screen. */
++    public static class LaunchOnScreen extends SystemShortcut<ActivityContext> {
++
++        private final int mDisplayId;
++
++        private LaunchOnScreen(int labelResId, ActivityContext target, ItemInfo itemInfo,
++                View originalView, int displayId) {
++            // Not collapsible: the two entries must keep their labels, an icon cannot tell them.
++            super(R.drawable.splitscreen_24px, labelResId, target, itemInfo, originalView,
++                    false /* isCollapsible */);
++            mDisplayId = displayId;
++        }
++
++        /** Returns null with a single screen, or for an item that cannot be started again. */
++        @Nullable
++        static LaunchOnScreen create(ActivityContext context, ItemInfo itemInfo, View originalView,
++                boolean second, int labelResId) {
++            if (itemInfo.getTargetComponent() == null) return null;
++            DisplayManager manager = context.asContext().getSystemService(DisplayManager.class);
++            for (Display display : manager.getDisplays()) {
++                if (display.getDisplayId() != Display.DEFAULT_DISPLAY
++                        && (display.getFlags() & Display.FLAG_PRIVATE) == 0) {
++                    return new LaunchOnScreen(labelResId, context, itemInfo, originalView,
++                            second ? display.getDisplayId() : Display.DEFAULT_DISPLAY);
++                }
++            }
++            return null;
++        }
++
++        @Override
++        public void onClick(View view) {
++            dismissTaskMenuView();
++            Context context = mTarget.asContext();
++            LauncherApps launcherApps = context.getSystemService(LauncherApps.class);
++            ActivityOptions options = ActivityOptions.makeBasic().setLaunchDisplayId(mDisplayId);
++            try {
++                if (mItemInfo.itemType == LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
++                        && mItemInfo instanceof WorkspaceItemInfo shortcut) {
++                    launcherApps.startShortcut(shortcut.getTargetPackage(),
++                            shortcut.getDeepShortcutId(), null, options.toBundle(),
++                            shortcut.user);
++                } else {
++                    launcherApps.startMainActivity(mItemInfo.getTargetComponent(), mItemInfo.user,
++                            null, options.toBundle());
++                }
++            } catch (ActivityNotFoundException | SecurityException | IllegalStateException e) {
++                Toast.makeText(context, R.string.activity_not_found, Toast.LENGTH_SHORT).show();
++                Log.e("SystemShortcut", "Unable to launch on display " + mDisplayId, e);
++            }
++        }
++    }
++
+     public static class AppInfo<T extends ActivityContext> extends SystemShortcut<T> {
+ 
+         @Nullable
+--- a/src/com/android/launcher3/secondarydisplay/SecondaryDragLayer.java
++++ b/src/com/android/launcher3/secondarydisplay/SecondaryDragLayer.java
+@@ -20,6 +20,8 @@
+ import static android.view.View.MeasureSpec.makeMeasureSpec;
+ 
+ import static com.android.launcher3.popup.SystemShortcut.APP_INFO;
++import static com.android.launcher3.popup.SystemShortcut.BOTTOM_SCREEN;
++import static com.android.launcher3.popup.SystemShortcut.TOP_SCREEN;
+ 
+ import android.content.Context;
+ import android.util.AttributeSet;
+@@ -274,6 +276,11 @@
+ 
+         // order of this list will reflect in the popup
+         List<SystemShortcut<?>> systemShortcuts = new ArrayList<>();
++        SystemShortcut<?> topScreen = TOP_SCREEN.getShortcut(mContainer, item, v);
++        if (topScreen != null) {
++            systemShortcuts.add(topScreen);
++            systemShortcuts.add(BOTTOM_SCREEN.getShortcut(mContainer, item, v));
++        }
+         systemShortcuts.add(APP_INFO.getShortcut(mContainer, item, v));
+         // Hide redundant pin shortcut for app drawer icons if drag-n-drop is enabled.
+         if (!mContainer.isOnlyAppDrawer()
+--- a/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
++++ b/quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+@@ -56,6 +56,8 @@
+ import static com.android.launcher3.popup.QuickstepSystemShortcut.getSplitSelectShortcutByPosition;
+ import static com.android.launcher3.popup.SystemShortcut.ADD_TO_HOME_SCREEN;
+ import static com.android.launcher3.popup.SystemShortcut.APP_INFO;
++import static com.android.launcher3.popup.SystemShortcut.BOTTOM_SCREEN;
++import static com.android.launcher3.popup.SystemShortcut.TOP_SCREEN;
+ import static com.android.launcher3.popup.SystemShortcut.APP_LOCK;
+ import static com.android.launcher3.popup.SystemShortcut.BUBBLE_SHORTCUT;
+ import static com.android.launcher3.popup.SystemShortcut.DONT_SUGGEST_APP;
+@@ -525,6 +527,7 @@
+     public Stream<SystemShortcut.Factory> getSupportedShortcuts(ItemInfo itemInfo) {
+         // Order matters as it affects order of appearance in popup container
+         List<SystemShortcut.Factory> shortcuts = new ArrayList(Arrays.asList(
++                TOP_SCREEN, BOTTOM_SCREEN,
+                 APP_INFO, WellbeingModel.SHORTCUT_FACTORY, mHotseatPredictionController));
+         int container = itemInfo.container;
+         if (canPinAppWithContextMenu()

@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+# Both run in the platform's shell domain, which already holds the permissions
+# of these commands: no SELinux rule is added.
+service astraloid-parity /system/bin/sh /system_ext/bin/astraloid-parity user
+    class late_start
+    user shell
+    group shell
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+# The wifi shell command of the scan throttle is root only
+# (WifiShellCommand, NON_PRIVILEGED_COMMANDS). No capability is kept.
+service astraloid-parity-wifi /system/bin/sh /system_ext/bin/astraloid-parity wifi
+    class late_start
+    user root
+    group root
+    capabilities
+    seclabel u:r:shell:s0
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+on property:sys.boot_completed=1 && property:sys.user.0.ce_available=true
+    start astraloid-parity
+    start astraloid-parity-wifi

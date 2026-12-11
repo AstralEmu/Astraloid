@@ -293,4 +293,7 @@ bash "$root/tests/performance/test.sh"
 # Pixel shift service (L16).
 bash "$root/tests/pixel-shift/test.sh"
 
+# First-boot defaults of the old module.
+bash "$root/tests/module-parity/test.sh"
+
 echo "tests passed"

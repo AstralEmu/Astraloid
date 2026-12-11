@@ -323,6 +323,9 @@ def installs_for(module_type: str, props: Props, bp_path: str) -> list[tuple[str
     if not isinstance(stem, str):
         stem = name if isinstance(name, str) else ""
     records: list[tuple[str, str]] = []
+    # Soong neither builds nor installs a disabled module.
+    if props.get("enabled") is False:
+        return records
     if module_type in ("android_app", "android_app_import"):
         # A privileged app installs under priv-app (build/soong/java/app.go:853, :1099;
         # build/soong/java/app_import.go:462); any other app under app.
@@ -334,7 +337,10 @@ def installs_for(module_type: str, props: Props, bp_path: str) -> list[tuple[str
         theme = props.get("theme")
         themes = "/" + theme.strip("/") if isinstance(theme, str) and theme else ""
         records.append(("0644", f"/{partition}/overlay{themes}/{stem}.apk"))
-    elif module_type == "cc_binary":
+    elif module_type in ("cc_binary", "sh_binary"):
+        filename = props.get("filename")
+        if module_type == "sh_binary" and isinstance(filename, str):
+            stem = filename
         bindir = f"/{partition}/bin"
         relative = props.get("relative_install_path")
         if isinstance(relative, str) and relative:
@@ -401,7 +407,7 @@ def main(argv: list[str]) -> int:
 
     service = None
     oneshot = False
-    if module_type == "cc_binary":
+    if module_type in ("cc_binary", "sh_binary"):
         info = init_service(props, bp_path)
         if info:
             service, oneshot = info
@@ -419,6 +425,8 @@ def main(argv: list[str]) -> int:
 
     def expand_required(owner: str, seen: set[str]) -> None:
         _, owner_props, _ = modules[owner]
+        if owner_props.get("enabled") is False:
+            return
         for required in listify(owner_props.get("required")):
             if required == wanted or required in seen or required not in modules:
                 continue

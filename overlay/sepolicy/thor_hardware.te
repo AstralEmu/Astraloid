@@ -39,5 +39,9 @@ allow thor_hardware vendor_sysfs_ayn_leds_type:dir r_dir_perms;
 allow thor_hardware vendor_sysfs_ayn_leds_type:lnk_file read;
 allow thor_hardware vendor_sysfs_ayn_leds_type:file setattr;
 
+# Joystick trigger mode: chown/chmod only.
+allow thor_hardware vendor_sysfs_joystick_type:dir r_dir_perms;
+allow thor_hardware vendor_sysfs_joystick_type:file setattr;
+
 # chown/chmod on an attribute owned by another UID.
 allow thor_hardware self:capability { chown fowner };

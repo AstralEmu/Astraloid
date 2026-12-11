@@ -6,13 +6,17 @@ import {
   GaugeIcon,
   KeyboardIcon,
   GameController01Icon,
+  Gamepad01Icon,
   ChangeScreenModeIcon,
   VolumeHighIcon,
   Sun01Icon,
+  LockIcon,
   BulbIcon,
+  DarkModeIcon,
   BatteryCharging01Icon,
 } from '@hugeicons/core-free-icons'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Slider } from '@/components/ui/slider'
@@ -40,28 +44,39 @@ declare global {
       getCpuTempC(): number
       getCpuFreqHz(): number
       getCpuUsagePct(): number
+      getGpuBusyPct(): number
+      getGpuClockHz(): number
       getRamUsedBytes(): number
       getRamTotalBytes(): number
       getBatteryLevelPct(): number
       getBatteryCurrentUa(): number
       getBatteryVoltageUv(): number
+      getDisplayMode(): number
+      setDisplayMode(mode: number): void
       getDisplayWidth(): number
       getDisplayHeight(): number
       getPeakRefreshRate(): number
       setPeakRefreshRate(hz: number): void
+      getScreenFocusLock(): number
+      setScreenFocusLock(mode: number): void
+      getTriggerMode(): number
+      setTriggerMode(mode: number): void
       getControllerStyle(): string | null
       setControllerStyle(style: string): void
       startOledRepair(minutes: number): void
       getFanMode(): number
-      setFanMode(percent: number): void
       getMeasuredFps(): string
       getTopVolume(): number
       getTopVolumeMax(): number
       setTopVolume(level: number): void
+      getBottomVolume(): number
+      setBottomVolume(level: number): void
       getTopBrightness(): number
       setTopBrightness(level: number): void
       getBottomBrightness(): number
       setBottomBrightness(level: number): void
+      getThemeMode(): number
+      setThemeMode(mode: number): void
       getCurrentPackage(): string
       getJoystickLightEnabled(): number
       setJoystickLightEnabled(enabled: number): void
@@ -80,6 +95,11 @@ declare global {
 }
 
 const bridge = () => window.ThorBridge
+
+const TRIGGER_MAP: Record<number, string> = { 0: 'arrow', 2: 'normal' }
+const TRIGGER_REV: Record<string, number> = { arrow: 0, normal: 2 }
+const THEME_MAP: Record<number, string> = { 0: 'system', 1: 'dark', 2: 'light' }
+const THEME_REV: Record<string, number> = { system: 0, dark: 1, light: 2 }
 
 const C_TEAL = 'hsl(174, 100%, 37%)'
 const C_BLUE = 'hsl(209, 100%, 45%)'
@@ -1195,6 +1215,7 @@ type RingData = { color: string; label: string; value: string; sub: string; pct:
 
 const RINGS_STATIC: RingData[] = [
   { color: C_TEAL, label: 'CPU', value: '—', sub: '—', pct: 0 },
+  { color: C_BLUE, label: 'GPU', value: '—', sub: '—', pct: 0 },
   { color: C_VIOLET, label: 'RAM', value: '—', sub: '—', pct: 0 },
   { color: C_AMBER, label: 'Power', value: '—', sub: '—', pct: 0 },
 ]
@@ -1276,13 +1297,24 @@ const LED_PRESETS = [
   { label: 'Purple', argb: -7667457, css: '#8b00ff' },
 ] as const
 
+const DISPLAY_MODE_MAP: Record<number, string> = { 0: 'dual', 1: 'top', 2: 'bottom' }
+const DISPLAY_MODE_REV: Record<string, number> = { dual: 0, top: 1, bottom: 2 }
+const FOCUS_LOCK_MAP: Record<number, string> = { 0: 'auto', 1: 'top', 2: 'bottom' }
+const FOCUS_LOCK_REV: Record<string, number> = { auto: 0, top: 1, bottom: 2 }
+
 // ── Main app (bottom-screen panel) ────────────────────────────────────────────
 
 function MainApp() {
   const [ctrl, setCtrl] = useState('nintendo')
+  const [trig, setTrig] = useState('normal')
   const [fps, setFps] = useState('60Hz')
+  const [display, setDisplay] = useState('dual')
+  const [focus, setFocus] = useState('auto')
+  const [theme, setTheme] = useState('dark')
   const [repairMins, setRepairMins] = useState(30)
   const [vBoth, setVBoth] = useState([70])
+  const [vTop, setVTop] = useState([70])
+  const [vBot, setVBot] = useState([50])
   const [bBoth, setBBoth] = useState([80])
   const [bTop, setBTop] = useState([80])
   const [bBot, setBBot] = useState([60])
@@ -1325,11 +1357,19 @@ function MainApp() {
   useEffect(() => {
     const b = bridge()
     if (!b) return
+    setDisplay(DISPLAY_MODE_MAP[b.getDisplayMode()] ?? 'dual')
+    setFocus(FOCUS_LOCK_MAP[b.getScreenFocusLock()] ?? 'auto')
     setFan(b.getFanMode())
     setFps(b.getPeakRefreshRate() >= 119 ? '120Hz' : '60Hz')
+    setTrig(TRIGGER_MAP[b.getTriggerMode()] ?? 'normal')
     const cs = b.getControllerStyle()
     setCtrl(cs === 'mouse' || cs === 'xbox' ? cs : 'nintendo')
-    setVBoth([Math.round((b.getTopVolume() * 100) / 15)])
+    setTheme(THEME_MAP[b.getThemeMode()] ?? 'dark')
+    const volTop = Math.round((b.getTopVolume() * 100) / 15)
+    const volBot = Math.round((b.getBottomVolume() * 100) / 15)
+    setVTop([volTop])
+    setVBot([volBot])
+    setVBoth([Math.round((volTop + volBot) / 2)])
     const briTop = Math.round((b.getTopBrightness() * 100) / 255)
     const briBot = b.getBottomBrightness()
     setBTop([briTop])
@@ -1344,6 +1384,8 @@ function MainApp() {
       if (!b) return
       const cpuPct = b.getCpuUsagePct(),
         cpuFreq = b.getCpuFreqHz()
+      const gpuPct = b.getGpuBusyPct(),
+        gpuHz = b.getGpuClockHz()
       const ramUsed = b.getRamUsedBytes(),
         ramTot = b.getRamTotalBytes()
       const ramPct = ramTot > 0 ? Math.round((ramUsed / ramTot) * 100) : 0
@@ -1356,6 +1398,8 @@ function MainApp() {
       setMeasuredFps(b.getMeasuredFps())
       const fp = b.getCurrentPackage()
       if (fp) setForegroundPkg(fp)
+      const dm = DISPLAY_MODE_MAP[b.getDisplayMode()]
+      if (dm) setDisplay(dm)
       setRings([
         {
           color: C_TEAL,
@@ -1363,6 +1407,13 @@ function MainApp() {
           pct: cpuPct,
           value: `${cpuPct}%`,
           sub: `${(cpuFreq / 1e9).toFixed(1)} GHz`,
+        },
+        {
+          color: C_BLUE,
+          label: 'GPU',
+          pct: gpuPct,
+          value: `${gpuPct}%`,
+          sub: `${Math.round(gpuHz / 1e6)} MHz`,
         },
         {
           color: C_VIOLET,
@@ -1385,21 +1436,34 @@ function MainApp() {
     return () => clearInterval(id)
   }, [])
 
+  const handleDisplayChange = useCallback((id: string) => {
+    setDisplay(id)
+    bridge()?.setDisplayMode(DISPLAY_MODE_REV[id] ?? 0)
+  }, [])
+  const handleFocusChange = useCallback((v: string[]) => {
+    if (!v.length) return
+    setFocus(v[0])
+    bridge()?.setScreenFocusLock(FOCUS_LOCK_REV[v[0]] ?? 0)
+  }, [])
   const handleFpsChange = useCallback((v: string[]) => {
     if (!v.length) return
     setFps(v[0])
     bridge()?.setPeakRefreshRate(v[0] === '120Hz' ? 120.0 : 60.0)
   }, [])
-  const handleFanChange = useCallback((v: number[]) => {
+  const handleTrigChange = useCallback((v: string[]) => {
     if (!v.length) return
-    const pct = Math.round(v[0])
-    setFan(pct)
-    bridge()?.setFanMode(pct)
+    setTrig(v[0])
+    bridge()?.setTriggerMode(TRIGGER_REV[v[0]] ?? 2)
   }, [])
   const handleCtrlChange = useCallback((v: string[]) => {
     if (!v.length) return
     setCtrl(v[0])
     bridge()?.setControllerStyle(v[0])
+  }, [])
+  const handleThemeChange = useCallback((v: string[]) => {
+    if (!v.length) return
+    setTheme(v[0])
+    bridge()?.setThemeMode(THEME_REV[v[0]] ?? 1)
   }, [])
   const handleLedOpen = useCallback(() => {
     const b = bridge()
@@ -1424,9 +1488,21 @@ function MainApp() {
     },
     [ledEnabled],
   )
+  const handleVolTop = useCallback((v: number[]) => {
+    setVTop(v)
+    bridge()?.setTopVolume(Math.round((v[0] * 15) / 100))
+  }, [])
+  const handleVolBot = useCallback((v: number[]) => {
+    setVBot(v)
+    bridge()?.setBottomVolume(Math.round((v[0] * 15) / 100))
+  }, [])
   const handleVolBoth = useCallback((v: number[]) => {
     setVBoth(v)
-    bridge()?.setTopVolume(Math.round((v[0] * 15) / 100))
+    setVTop(v)
+    setVBot(v)
+    const nat = Math.round((v[0] * 15) / 100)
+    bridge()?.setTopVolume(nat)
+    bridge()?.setBottomVolume(nat)
   }, [])
   const handleBriTop = useCallback((v: number[]) => {
     setBTop(v)
@@ -1443,6 +1519,11 @@ function MainApp() {
     bridge()?.setTopBrightness(Math.round((v[0] * 255) / 100))
     bridge()?.setBottomBrightness(v[0])
   }, [])
+  const displayModes = [
+    { id: 'dual', label: 'Dual', top: true, bot: true },
+    { id: 'top', label: 'Top', top: true, bot: false },
+    { id: 'bottom', label: 'Bottom', top: false, bot: true },
+  ]
   const stats = [
     { label: 'FPS', value: measuredFps, unit: '', style: { color: C_TEAL } },
     { label: 'CPU Temp', value: String(cpuTemp), unit: '°C', style: { color: C_BLUE } },
@@ -1587,6 +1668,17 @@ function MainApp() {
                 </ToggleGroup>
               </div>
               <div className="flex-1 flex flex-col gap-1">
+                <SectionTitle icon={Gamepad01Icon}>Trigger Mode</SectionTitle>
+                <ToggleGroup className="w-full" value={[trig]} onValueChange={handleTrigChange}>
+                  <ToggleGroupItem value="normal" className="flex-1 text-sm h-9">
+                    Normal
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="arrow" className="flex-1 text-sm h-9">
+                    Arrow
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+              <div className="flex-1 flex flex-col gap-1">
                 <SectionTitle icon={GaugeIcon}>FPS</SectionTitle>
                 <ToggleGroup className="w-full" value={[fps]} onValueChange={handleFpsChange}>
                   <ToggleGroupItem value="60Hz" className="flex-1 text-sm h-9">
@@ -1598,20 +1690,51 @@ function MainApp() {
                 </ToggleGroup>
               </div>
             </div>
-            <hr className="border-border" />
-            <div className="flex flex-col gap-1">
-              <SectionTitle icon={GaugeIcon}>Fan</SectionTitle>
-              <SliderRow label="Speed" value={[fan]} onChange={handleFanChange} />
-            </div>
           </TabsContent>
 
           {/* ── Screen & Quick ── */}
           <TabsContent value="ctrl" className="flex-1 overflow-hidden p-4 pt-2 flex flex-col gap-1">
+            <div className="flex-1 flex flex-col gap-1">
+              <SectionTitle icon={ChangeScreenModeIcon}>Display Mode</SectionTitle>
+              <div className="grid grid-cols-3 gap-1">
+                {displayModes.map((m) => (
+                  <Card
+                    key={m.id}
+                    size="sm"
+                    className="cursor-pointer transition-colors"
+                    style={
+                      display === m.id
+                        ? { outline: `2px solid ${C_TEAL}`, outlineOffset: '2px' }
+                        : {}
+                    }
+                    onClick={() => handleDisplayChange(m.id)}
+                    onTouchEnd={(e) => {
+                      e.preventDefault()
+                      handleDisplayChange(m.id)
+                    }}
+                  >
+                    <CardContent className="flex flex-col items-center gap-1">
+                      <div className="flex flex-col items-center">
+                        <div
+                          className={`h-4 w-9 rounded border border-border mb-0.5 ${m.top ? 'bg-primary' : 'bg-muted'}`}
+                        />
+                        <div
+                          className={`h-3 w-6 rounded border border-border ${m.bot ? 'bg-primary' : 'bg-muted'}`}
+                        />
+                      </div>
+                      <span className="text-[10px] font-mono text-foreground">{m.label}</span>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
             <hr className="border-border" />
             <div className="flex-1 grid grid-cols-2 gap-1">
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={VolumeHighIcon}>Volume</SectionTitle>
-                <SliderRow label="Media" value={vBoth} onChange={handleVolBoth} />
+                <SliderRow label="Both" value={vBoth} onChange={handleVolBoth} />
+                <SliderRow label="Top" value={vTop} onChange={handleVolTop} />
+                <SliderRow label="Bottom" value={vBot} onChange={handleVolBot} />
               </div>
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={Sun01Icon}>Brightness</SectionTitle>
@@ -1623,7 +1746,21 @@ function MainApp() {
             <hr className="border-border" />
             <div className="grid grid-cols-2 gap-1">
               <div className="flex flex-col gap-1">
-                <SectionTitle icon={BulbIcon}>Stick LEDs</SectionTitle>
+                <SectionTitle icon={LockIcon}>Focus Lock</SectionTitle>
+                <ToggleGroup className="w-full" value={[focus]} onValueChange={handleFocusChange}>
+                  <ToggleGroupItem value="auto" className="flex-1 text-sm h-9">
+                    Auto
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="top" className="flex-1 text-sm h-9">
+                    Top
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="bottom" className="flex-1 text-sm h-9">
+                    Bot
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+              <div className="flex flex-col gap-1">
+                <SectionTitle icon={BulbIcon}>Ambient Light</SectionTitle>
                 <Button variant="outline" className="w-full h-9 text-sm" onClick={handleLedOpen}>
                   <HugeiconsIcon icon={BulbIcon} size={18} color="currentColor" />
                   LED Settings
@@ -1655,6 +1792,20 @@ function MainApp() {
                   </Button>
                 </div>
               </div>
+              <div className="flex flex-col gap-1">
+                <SectionTitle icon={DarkModeIcon}>Theme</SectionTitle>
+                <ToggleGroup className="w-full" value={[theme]} onValueChange={handleThemeChange}>
+                  <ToggleGroupItem value="dark" className="flex-1 text-sm h-9">
+                    Dark
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="light" className="flex-1 text-sm h-9">
+                    Light
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="system" className="flex-1 text-sm h-9">
+                    Auto
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
             </div>
           </TabsContent>
         </Tabs>
@@ -1671,7 +1822,7 @@ function MainApp() {
         >
           <div className="bg-background rounded-t-xl p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <SectionTitle icon={BulbIcon}>Stick LEDs</SectionTitle>
+              <SectionTitle icon={BulbIcon}>Ambient Light</SectionTitle>
               <button
                 className="text-muted-foreground text-lg leading-none px-2"
                 onClick={() => setLedOpen(false)}

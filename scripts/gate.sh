@@ -57,11 +57,15 @@ check_cxx() {
 check_java() {
     local files=(
         overlay/thor-assistant/src/com/thor/assistant/ImeOverride.java
+        overlay/thor-assistant/src/com/thor/assistant/ControlValues.java
+        tests/input/ControlValuesTest.java
         overlay/pixel-shift/src/org/astraloid/server/pixelshift/PixelShiftPath.java
         tests/input/ImeOverrideTest.java
         overlay/thor-assistant/src/com/thor/assistant/DreamRestore.java
         tests/input/DreamRestoreTest.java
         tests/pixel-shift/PathTest.java
+        overlay/pixel-shift/src/org/astraloid/server/pixelshift/PixelShiftSchedule.java
+        tests/pixel-shift/ScheduleTest.java
     )
     ( cd "$root" && "$javac" -d "$work/java" "${files[@]}" ) \
         || bad "the host-compilable Java sources do not compile"

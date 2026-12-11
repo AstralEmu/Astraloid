@@ -81,6 +81,24 @@ brand_recovery() { # <repository> <tree>
     python3 "$1/scripts/recovery-images.py" "$art" "$rec" || die "cannot brand the recovery pictures"
 }
 
+# Undo the launcher patch, for the same reason as restore_recovery.
+restore_launcher() { # <tree>
+    [ -e "$1/packages/apps/Launcher3/.git" ] || return 0
+    git -C "$1/packages/apps/Launcher3" checkout -q -- . \
+        || die "cannot restore packages/apps/Launcher3"
+}
+
+# Long press on an app icon offers the top or the bottom screen: the launcher has no hook to
+# add a menu entry from outside, so its sources are patched. A tap is left untouched and
+# launches on the touched screen.
+patch_launcher() { # <repository> <tree>
+    local launcher=$2/packages/apps/Launcher3
+    [ -e "$launcher/.git" ] || die "packages/apps/Launcher3 is missing from $2: the sync did not complete"
+    restore_launcher "$2"
+    git -C "$launcher" apply "$1/overlay/branding/launcher/screen-choice.patch" \
+        || die "the launcher patch no longer applies: update overlay/branding/launcher/screen-choice.patch"
+}
+
 # Undo the diagnostics removal, for the same reason as restore_recovery.
 restore_diagnostics() { # <tree>
     if [ -e "$1/packages/apps/SetupWizard/.git" ]; then
@@ -102,6 +120,31 @@ remove_diagnostics() { # <repository> <tree>
         || die "the setup wizard patch no longer applies: update overlay/branding/diagnostics/setupwizard.patch"
     git -C "$2/vendor/lineage" apply "$patches/vendor-lineage.patch" \
         || die "the diagnostics default patch no longer applies: update overlay/branding/diagnostics/vendor-lineage.patch"
+}
+
+# Undo the wallpaper offset patch, for the same reason as restore_recovery.
+restore_wallpaper_offset() { # <tree>
+    [ -e "$1/frameworks/base/.git" ] || return 0
+    git -C "$1/frameworks/base" checkout -q -- services/core/java/com/android/server/wm/WallpaperController.java \
+        || die "cannot restore frameworks/base WallpaperController.java"
+}
+
+# The wallpaper is centred on a secondary display: the window manager defaults the horizontal
+# offset to the left edge when no launcher scrolls the wallpaper, which is the case of the
+# secondary launcher, and the bottom panel is narrower than the picture. A patch that no longer
+# applies stops the build rather than ship an off-centre wallpaper.
+patch_wallpaper_offset() { # <repository> <tree>
+    [ -e "$2/frameworks/base/.git" ] || die "frameworks/base is missing from $2: the sync did not complete"
+    restore_wallpaper_offset "$2"
+    git -C "$2/frameworks/base" apply "$1/overlay/branding/framework/wallpaper-offset.patch" \
+        || die "the wallpaper offset patch no longer applies: update overlay/branding/framework/wallpaper-offset.patch"
+}
+
+# Open Obtainium when the first-boot wizard ends. Call after remove_diagnostics, which resets the
+# wizard sources first.
+open_apps_after_setup() { # <repository> <tree>
+    git -C "$2/packages/apps/SetupWizard" apply "$1/overlay/apps/setupwizard.patch" \
+        || die "the app list wizard patch no longer applies: update overlay/apps/setupwizard.patch"
 }
 
 # Print name, path and revision of every <project> of a manifest, as TSV.

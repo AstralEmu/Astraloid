@@ -11,6 +11,7 @@ TARGET_BOOTANIMATION := vendor/extra/branding/bootanimation.zip
 
 # Thor input daemon SELinux policy, private to the system_ext partition.
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/extra/sepolicy
+SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += vendor/extra/sepolicy/public
 
 # Performance governor SELinux policy: it names vendor sysfs types.
 BOARD_VENDOR_SEPOLICY_DIRS += vendor/extra/sepolicy/vendor
