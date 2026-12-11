@@ -85,8 +85,7 @@ expect_failure "no metadata" "cannot read META-INF/com/android/metadata" \
     bash "$feed" "$tmp/nometa" https://example.invalid/ "$tmp/o4"
 
 mkdir -p "$tmp/nots"
-make_zip "$tmp/nots" lineage-24.0-20261211-UNOFFICIAL-odin2thor.zip "" 37 2026-12-01 \
-    || true
+make_zip "$tmp/nots" lineage-24.0-20261211-UNOFFICIAL-odin2thor.zip "" 37 2026-12-01
 expect_failure "no timestamp" "no post-timestamp" \
     bash "$feed" "$tmp/nots" https://example.invalid/ "$tmp/o5"
 
