@@ -45,7 +45,6 @@ for name in (
     'android.permission.WRITE_SETTINGS',
     'android.permission.FOREGROUND_SERVICE',
     'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
-    'android.permission.POST_NOTIFICATIONS',
     'android.permission.REBOOT',
     'android.permission.MANAGE_ACTIVITY_TASKS',
     'android.permission.WRITE_SECURE_SETTINGS',
@@ -66,6 +65,9 @@ assert hardware.get(A + 'protectionLevel') == 'signature', 'HARDWARE must be sig
 assert 'com.astraloid.permission.HARDWARE' in uses, 'the app must request its HARDWARE permission'
 application = m.find('application')
 assert application.get(A + 'allowBackup') == 'false'
+# Owner rule: no notification. As in the Magisk module the right is never requested.
+assert 'android.permission.POST_NOTIFICATIONS' not in uses, 'POST_NOTIFICATIONS must not be requested'
+assert application.get(A + 'persistent') is None, 'the module app is not persistent'
 service = application.find('service')
 assert service.get(A + 'name') == '.ThorAssistantService'
 assert service.get(A + 'exported') == 'false'

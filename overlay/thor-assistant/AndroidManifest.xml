@@ -10,7 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- No POST_NOTIFICATIONS, as in the Magisk module: Android then keeps the
+         foreground service notification out of the shade. -->
     <!-- OLED repair powers the device off through PowerManager. -->
     <uses-permission android:name="android.permission.REBOOT" />
     <!-- Foreground package: ActivityTaskManager task stack listener. -->
