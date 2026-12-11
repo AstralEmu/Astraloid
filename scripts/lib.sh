@@ -81,6 +81,24 @@ brand_recovery() { # <repository> <tree>
     python3 "$1/scripts/recovery-images.py" "$art" "$rec" || die "cannot brand the recovery pictures"
 }
 
+# Undo the launcher patch, for the same reason as restore_recovery.
+restore_launcher() { # <tree>
+    [ -e "$1/packages/apps/Launcher3/.git" ] || return 0
+    git -C "$1/packages/apps/Launcher3" checkout -q -- . \
+        || die "cannot restore packages/apps/Launcher3"
+}
+
+# Long press on an app icon offers the top or the bottom screen: the launcher has no hook to
+# add a menu entry from outside, so its sources are patched. A tap is left untouched and
+# launches on the touched screen.
+patch_launcher() { # <repository> <tree>
+    local launcher=$2/packages/apps/Launcher3
+    [ -e "$launcher/.git" ] || die "packages/apps/Launcher3 is missing from $2: the sync did not complete"
+    restore_launcher "$2"
+    git -C "$launcher" apply "$1/overlay/branding/launcher/screen-choice.patch" \
+        || die "the launcher patch no longer applies: update overlay/branding/launcher/screen-choice.patch"
+}
+
 # Print name, path and revision of every <project> of a manifest, as TSV.
 manifest_projects() { # <manifest.xml>
     python3 - "$1" <<'PY'

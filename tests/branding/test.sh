@@ -184,4 +184,31 @@ for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
         [ -s "$b/recovery/res-$density/$name.png" ] || die "missing recovery picture: $density/$name"
     done
 done
+# Launcher screen choice: applied on a git checkout, repeatable, undone before a sync, loud when stale.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    launcher=$tmp/launch/packages/apps/Launcher3
+    patches=$tmp/launchrepo/overlay/branding/launcher
+    mkdir -p "$launcher" "$patches"
+    printf 'tap\n' > "$launcher/menu"
+    git -C "$launcher" init -q
+    git -C "$launcher" add .
+    git -C "$launcher" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-tap\n+choice\n' > "$patches/screen-choice.patch"
+    patch_launcher "$tmp/launchrepo" "$tmp/launch"
+    patch_launcher "$tmp/launchrepo" "$tmp/launch"
+    [ "$(cat "$launcher/menu")" = choice ] || die 'the launcher patch was not applied'
+    restore_launcher "$tmp/launch"
+    [ -z "$(git -C "$launcher" status --porcelain)" ] || die 'restore_launcher left changes behind'
+    printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-other\n+choice\n' > "$patches/screen-choice.patch"
+    if (patch_launcher "$tmp/launchrepo" "$tmp/launch") 2>/dev/null; then die 'a stale launcher patch was accepted'; fi
+    has "$root/scripts/in-container.sh" 'restore_launcher /tree' 'sync restores the launcher'
+    has "$root/scripts/in-container.sh" 'patch_launcher /astraloid /tree' 'build patches the launcher'
+)
+for id in launch_on_top_screen launch_on_bottom_screen; do
+    grep -q "^+.*<string name=\"$id\">" "$b/launcher/screen-choice.patch" || die "missing launcher label: $id"
+done
+# The tap path decides the screen of a plain launch: the patch must not touch it.
+! grep -q 'views/ActivityContext' "$b/launcher/screen-choice.patch" || die 'the launcher patch must not force launch targets'
 printf 'branding: ok\n'
