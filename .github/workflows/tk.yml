@@ -272,8 +272,11 @@ jobs:
   auto-merge:
     name: "auto-merge (PR into flow when green)"
     needs: [rules, lint, test, audit, e2e]
+    # Off unless the repository variable TK_AUTO_MERGE is "true". GitHub refuses a
+    # pull request opened by the job token unless the owner allows it in the Actions
+    # settings, and tk never merges a public repository itself: the owner does.
     if: >-
-      github.event_name == 'push' && (
+      vars.TK_AUTO_MERGE == 'true' && github.event_name == 'push' && (
       startsWith(github.ref_name, 'feature/') ||
       startsWith(github.ref_name, 'fix/') ||
       startsWith(github.ref_name, 'chore/') ||
