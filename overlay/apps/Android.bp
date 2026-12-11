@@ -30,8 +30,7 @@ prebuilt_etc {
     product_specific: true,
 }
 
-// The resolved pin, read on the device to know where newer releases of the
-// pack are. It is installed under the name the app reads.
+// The resolved pin of this image: which releases it ships.
 prebuilt_etc {
     name: "obtainium-pack-source",
     src: "resolved.pin",

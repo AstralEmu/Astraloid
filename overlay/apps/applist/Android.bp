@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: MPL-2.0
+// Fills the Obtainium app list at boot: the ROM port of what the old module did
+// with root (one JSON per app in Obtainium's app_data). See docs/apps.md.
+
+sh_binary {
+    name: "astraloid-applist",
+    src: "astraloid-applist.sh",
+    filename: "astraloid-applist",
+    init_rc: ["astraloid-applist.rc"],
+    system_ext_specific: true,
+}

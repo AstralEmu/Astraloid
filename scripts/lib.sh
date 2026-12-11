@@ -104,6 +104,13 @@ remove_diagnostics() { # <repository> <tree>
         || die "the diagnostics default patch no longer applies: update overlay/branding/diagnostics/vendor-lineage.patch"
 }
 
+# Open Obtainium when the first-boot wizard ends. Call after remove_diagnostics, which resets the
+# wizard sources first.
+open_apps_after_setup() { # <repository> <tree>
+    git -C "$2/packages/apps/SetupWizard" apply "$1/overlay/apps/setupwizard.patch" \
+        || die "the app list wizard patch no longer applies: update overlay/apps/setupwizard.patch"
+}
+
 # Print name, path and revision of every <project> of a manifest, as TSV.
 manifest_projects() { # <manifest.xml>
     python3 - "$1" <<'PY'

@@ -194,7 +194,7 @@ trap 'rm -rf "$tmp"' EXIT
 fixtures=$tmp/fixtures
 mkdir -p "$fixtures"
 printf 'fixture apk\n' > "$fixtures/Obtainium.apk"
-printf '{"apps":[],"settings":{}}\n' > "$fixtures/pack.json"
+printf '{"apps":[{"id":"org.example.app"}],"settings":{}}\n' > "$fixtures/pack.json"
 printf 'fixture GPL text\n' > "$fixtures/obtainium-license.txt"
 printf 'fixture Unlicense text\n' > "$fixtures/pack-license.txt"
 apk_sha=$(sha256sum "$fixtures/Obtainium.apk" | awk '{print $1}')
@@ -390,6 +390,7 @@ for pair in \
     got=$(sha256sum "$tmp/dest/$name" | awk '{print $1}')
     [ "$got" = "$want" ] || die "$name: expected $want, got $got"
 done
+[ -f "$tmp/dest/apps/org.example.app.json" ] || die "the fetch did not split the pack per app"
 offer=$tmp/dest/obtainium-source-offer.txt
 [ -s "$offer" ] || die "the source offer was not generated"
 for want in "$tag" "https://github.com/ImranR98/Obtainium/tree/$tag" \
@@ -475,7 +476,7 @@ command -v javac >/dev/null || die "a JDK (javac) is required for the app list t
 javac -d "$tmp/classes" "$src/Plan.java" "$root/tests/apps/PlanTest.java"
 java -cp "$tmp/classes" org.astraloid.applist.PlanTest "$tmp/pin"
 
-has "$frag" 'AstraloidAppList' "overlay/apps/product.mk"
+lacks "$frag" 'AstraloidAppList' "overlay/apps/product.mk (replaced by astraloid-applist)"
 for unwanted in 'certificate:' 'privileged: true' 'platform_apis: true'; do
     lacks "$importer/Android.bp" "$unwanted" "app list Android.bp (ordinary app)"
 done
@@ -487,13 +488,60 @@ lacks "$importer/AndroidManifest.xml" 'sharedUserId' "app list manifest"
 if grep -RInwE 'su|installMethod|installRoot|rootPretend' "$importer"; then
     die "the app list must use no root and set no Obtainium preference"
 fi
-for module in AstraloidAppList obtainium-emulation-pack obtainium-pack-source \
-    default-permissions-astraloid-applist; do
+for module in AstraloidAppList default-permissions-astraloid-applist; do
     records=$(python3 -I "$root/scripts/module-info.py" "$root" "$module")
-    grep -Fq '/product/' <<< "$records" || die "$module is not installed on product"
+    if grep -q '^INSTALL' <<< "$records"; then die "$module must not be installed"; fi
 done
-for resource in obtainium-emulation-pack.json obtainium.pin; do
-    has "$importer/res/values/strings.xml" "/product/etc/obtainium/$resource" "app list paths"
+records=$(python3 -I "$root/scripts/module-info.py" "$root" obtainium-emulation-pack)
+grep -Fq '/product/' <<< "$records" || die "obtainium-emulation-pack is not installed on product"
+
+# Boot script filling Obtainium's list, run against a fake storage.
+applist=$apps/applist
+has "$frag" 'astraloid-applist' "overlay/apps/product.mk"
+has "$frag" 'vendor/extra/apps/apps/*.json' "overlay/apps/product.mk"
+has "$apps/fetch-apps.sh" 'split-pack.py' "fetch-apps.sh"
+for want in 'user media_rw' 'group media_rw ext_data_rw package_info' 'capabilities CHOWN' \
+    'on property:sys.boot_completed=1 && property:sys.user.0.ce_available=true'; do
+    has "$applist/astraloid-applist.rc" "$want" "astraloid-applist.rc"
 done
+te=$root/overlay/sepolicy/astraloid_applist.te
+if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override|app_data_file|mlstrustedsubject'; then
+    die "the app list domain must stay out of app private data"
+fi
+has "$root/overlay/sepolicy/file_contexts" \
+    '/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0' "file_contexts"
+fake=$tmp/applist
+mkdir -p "$fake/bin" "$fake/source" "$fake/data"
+# The test user cannot give files away: record the requests instead.
+printf '#!/bin/sh\necho "$@" >> "%s"\n' "$fake/chown.log" > "$fake/bin/chown"
+chmod +x "$fake/bin/chown"
+printf '{"id":"a"}\n' > "$fake/source/a.json"
+printf '{"id":"b"}\n' > "$fake/source/b.json"
+printf 'other 10001 0\ndev.imranr.obtainium 10123 0\n' > "$fake/packages.list"
+run_applist() {
+    PATH=$fake/bin:$PATH APPLIST_SOURCE=$fake/source APPLIST_DATA_ROOT=$fake/data \
+        APPLIST_PACKAGES=$fake/packages.list sh "$applist/astraloid-applist.sh"
+}
+list=$fake/data/dev.imranr.obtainium/files/app_data
+run_applist
+cmp "$fake/source/a.json" "$list/a.json" || die "first boot: a.json not seeded"
+cmp "$fake/source/b.json" "$list/b.json" || die "first boot: b.json not seeded"
+[ "$(stat -c %a "$list")" = 2770 ] || die "wrong app_data mode"
+[ "$(stat -c %a "$list/a.json")" = 660 ] || die "wrong entry mode"
+grep -q "^10123:$(stat -c %g "$fake/data") " "$fake/chown.log" || die "entries not handed to Obtainium"
+rm "$list/a.json"
+printf 'edited by the user\n' > "$list/b.json"
+printf '{"id":"c"}\n' > "$fake/source/c.json"
+run_applist
+[ ! -e "$list/a.json" ] || die "an app removed by the user came back"
+[ "$(cat "$list/b.json")" = 'edited by the user' ] || die "a user entry was overwritten"
+[ -f "$list/c.json" ] || die "a new app of a newer ROM was not added"
+rm -r "$fake/data/dev.imranr.obtainium"
+printf 'other 10001 0\n' > "$fake/packages.list"
+run_applist
+[ ! -e "$fake/data/dev.imranr.obtainium" ] || die "seeded for an uninstalled Obtainium"
+printf 'dev.imranr.obtainium 10123 0\n' > "$fake/packages.list"
+rm "$fake/source/"*.json
+expect_failure "no app entry" "no app entry" run_applist
 
 echo "apps tests passed"

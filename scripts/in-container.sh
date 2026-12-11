@@ -93,6 +93,7 @@ do_build() {
     verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
     brand_recovery /astraloid /tree
     remove_diagnostics /astraloid /tree
+    open_apps_after_setup /astraloid /tree
     build_ui
     setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}

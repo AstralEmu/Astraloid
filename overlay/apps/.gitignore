@@ -4,6 +4,7 @@
 /obtainium-emulation-pack.json
 /emulation-pack-LICENSE.txt
 /resolved.pin
+/apps/
 /obtainium-source-offer.txt
 # mktemp leftovers from an interrupted fetch.
 /*.apk.??????

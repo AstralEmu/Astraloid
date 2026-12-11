@@ -164,6 +164,8 @@ fetch_apps() { # <destination-directory>
         "$PACK_SHA256" "Obtainium emulation pack $PACK_VERSION" || return 1
     download "$PACK_LICENSE_URL" "$dest/emulation-pack-LICENSE.txt" \
         "$PACK_LICENSE_SHA256" "emulation pack license" || return 1
+    python3 -I "$SCRIPT_DIR/../../scripts/split-pack.py" \
+        "$dest/obtainium-emulation-pack.json" "$dest/apps" || return 1
     write_source_offer "$dest" || return 1
 }
 

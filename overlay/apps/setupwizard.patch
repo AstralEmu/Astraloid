@@ -1,0 +1,24 @@
+--- a/app/src/main/java/org/lineageos/setupwizard/util/SetupWizardUtils.kt
++++ b/app/src/main/java/org/lineageos/setupwizard/util/SetupWizardUtils.kt
+@@ -229,9 +229,21 @@
+         enableStatusBar()
+         context.finishAffinity()
+         context.nextAction(RESULT_SKIP)
++        openAppList(context)
+         Log.i(TAG, "Setup complete!")
+     }
+ 
++    // Astraloid: Obtainium, its list already filled, is the first screen after the wizard.
++    private fun openAppList(context: Context) {
++        if (isManagedProfile(context)) {
++            return
++        }
++        // Null when the user disabled or removed Obtainium.
++        val intent =
++            context.packageManager.getLaunchIntentForPackage("dev.imranr.obtainium") ?: return
++        context.applicationContext.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
++    }
++
+     fun isBluetoothDisabled(): Boolean =
+         SystemProperties.getBoolean("config.disable_bluetooth", false)
+ 

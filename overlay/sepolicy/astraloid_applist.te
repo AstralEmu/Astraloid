@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: MPL-2.0
+# Boot script filling the Obtainium app list (overlay/apps/applist). It reaches
+# internal storage only: platform neverallows keep app private data (and so
+# Obtainium's preferences) out of reach of any domain like this one.
+
+# coredomain: the script is a system_file_type (system_ext).
+type astraloid_applist, domain, coredomain;
+type astraloid_applist_exec, exec_type, file_type, system_file_type;
+
+init_daemon_domain(astraloid_applist)
+
+# The interpreter and the toybox commands (stat, mkdir, chmod, chown, cp, mv, grep).
+allow astraloid_applist shell_exec:file rx_file_perms;
+allow astraloid_applist toolbox_exec:file rx_file_perms;
+
+# The app entries under /product/etc.
+allow astraloid_applist system_file:dir r_dir_perms;
+allow astraloid_applist system_file:file r_file_perms;
+
+# Obtainium's UID, from /data/system/packages.list.
+allow astraloid_applist system_data_file:dir search;
+allow astraloid_applist packages_list_file:file r_file_perms;
+
+# Internal storage: Android/data/<package>/files/app_data.
+allow astraloid_applist media_rw_data_file:dir create_dir_perms;
+allow astraloid_applist media_rw_data_file:file create_file_perms;
+
+# Hand the created entries to Obtainium's UID.
+allow astraloid_applist self:capability chown;
