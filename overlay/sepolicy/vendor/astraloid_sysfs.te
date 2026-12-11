@@ -6,6 +6,8 @@
 # thor_sysfs_backlight, but resolving their canonical paths still searches the
 # parent directory. No vendor rule grants that search, and the platform policy
 # cannot name a vendor-private type, so this grants traversal only (no read, no
-# write) to every domain, following the vendor's own kgsl precedent in
-# common/domain.te.
+# write) to every domain. The same shape exists in the vendor policy for
+# the GPU nodes (device/qcom/sepolicy_vndr/sm8550/generic/vendor/test/domain.te:39,
+# allow domain vendor_sysfs_kgsl:dir search), but that copy lives in the test
+# policy, which is not what this build includes, so the rule is repeated here.
 allow domain vendor_sysfs_graphics:dir search;
