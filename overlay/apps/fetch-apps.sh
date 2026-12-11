@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Fetch the pinned Obtainium APK, its GPL-3.0 license, and the optional
-# Obtainium emulation pack (Unlicense) into a build directory.
+# Fetch the latest Obtainium APK, its GPL-3.0 license, the optional Obtainium
+# emulation pack (Unlicense), both license texts and the GPL source offer into
+# a build directory.
 #
-# The files are not committed: overlay/apps/obtainium.pin holds the version,
-# the asset names and the SHA-256 of every download. The script is idempotent
-# and atomic: an existing file with the pinned hash is kept, a download goes
-# to a temporary file and is moved into place only after its hash matches.
+# No version or checksum is committed: resolve-apps.sh asks the GitHub releases
+# API for the latest release of each source declared in apps.sources, derives
+# the asset name, verifies the digest the API publishes (or a checksum asset of
+# the release) and writes resolved.pin beside the downloads. This script then
+# downloads every artifact and checks its SHA-256 before moving it into place.
 #
 # Usage: fetch-apps.sh <destination-directory>
 # The build hook calls it after apply_overlay, before Soong runs:
 #   bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps
 #
 # Environment:
-#   APPS_PIN  pin file (default: obtainium.pin next to this script)
-#   CURL      curl binary (default: curl); tests override it with a stub.
+#   APPS_PIN      use an already resolved pin and skip the API (reproducible or
+#                 offline rebuilds with cached downloads)
+#   APPS_SOURCES  sources file (default: apps.sources next to this script)
+#   APPS_ABI      target ABI for {abi} in an asset pattern (TARGET_CPU_ABI)
+#   CURL          curl binary (default: curl); tests override it with a stub.
 
 CURL=${CURL:-curl}
 
@@ -65,21 +70,87 @@ download() { # <url> <destination> <sha256> <label>
     printf '%s: fetched and verified\n' "$label"
 }
 
+check_pin() { # <pin file>
+    local pin=$1 var sha url
+    for var in OBTAINIUM_VERSION OBTAINIUM_ASSET OBTAINIUM_SHA256 OBTAINIUM_URL \
+        OBTAINIUM_LICENSE_URL OBTAINIUM_LICENSE_SHA256 \
+        PACK_VERSION PACK_ASSET PACK_SHA256 PACK_URL \
+        PACK_LICENSE_URL PACK_LICENSE_SHA256; do
+        if [ -z "${!var:-}" ]; then
+            printf 'error: %s does not define %s\n' "$pin" "$var" >&2
+            return 1
+        fi
+    done
+    for sha in "$OBTAINIUM_SHA256" "$OBTAINIUM_LICENSE_SHA256" \
+        "$PACK_SHA256" "$PACK_LICENSE_SHA256"; do
+        case $sha in
+            *[!0-9a-f]*|'') printf 'error: %s is not a lowercase SHA-256: %s\n' "$pin" "$sha" >&2; return 1 ;;
+        esac
+        if [ "${#sha}" -ne 64 ]; then
+            printf 'error: %s is not a 64-character SHA-256: %s\n' "$pin" "$sha" >&2
+            return 1
+        fi
+    done
+    for url in "$OBTAINIUM_URL" "$OBTAINIUM_LICENSE_URL" "$PACK_URL" \
+        "$PACK_LICENSE_URL"; do
+        case $url in
+            https://*) ;;
+            *) printf 'error: %s is not an HTTPS URL: %s\n' "$pin" "$url" >&2; return 1 ;;
+        esac
+    done
+}
+
+write_source_offer() { # <destination>
+    local dest=$1 template=$SCRIPT_DIR/obtainium-source-offer.txt.in tmp
+    if [ ! -f "$template" ]; then
+        printf 'error: source offer template is missing: %s\n' "$template" >&2
+        return 1
+    fi
+    tmp=$(mktemp "${dest}/obtainium-source-offer.txt.XXXXXX") \
+        || { printf 'error: cannot create the source offer in %s\n' "$dest" >&2; return 1; }
+    if ! sed -e "s|@OBTAINIUM_VERSION@|$OBTAINIUM_VERSION|g" \
+        -e "s|@OBTAINIUM_URL@|$OBTAINIUM_URL|g" \
+        -e "s|@OBTAINIUM_SHA256@|$OBTAINIUM_SHA256|g" \
+        "$template" > "$tmp"; then
+        rm -f -- "$tmp"
+        printf 'error: cannot render the source offer\n' >&2
+        return 1
+    fi
+    chmod 0644 -- "$tmp"
+    mv -f -- "$tmp" "$dest/obtainium-source-offer.txt" \
+        || { rm -f -- "$tmp"; printf 'error: cannot install the source offer\n' >&2; return 1; }
+    printf 'Obtainium source offer: generated for %s\n' "$OBTAINIUM_VERSION"
+}
+
 fetch_apps() { # <destination-directory>
     local dest=${1:-} pin
     if [ -z "$dest" ]; then
         printf 'usage: %s <destination-directory>\n' "${BASH_SOURCE[0]}" >&2
         return 2
     fi
-    pin=${APPS_PIN:-$SCRIPT_DIR/obtainium.pin}
-    if [ ! -f "$pin" ]; then
-        printf 'error: pin file is missing: %s\n' "$pin" >&2
-        return 1
+    mkdir -p -- "$dest" \
+        || { printf 'error: cannot create %s\n' "$dest" >&2; return 1; }
+
+    if [ -n "${APPS_PIN:-}" ]; then
+        pin=$APPS_PIN
+        if [ ! -f "$pin" ]; then
+            printf 'error: pin file is missing: %s\n' "$pin" >&2
+            return 1
+        fi
+    else
+        pin=$dest/resolved.pin
+        if ! bash "$SCRIPT_DIR/resolve-apps.sh" "$pin"; then
+            printf 'error: cannot resolve the latest upstream releases; with no network, rerun with APPS_PIN=<a resolved.pin from an earlier build>\n' >&2
+            return 1
+        fi
     fi
     # shellcheck disable=SC1090
     . "$pin"
-    mkdir -p -- "$dest" \
-        || { printf 'error: cannot create %s\n' "$dest" >&2; return 1; }
+    check_pin "$pin" || return 1
+
+    printf 'resolved: Obtainium %s sha256:%s\n' "$OBTAINIUM_VERSION" "$OBTAINIUM_SHA256"
+    printf 'resolved: emulation pack %s sha256:%s\n' "$PACK_VERSION" "$PACK_SHA256"
+
     download "$OBTAINIUM_URL" "$dest/Obtainium.apk" \
         "$OBTAINIUM_SHA256" "Obtainium $OBTAINIUM_VERSION" || return 1
     download "$OBTAINIUM_LICENSE_URL" "$dest/Obtainium-LICENSE.txt" \
@@ -88,6 +159,7 @@ fetch_apps() { # <destination-directory>
         "$PACK_SHA256" "Obtainium emulation pack $PACK_VERSION" || return 1
     download "$PACK_LICENSE_URL" "$dest/emulation-pack-LICENSE.txt" \
         "$PACK_LICENSE_SHA256" "emulation pack license" || return 1
+    write_source_offer "$dest" || return 1
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then

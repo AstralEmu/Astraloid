@@ -69,6 +69,19 @@ do_sync() {
     verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
 }
 
+# Fetch the preinstalled app artifacts for the current product. apply_overlay
+# deletes vendor/extra, so this must run after it; the target ABI selects the
+# upstream Obtainium asset and only breakfast knows it.
+fetch_prebuilt_apps() {
+    local abi
+    abi=$(get_build_var TARGET_CPU_ABI) \
+        || die "cannot read TARGET_CPU_ABI for the preinstalled apps"
+    [ -n "$abi" ] \
+        || die "TARGET_CPU_ABI is empty: cannot select the Obtainium APK"
+    APPS_ABI=$abi bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps \
+        || die "cannot fetch the preinstalled apps"
+}
+
 do_build() {
     [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
     apply_overlay /astraloid /tree
@@ -77,9 +90,6 @@ do_build() {
     [ -f /tree/.repo/astraloid-synced.xml ] \
         || write_synced_manifest /tree /tree/.repo/astraloid-synced.xml
     verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
-    # Downloads pinned by SHA-256; apply_overlay deletes them, so fetch afterwards.
-    bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps \
-        || die "cannot fetch the preinstalled apps"
     brand_recovery /astraloid /tree
     build_ui
     setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
@@ -90,6 +100,8 @@ do_build() {
     source build/envsetup.sh
     breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
     set -e
+    # apply_overlay deleted the fetched apps; the target ABI selects the asset.
+    fetch_prebuilt_apps
     # The overlay only matters if the product configuration consumed it.
     product_props=$(get_build_var PRODUCT_PRODUCT_PROPERTIES 2>&1) \
         || die "cannot dump PRODUCT_PRODUCT_PROPERTIES"
@@ -103,7 +115,7 @@ do_build() {
 # The installed files are derived from the module's Android.bp, so the deploy
 # helper on the host uses the same records.
 do_module() {
-    local module=${1:-} records bp dir script jobs key mode path
+    local module=${1:-} records bp dir script fetch_dir='' jobs key mode path
     [ -n "$module" ] || die "module requires a name"
     [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
     apply_overlay /astraloid /tree
@@ -115,8 +127,9 @@ do_module() {
 
     records=$(python3 /astraloid/scripts/module-info.py /astraloid "$module") \
         || die "cannot resolve the overlay module $module"
-    # apply_overlay removed the downloads of a fetched prebuilt module: run the
-    # fetch-*.sh script that sits next to its Android.bp before Soong reads it.
+    # apply_overlay removed the downloads of a fetched prebuilt module: note the
+    # fetch-*.sh script that sits next to its Android.bp. It runs after
+    # breakfast, once the target ABI is known, and before Soong reads the file.
     bp=$(printf '%s\n' "$records" | awk -F '\t' '$1 == "BP" { print $2; exit }')
     if [ -n "$bp" ]; then
         dir=$(dirname -- "$bp")
@@ -124,8 +137,8 @@ do_module() {
             overlay/*)
                 for script in "/astraloid/$dir"/fetch-*.sh; do
                     [ -f "$script" ] || continue
-                    bash "$script" "/tree/vendor/extra/${dir#overlay/}" \
-                        || die "cannot fetch the prebuilt sources of $module"
+                    fetch_dir=$dir
+                    break
                 done
                 ;;
         esac
@@ -143,6 +156,17 @@ do_module() {
     source build/envsetup.sh
     breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
     set -e
+    if [ -n "$fetch_dir" ]; then
+        APPS_ABI=$(get_build_var TARGET_CPU_ABI) \
+            || die "cannot read TARGET_CPU_ABI for the prebuilt sources"
+        [ -n "$APPS_ABI" ] \
+            || die "TARGET_CPU_ABI is empty: cannot select the prebuilt sources"
+        export APPS_ABI
+        for script in "/astraloid/$fetch_dir"/fetch-*.sh; do
+            bash "$script" "/tree/vendor/extra/${fetch_dir#overlay/}" \
+                || die "cannot fetch the prebuilt sources of $module"
+        done
+    fi
     m -j"$jobs" "$module" || die "incremental build of $module failed"
 
     while IFS=$'\t' read -r key mode path; do

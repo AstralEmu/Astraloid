@@ -1,0 +1,14 @@
+Obtainium source offer
+======================
+
+This ROM includes Obtainium @OBTAINIUM_VERSION@, an application licensed under the
+GNU General Public License, version 3 (GPL-3.0).
+
+The complete corresponding source code for this exact release is available at:
+
+    https://github.com/ImranR98/Obtainium/tree/@OBTAINIUM_VERSION@
+
+Release artifact shipped in this ROM:
+
+    @OBTAINIUM_URL@
+    SHA-256 @OBTAINIUM_SHA256@
