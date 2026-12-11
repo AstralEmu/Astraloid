@@ -9,6 +9,7 @@ PRODUCT_PACKAGES += \
     Obtainium-LICENSE \
     obtainium-emulation-pack-LICENSE \
     obtainium-source-offer \
+    default-permissions-obtainium \
     obtainium-pack-source \
     astraloid-applist
 

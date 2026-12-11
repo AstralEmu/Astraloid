@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Obtainium (lib/main.dart, _handleFirstRun) requests this at its first start. -->
+<exceptions>
+    <exception package="dev.imranr.obtainium">
+        <permission name="android.permission.POST_NOTIFICATIONS" fixed="false" />
+    </exception>
+</exceptions>

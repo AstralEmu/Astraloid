@@ -75,14 +75,15 @@ check_pin() { # <pin file>
     for var in OBTAINIUM_VERSION OBTAINIUM_ASSET OBTAINIUM_SHA256 OBTAINIUM_URL \
         OBTAINIUM_LICENSE_URL OBTAINIUM_LICENSE_SHA256 \
         PACK_VERSION PACK_ASSET PACK_SHA256 PACK_URL \
-        PACK_LICENSE_URL PACK_LICENSE_SHA256; do
+        PACK_LICENSE_URL PACK_LICENSE_SHA256 \
+        ARGOSY_VERSION ARGOSY_ASSET ARGOSY_SHA256 ARGOSY_URL; do
         if [ -z "${!var:-}" ]; then
             printf 'error: %s does not define %s\n' "$pin" "$var" >&2
             return 1
         fi
     done
     for sha in "$OBTAINIUM_SHA256" "$OBTAINIUM_LICENSE_SHA256" \
-        "$PACK_SHA256" "$PACK_LICENSE_SHA256"; do
+        "$PACK_SHA256" "$PACK_LICENSE_SHA256" "$ARGOSY_SHA256"; do
         case $sha in
             *[!0-9a-f]*|'') printf 'error: %s is not a lowercase SHA-256: %s\n' "$pin" "$sha" >&2; return 1 ;;
         esac
@@ -92,7 +93,7 @@ check_pin() { # <pin file>
         fi
     done
     for url in "$OBTAINIUM_URL" "$OBTAINIUM_LICENSE_URL" "$PACK_URL" \
-        "$PACK_LICENSE_URL"; do
+        "$PACK_LICENSE_URL" "$ARGOSY_URL"; do
         case $url in
             https://*) ;;
             *) printf 'error: %s is not an HTTPS URL: %s\n' "$pin" "$url" >&2; return 1 ;;
@@ -145,6 +146,11 @@ fetch_apps() { # <destination-directory>
         fi
     fi
     # shellcheck disable=SC1090
+    . "${APPS_SOURCES:-$SCRIPT_DIR/apps.sources}"
+    for var in ARGOSY_REPO ARGOSY_APP_ID ARGOSY_APP_NAME ARGOSY_CATEGORY; do
+        [ -n "${!var:-}" ] || { printf 'error: apps.sources does not define %s\n' "$var" >&2; return 1; }
+    done
+    # shellcheck disable=SC1090
     . "$pin"
     check_pin "$pin" || return 1
     # Soong installs the pin that was used, wherever it came from.
@@ -155,6 +161,7 @@ fetch_apps() { # <destination-directory>
 
     printf 'resolved: Obtainium %s sha256:%s\n' "$OBTAINIUM_VERSION" "$OBTAINIUM_SHA256"
     printf 'resolved: emulation pack %s sha256:%s\n' "$PACK_VERSION" "$PACK_SHA256"
+    printf 'resolved: %s %s sha256:%s\n' "$ARGOSY_APP_NAME" "$ARGOSY_VERSION" "$ARGOSY_SHA256"
 
     download "$OBTAINIUM_URL" "$dest/Obtainium.apk" \
         "$OBTAINIUM_SHA256" "Obtainium $OBTAINIUM_VERSION" || return 1
@@ -166,6 +173,10 @@ fetch_apps() { # <destination-directory>
         "$PACK_LICENSE_SHA256" "emulation pack license" || return 1
     python3 -I "$SCRIPT_DIR/../../scripts/split-pack.py" \
         "$dest/obtainium-emulation-pack.json" "$dest/apps" || return 1
+    # Listed by the ROM whatever the pack holds: Obtainium installs and updates it
+    # from the repository's releases, the digest of the resolved one is in the pin.
+    python3 -I "$SCRIPT_DIR/../../scripts/list-entry.py" "$dest/apps" \
+        "$ARGOSY_APP_ID" "$ARGOSY_REPO" "$ARGOSY_APP_NAME" "$ARGOSY_CATEGORY" || return 1
     write_source_offer "$dest" || return 1
 }
 

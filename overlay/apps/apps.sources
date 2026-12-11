@@ -15,3 +15,14 @@ OBTAINIUM_LICENSE_PATH=LICENSE.txt
 PACK_REPO=RJNY/Obtainium-Emulation-Pack
 PACK_ASSET_PATTERN='obtainium-emulation-pack-{tag}.json'
 PACK_LICENSE_PATH=LICENSE
+
+# The RomM launcher is listed in Obtainium by this ROM, not redistributed: no
+# license path (nothing of it is shipped) and no download. The resolver reads its
+# latest stable release, requires the digest the API publishes for the asset
+# (or a checksum asset) and records it in resolved.pin; Obtainium itself fetches
+# and verifies the APK on the device. The app id is the package name of the APK.
+ARGOSY_REPO=rommapp/argosy-launcher
+ARGOSY_ASSET_PATTERN='argosy-{tag}.apk'
+ARGOSY_APP_ID=com.nendo.argosy
+ARGOSY_APP_NAME=Argosy
+ARGOSY_CATEGORY=Frontend
