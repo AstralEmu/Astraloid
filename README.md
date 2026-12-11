@@ -53,6 +53,8 @@ It does not mean the stock ROM lacks the feature.
 | Recovery | Not documented | LineageOS recovery | Branded recovery and LED colour (`overlay/branding/recovery`) | built, not yet verified on device |
 | Root needed for the Thor features | Magisk module (`thor-module`) | Magisk module, many parts broken | No | by construction, see `docs/hardware.md` |
 | Charging limit | Not documented | Native: `vendor.lineage.health.IChargingControl` on `charging_enabled` (`docs/charging.md`) | Same LineageOS feature; limit 75 / recharge margin 5 as a first-boot default (`overlay/module-parity`) | built, not yet verified on device |
+| Install prerequisite | Not documented | Not documented | The Thor needs the firmware of an Android 13 stock version before flashing (`docs/install.md`, "Before you start") | documented |
+| Updates from the console | Not documented | LineageOS Updater channel (not documented in this repository) | None yet: no OTA channel and no release signing in this tree (`docs/Technique-OTA.md`); builds use public AOSP test keys, development only | open |
 | Up to date with upstream | Vendor updates | Official nightlies | Weekly scheduled build on `lineage-24.0` (`.github/workflows/build.yml`) | CI, see below |
 
 ## What Astraloid adds
@@ -78,7 +80,7 @@ Status of everything in this section: built, not yet verified on device.
 - Triggers, remap and touch mapping per game: a top-screen overlay edits layouts per package, the mapping engine
   and `overlay/input` apply them (`ThorTopOverlay.java`, `ThorMappingEngine.java`, `overlay/input/README.md`).
 - OLED repair: an on-demand screen refresh for a chosen number of minutes (`ThorJsBridge.startOledRepair`).
-- 18-band equalizer: `overlay/thor-eq`, preset values from JamesDSP, no code taken (`docs/media-notices.md`).
+- 18-band system equalizer: `overlay/thor-eq`, Android `DynamicsProcessing`, preset values from JamesDSP, no code taken (`docs/media-notices.md`).
 - Screensaver: `overlay/thor-dream` ("Thor Screen Shield"), enabled by default through a resource overlay
   (`overlay/defaults`, `docs/defaults.md`).
 
