@@ -14,3 +14,8 @@ SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += vendor/extra/sepolicy
 
 # Performance governor SELinux policy: it names vendor sysfs types.
 BOARD_VENDOR_SEPOLICY_DIRS += vendor/extra/sepolicy/vendor
+
+# Thor hardware GID. board_config.mk includes this file after the device
+# BoardConfig.mk, whose TARGET_FS_CONFIG_GEN := names
+# device/ayn/qcs8550-common/config.fs, so this append reaches the AID generator.
+TARGET_FS_CONFIG_GEN += vendor/extra/config.fs

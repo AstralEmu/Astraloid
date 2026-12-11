@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Supplementary GID of the LED, backlight and fan attributes. The AID is
+     defined in overlay/config.fs; Thor Assistant requests the matching
+     signature permission, so the platform starts its process in this group and
+     the boot helper gives the nodes mode 0660 for it. -->
+<permissions>
+    <permission name="com.astraloid.permission.HARDWARE">
+        <group gid="astraloid_hw" />
+    </permission>
+</permissions>

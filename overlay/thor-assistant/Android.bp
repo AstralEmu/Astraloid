@@ -23,6 +23,7 @@ android_app {
     required: [
         "privapp-permissions-thor-assistant",
         "default-permissions-thor-assistant",
+        "astraloid-hardware-gid",
     ],
 }
 
@@ -42,5 +43,16 @@ prebuilt_etc {
     src: "permissions/default-permissions-thor-assistant.xml",
     filename_from_src: true,
     sub_dir: "default-permissions",
+    system_ext_specific: true,
+}
+
+// Supplementary GID of the hardware nodes, installed in
+// /system_ext/etc/permissions. SystemConfig reads that directory with ALLOW_ALL
+// and maps <group gid> through Process.getGidForName.
+prebuilt_etc {
+    name: "astraloid-hardware-gid",
+    src: "permissions/astraloid-hardware-gid.xml",
+    filename_from_src: true,
+    sub_dir: "permissions",
     system_ext_specific: true,
 }

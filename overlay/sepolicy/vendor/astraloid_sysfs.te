@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MPL-2.0
+# Thor panel backlight attributes sit under the vendor's mdss_mdp backlight
+# directory, labelled vendor_sysfs_graphics by
+# device/qcom/sepolicy_vndr/sm8550/generic/vendor/crow/genfs_contexts:315. The
+# more specific Astraloid genfs entries label the panel nodes
+# thor_sysfs_backlight, but resolving their canonical paths still searches the
+# parent directory. No vendor rule grants that search, and the platform policy
+# cannot name a vendor-private type, so this grants traversal only (no read, no
+# write) to every domain, following the vendor's own kgsl precedent in
+# common/domain.te.
+allow domain vendor_sysfs_graphics:dir search;

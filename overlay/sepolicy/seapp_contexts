@@ -1,1 +1,5 @@
+# tk-d67422: the app no longer shares the system UID. The user=system entry
+# below is the previous model: it can no longer match com.thor.assistant, whose
+# process now runs as a normal app UID. The active entry is the last line.
 user=system seinfo=platform name=com.thor.assistant domain=thor_assistant_app type=system_app_data_file
+user=_app seinfo=platform isPrivApp=true name=com.thor.assistant domain=thor_assistant_app type=app_data_file levelFrom=all

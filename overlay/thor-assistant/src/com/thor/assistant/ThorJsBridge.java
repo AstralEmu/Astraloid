@@ -576,9 +576,9 @@ public class ThorJsBridge {
     }
 
     // ── Settings and sysfs helpers ────────────────────────────────────────────
-    // The app shares the system UID (android.uid.system) and has no su: the
-    // framework settings go through the provider, and the sysfs nodes are
-    // writable through the app domain in overlay/sepolicy.
+    // The app runs at a normal app UID with the hardware supplementary GID and
+    // has no su: the framework settings go through the provider, and the sysfs
+    // nodes are writable through the app domain in overlay/sepolicy.
 
     private void putSystemInt(String key, int value) {
         Settings.System.putInt(context.getContentResolver(), key, value);

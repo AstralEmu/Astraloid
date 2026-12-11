@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: MPL-2.0
-# Thor Assistant runs with the system UID and the platform signature. It gets
-# its own app domain instead of the broad system_app domain so that only the
-# hardware nodes it actually uses are reachable.
+# Thor Assistant runs at a normal app UID with the platform signature and the
+# system_ext partition. It gets its own app domain instead of the broad
+# system_app domain so that only the hardware nodes it actually uses are
+# reachable. A normal app UID is required: WebViewFactory refuses to load a
+# WebView in a process whose app id is ROOT/SYSTEM/PHONE/NFC/BLUETOOTH.
 
 type thor_assistant_app, domain, coredomain;
-typeattribute thor_assistant_app mlstrustedsubject;
+
+# Deliberately not mlstrustedsubject: app.te grants app_data_file create access
+# to appdomain outside that attribute (system/sepolicy/private/app.te), and the
+# WebView renderer needs the app data dir to be app_data_file.
 
 app_domain(thor_assistant_app)
 
 # Hardware sysfs types owned by this policy. genfs_contexts labels the
-# canonical device paths; see docs/hardware.md for the derivation.
+# canonical device paths and the class directories (enumeration reads the
+# class inode); see docs/hardware.md for the derivation.
 type thor_sysfs_backlight, fs_type, sysfs_type;
 type thor_sysfs_fan, fs_type, sysfs_type;
 type thor_sysfs_hwmon, fs_type, sysfs_type;
@@ -22,8 +28,12 @@ allow thor_assistant_app {
 }:service_manager find;
 
 # Path traversal is granted to every domain (domain.te: search on sysfs
-# directories, read on sysfs symlinks). /sys/class/leds is itself labelled
-# sysfs_leds, so following that class symlink needs lnk_file read on it.
+# directories, read on sysfs symlinks). The app enumerates /sys/class/hwmon
+# (ThorJsBridge.fanPwmPath), which genfs_contexts labels thor_sysfs_hwmon, and
+# walks /sys/class/leds, labelled sysfs_leds by the platform policy. It needs
+# no generic sysfs read or write, only this directory search.
+allow thor_assistant_app sysfs:dir search;
+allow thor_assistant_app sysfs_leds:dir search;
 allow thor_assistant_app sysfs_leds:lnk_file read;
 
 # Read-only metrics. Thermal zones are a public system type; /proc/stat is a
@@ -42,10 +52,10 @@ rw_dir_file(thor_assistant_app, thor_sysfs_backlight)
 # and grants the same access to AynParts.
 rw_dir_file(thor_assistant_app, vendor_sysfs_ayn_leds_type)
 
-# Fan PWM: thor-hardware-permissions hands the file to the system UID at boot.
+# Fan PWM: thor-hardware-permissions hands the file to the supplementary
+# hardware group (astraloid_hw) at boot.
 rw_dir_file(thor_assistant_app, thor_sysfs_fan)
 
-# Shared preferences live in the system_app_data_file domain because the app
-# runs with the system UID and is mapped by seapp_contexts.
-allow thor_assistant_app system_app_data_file:dir create_dir_perms;
-allow thor_assistant_app system_app_data_file:{ file lnk_file } create_file_perms;
+# Shared preferences live in app_data_file (seapp_contexts). app_domain()
+# grants appdomain create access to app_data_file outside mlstrustedsubject
+# (system/sepolicy/private/app.te), so no explicit allow is needed here.

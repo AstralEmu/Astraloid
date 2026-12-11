@@ -24,7 +24,11 @@ for want in \
     'min_sdk_version: "31"' \
     'target_sdk_version: "current"' \
     'name: "privapp-permissions-thor-assistant"' \
-    'name: "default-permissions-thor-assistant"'; do
+    'name: "default-permissions-thor-assistant"' \
+    'name: "astraloid-hardware-gid"' \
+    'src: "permissions/astraloid-hardware-gid.xml"' \
+    'filename_from_src: true' \
+    '"astraloid-hardware-gid",'; do
     has "$bp" "$want" "Android.bp"
 done
 
@@ -51,11 +55,15 @@ for name in (
 sdk = m.find('uses-sdk')
 assert sdk is not None and sdk.get(A + 'minSdkVersion') == '31', 'minSdk must be 31'
 assert sdk.get(A + 'targetSdkVersion') is None, 'targetSdk belongs to Android.bp (current)'
-perm = m.find('permission')
-assert perm is not None, 'missing app permission declaration'
-assert perm.get(A + 'name') == 'com.thor.assistant.permission.CONTROL_INPUT'
-assert perm.get(A + 'protectionLevel') == 'signature'
-assert m.get(A + 'sharedUserId') == 'android.uid.system', 'the app must share the system UID'
+assert m.get(A + 'sharedUserId') is None, 'the app must not share the system UID (WebView refuses it)'
+perms = {p.get(A + 'name'): p for p in m.findall('permission')}
+control = perms.get('com.thor.assistant.permission.CONTROL_INPUT')
+assert control is not None, 'missing CONTROL_INPUT permission declaration'
+assert control.get(A + 'protectionLevel') == 'signature'
+hardware = perms.get('com.astraloid.permission.HARDWARE')
+assert hardware is not None, 'missing HARDWARE permission declaration'
+assert hardware.get(A + 'protectionLevel') == 'signature', 'HARDWARE must be signature'
+assert 'com.astraloid.permission.HARDWARE' in uses, 'the app must request its HARDWARE permission'
 application = m.find('application')
 assert application.get(A + 'allowBackup') == 'false'
 service = application.find('service')
@@ -88,6 +96,11 @@ assert exc.get('package') == 'com.thor.assistant'
 assert {p.get('name') for p in exc.findall('permission')} == {
     'android.permission.POST_NOTIFICATIONS',
 }
+gid = ET.parse(app + '/permissions/astraloid-hardware-gid.xml').getroot()
+gid_perm = gid.find('permission')
+assert gid_perm is not None and gid_perm.get('name') == 'com.astraloid.permission.HARDWARE'
+gid_group = gid_perm.find('group')
+assert gid_group is not None and gid_group.get('gid') == 'astraloid_hw'
 PY
 
 # Java: PowerManager replaces the su poweroff; the 3-arg startForeground and the
@@ -185,8 +198,8 @@ has "$app/ui/src/App.tsx" 'getDisplayHeight()' 'App.tsx'
 
 
 # L14: hardware control without AYN settings keys and without su. The app runs
-# with the system UID, writes only the sysfs nodes proved in docs/hardware.md,
-# and uses framework APIs for the rest.
+# at a normal app UID with the hardware supplementary GID, writes only the sysfs
+# nodes proved in docs/hardware.md, and uses framework APIs for the rest.
 for want in \
     '/sys/class/leds' \
     'multi_intensity' \
@@ -234,6 +247,10 @@ for f in \
     "$root/overlay/sepolicy/thor_hardware.te" \
     "$root/overlay/sepolicy/genfs_contexts" \
     "$root/overlay/sepolicy/seapp_contexts" \
+    "$root/overlay/config.fs" \
+    "$root/overlay/BoardConfigExtra.mk" \
+    "$root/overlay/thor-assistant/permissions/astraloid-hardware-gid.xml" \
+    "$root/overlay/sepolicy/vendor/astraloid_sysfs.te" \
     "$root/overlay/hardware/product.mk" \
     "$root/overlay/hardware/thor-hardware/Android.bp" \
     "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" \
@@ -252,24 +269,43 @@ for want in \
     'vendor_sysfs_ayn_leds_type' \
     'r_dir_file(thor_assistant_app, sysfs_thermal)' \
     'allow thor_assistant_app proc_stat:file r_file_perms;' \
+    'allow thor_assistant_app sysfs:dir search;' \
+    'allow thor_assistant_app sysfs_leds:dir search;' \
     'allow thor_assistant_app sysfs_leds:lnk_file read;'; do
     has "$appte" "$want" 'thor_assistant.te'
 done
 lacks "$appte" 'sysfs:dir r_dir_perms' 'thor_assistant.te'
-lacks "$appte" 'sysfs_leds:dir search' 'thor_assistant.te'
+lacks "$appte" 'typeattribute thor_assistant_app mlstrustedsubject;' 'thor_assistant.te'
+lacks "$appte" 'allow thor_assistant_app system_app_data_file' 'thor_assistant.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'type thor_hardware, domain, coredomain;' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'init_daemon_domain(thor_hardware)' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'r_dir_file(thor_hardware, thor_sysfs_hwmon)' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'r_dir_file(thor_hardware, thor_sysfs_backlight)' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware sysfs:dir search;' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware sysfs_leds:dir r_dir_perms;' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware thor_sysfs_backlight:file setattr;' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware vendor_sysfs_ayn_leds_type:file setattr;' 'thor_hardware.te'
 lacks "$root/overlay/sepolicy/thor_hardware.te" 'sysfs:dir r_dir_perms' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'capability { chown fowner }' 'thor_hardware.te'
 for want in \
-    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/panel0-backlight' \
-    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/panel1-backlight' \
+    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/backlight/panel0-backlight' \
+    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/backlight/panel1-backlight' \
+    'genfscon sysfs /class/backlight' \
     'genfscon sysfs /devices/virtual/hwmon' \
+    'genfscon sysfs /class/hwmon' \
     'genfscon sysfs /devices/platform/soc/c42d000.qcom,spmi/spmi-0/0-01/c42d000.qcom,spmi:qcom,pm8550@1:pwm-fan@0'; do
     has "$root/overlay/sepolicy/genfs_contexts" "$want" 'genfs_contexts'
 done
 has "$root/overlay/sepolicy/seapp_contexts" 'domain=thor_assistant_app' 'seapp_contexts'
+has "$root/overlay/sepolicy/seapp_contexts" 'user=_app seinfo=platform isPrivApp=true name=com.thor.assistant domain=thor_assistant_app type=app_data_file levelFrom=all' 'seapp_contexts'
+lacks "$root/overlay/sepolicy/genfs_contexts" 'drm/card0/panel0-backlight' 'genfs_contexts'
+has "$root/overlay/config.fs" '[AID_ASTRALOID_HW]' 'config.fs'
+has "$root/overlay/config.fs" 'value:2999' 'config.fs'
+has "$root/overlay/BoardConfigExtra.mk" 'TARGET_FS_CONFIG_GEN += vendor/extra/config.fs' 'BoardConfigExtra.mk'
+has "$root/overlay/sepolicy/vendor/astraloid_sysfs.te" 'allow domain vendor_sysfs_graphics:dir search;' 'astraloid_sysfs.te'
+if grep -RFq 'sysfs:file' "$root/overlay/sepolicy"; then
+    die 'a generic sysfs:file allow reappeared: the app writes labelled nodes only'
+fi
 has "$root/overlay/sepolicy/file_contexts" 'thor_hardware_exec' 'file_contexts'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"pwm-fan"' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'device/driver' 'thor-hardware-permissions'
@@ -277,6 +313,13 @@ has "$js" 'Os.readlink' 'ThorJsBridge (L14)'
 has "$js" 'device/driver' 'ThorJsBridge (L14)'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'chown(' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '0660' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'getgrnam(kGroupName)' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"astraloid_hw"' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"/sys/class/leds"' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"/sys/class/backlight"' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'multi_intensity' 'thor-hardware-permissions'
+lacks "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '1000' 'thor-hardware-permissions'
+lacks "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '2999' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.rc" 'sys.boot_completed=1' 'thor-hardware-permissions.rc'
 has "$root/overlay/hardware/product.mk" 'thor-hardware-permissions' 'hardware/product.mk'
 

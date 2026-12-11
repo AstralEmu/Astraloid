@@ -53,6 +53,8 @@ assert_record "assistant required permission" "$root" ThorAssistant \
     $'INSTALL\t0644\t/system_ext/etc/permissions/privapp-permissions-thor-assistant.xml'
 assert_record "assistant required default permission" "$root" ThorAssistant \
     $'INSTALL\t0644\t/system_ext/etc/default-permissions/default-permissions-thor-assistant.xml'
+assert_record "assistant required hardware gid" "$root" ThorAssistant \
+    $'INSTALL\t0644\t/system_ext/etc/permissions/astraloid-hardware-gid.xml'
 
 assert_record "dream apk" "$root" ThorDream \
     $'INSTALL\t0644\t/system_ext/app/ThorDream/ThorDream.apk'
@@ -248,6 +250,7 @@ printf 'apk\n' > "$out/system_ext/priv-app/ThorAssistant/ThorAssistant.apk"
 printf 'apk\n' > "$out/product/app/Obtainium/Obtainium.apk"
 printf 'xml\n' > "$out/system_ext/etc/permissions/privapp-permissions-thor-assistant.xml"
 printf 'xml\n' > "$out/system_ext/etc/default-permissions/default-permissions-thor-assistant.xml"
+printf 'xml\n' > "$out/system_ext/etc/permissions/astraloid-hardware-gid.xml"
 printf 'binary\n' > "$out/system_ext/bin/thor-inputd"
 printf 'rc\n' > "$out/system_ext/etc/init/thor-inputd.rc"
 printf 'binary\n' > "$out/system_ext/bin/thor-hardware-permissions"
@@ -263,6 +266,7 @@ for want in \
     "push $out/system_ext/priv-app/ThorAssistant/ThorAssistant.apk /system_ext/priv-app/ThorAssistant/ThorAssistant.apk" \
     "push $out/system_ext/etc/permissions/privapp-permissions-thor-assistant.xml /system_ext/etc/permissions/privapp-permissions-thor-assistant.xml" \
     "push $out/system_ext/etc/default-permissions/default-permissions-thor-assistant.xml /system_ext/etc/default-permissions/default-permissions-thor-assistant.xml" \
+    "push $out/system_ext/etc/permissions/astraloid-hardware-gid.xml /system_ext/etc/permissions/astraloid-hardware-gid.xml" \
     "pidof com.thor.assistant" \
     "kill 1234"; do
     grep -Fq -- "$want" "$log" || die "deploy app: missing '$want' in the adb log"

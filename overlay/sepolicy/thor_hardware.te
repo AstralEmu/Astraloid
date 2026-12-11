@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
-# One-shot boot helper. The pwm-fan driver registers a hwmon device with a
-# dynamic index (hwmonN/pwm1) owned root:root and mode 0644. ueventd.rc cannot
-# be extended from this repository, so the helper hands pwm1 to the system UID
-# once per boot.
+# One-shot boot helper. The fan, panel backlight and stick LED attributes are
+# owned by root or the system UID. Thor Assistant runs at a normal app UID, so
+# the helper hands every attribute to the supplementary group declared by
+# overlay/config.fs ([AID_ASTRALOID_HW]) once per boot, keeping the owner.
 
 # coredomain: the binary is a system_file_type (system_ext), and domain.te
 # neverallows entrypoint on it for any domain outside coredomain.
@@ -11,10 +11,19 @@ type thor_hardware_exec, exec_type, file_type, system_file_type;
 
 init_daemon_domain(thor_hardware)
 
-# List /sys/class/hwmon and read the device/driver symlinks. The class
-# directory is labelled thor_sysfs_hwmon by genfs_contexts; symlinks outside
-# the fan subtree are generic sysfs, already readable by every domain.
+# List /sys/class/hwmon and /sys/class/backlight. Both class directories are
+# labelled by genfs_contexts: enumerating them reads the class inode, and the
+# class entries are symlinks followed while identifying a node. Generic sysfs
+# directories are searched by domain.te; the grant stays explicit because the
+# console audit 1400 reported the denial for this helper.
+allow thor_hardware sysfs:dir search;
 r_dir_file(thor_hardware, thor_sysfs_hwmon)
+r_dir_file(thor_hardware, thor_sysfs_backlight)
+
+# Enumerate /sys/class/leds (labelled sysfs_leds by the platform) and follow
+# its entries to the LED attributes.
+allow thor_hardware sysfs_leds:dir r_dir_perms;
+allow thor_hardware sysfs_leds:lnk_file read;
 
 # The whole pwm-fan device subtree is labelled thor_sysfs_fan, including the
 # device/driver symlinks used for identification. The helper only changes the
@@ -23,5 +32,12 @@ allow thor_hardware thor_sysfs_fan:dir r_dir_perms;
 allow thor_hardware thor_sysfs_fan:lnk_file read;
 allow thor_hardware thor_sysfs_fan:file setattr;
 
-# chown/chmod on a root-owned attribute.
+# Panel backlight attributes and the AYN stick LED attributes: chown/chmod only,
+# never a read or a write of the value.
+allow thor_hardware thor_sysfs_backlight:file setattr;
+allow thor_hardware vendor_sysfs_ayn_leds_type:dir r_dir_perms;
+allow thor_hardware vendor_sysfs_ayn_leds_type:lnk_file read;
+allow thor_hardware vendor_sysfs_ayn_leds_type:file setattr;
+
+# chown/chmod on an attribute owned by another UID.
 allow thor_hardware self:capability { chown fowner };

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.thor.assistant"
-    android:sharedUserId="android.uid.system">
+    package="com.thor.assistant">
 
     <uses-sdk android:minSdkVersion="31" />
 
@@ -28,6 +27,16 @@
         android:label="Thor Assistant input control" />
 
     <uses-permission android:name="com.thor.assistant.permission.CONTROL_INPUT" />
+
+    <!-- The hardware sysfs nodes are handed to this app by a supplementary GID
+         instead of the system UID. The permission carries that GID through
+         system_ext/etc/permissions/astraloid-hardware-gid.xml. -->
+    <permission
+        android:name="com.astraloid.permission.HARDWARE"
+        android:protectionLevel="signature"
+        android:label="Astraloid hardware nodes" />
+
+    <uses-permission android:name="com.astraloid.permission.HARDWARE" />
 
     <application
         android:label="Thor Assistant"

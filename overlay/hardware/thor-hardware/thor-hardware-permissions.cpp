@@ -1,28 +1,54 @@
 // SPDX-License-Identifier: MPL-2.0
-// One-shot boot helper for the AYN Thor fan.
+// One-shot boot helper for the AYN Thor hardware nodes.
+//
+// WebView refuses to run in a system-UID process, so Thor Assistant runs at a
+// normal app UID and receives the hardware nodes through the supplementary
+// group named by its signature HARDWARE permission (overlay/config.fs defines
+// the AID, permissions/astraloid-hardware-gid.xml maps the permission to it).
+// The group is looked up at runtime, never hardcoded.
 //
 // The pwm-fan driver creates /sys/class/hwmon/hwmonN with a dynamic index and
-// a pwm1 attribute owned root:root, mode 0644. ueventd.rc cannot be extended
-// from this repository, and the driver has no platform service, so the node is
-// handed to the system UID here, once per boot. SELinux policy labels the
-// device subtree thor_sysfs_fan and grants this domain setattr on it.
+// a pwm1 attribute owned root:root, mode 0644; ueventd.rc cannot be extended
+// from this repository. The multicolor LED class and the panel backlight expose
+// attributes owned by the system UID. The helper hands every attribute to the
+// Thor hardware group once per boot, mode 0660, keeping the current owner so
+// the system UID keeps access. SELinux policy labels the device subtrees and
+// grants this domain setattr on them.
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <grp.h>
 #include <limits.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <string>
 
 namespace {
 
-// Android's AID_SYSTEM is a stable, documented UID (android_filesystem_config).
-constexpr uid_t kSystemUid = 1000;
-constexpr gid_t kSystemGid = 1000;
 constexpr mode_t kMode = 0660;
+constexpr const char* kGroupName = "astraloid_hw";
+
+int g_applied;
+int g_failed;
+
+// Hands one attribute to the hardware group, keeping its current owner.
+void HandOver(gid_t gid, const std::string& path) {
+    if (chown(path.c_str(), static_cast<uid_t>(-1), gid) != 0 ||
+        chmod(path.c_str(), kMode) != 0) {
+        fprintf(stderr, "thor-hardware-permissions: %s: %s\n", path.c_str(),
+                strerror(errno));
+        ++g_failed;
+        return;
+    }
+    ++g_applied;
+}
+
+// True for the AYN stick zones: <side>:stick:<index>.
+bool IsStickZone(const char* name) { return strstr(name, ":stick:") != nullptr; }
 
 // True when the hwmon device's parent is bound to the pwm-fan driver. The
 // driver core creates device/driver links, and reading a sysfs symlink needs
@@ -38,9 +64,70 @@ bool IsPwmFan(const std::string& hwmon_dir) {
                           std::string::npos, "pwm-fan") == 0;
 }
 
+// Hands one attribute of every stick LED zone to the group.
+void HandOverStickLeds(gid_t gid) {
+    static const char* const kAttributes[] = {"brightness", "multi_intensity"};
+    DIR* dir = opendir("/sys/class/leds");
+    if (dir == nullptr) {
+        fprintf(stderr, "thor-hardware-permissions: opendir /sys/class/leds: %s\n",
+                strerror(errno));
+        ++g_failed;
+        return;
+    }
+    int found = 0;
+    while (dirent* entry = readdir(dir)) {
+        if (!IsStickZone(entry->d_name)) continue;
+        ++found;
+        std::string base = std::string("/sys/class/leds/") + entry->d_name;
+        for (const char* attribute : kAttributes) {
+            HandOver(gid, base + "/" + attribute);
+        }
+    }
+    closedir(dir);
+    if (found == 0) {
+        fprintf(stderr, "thor-hardware-permissions: no stick LED zone\n");
+        ++g_failed;
+    }
+}
+
+// Hands the brightness of every panel backlight to the group. The panel index
+// is discovered from the class directory, never assumed.
+void HandOverBacklights(gid_t gid) {
+    DIR* dir = opendir("/sys/class/backlight");
+    if (dir == nullptr) {
+        fprintf(stderr, "thor-hardware-permissions: opendir /sys/class/backlight: %s\n",
+                strerror(errno));
+        ++g_failed;
+        return;
+    }
+    int found = 0;
+    while (dirent* entry = readdir(dir)) {
+        if (entry->d_name[0] == '.') continue;
+        std::string base = std::string("/sys/class/backlight/") + entry->d_name;
+        struct stat info;
+        if (stat(base.c_str(), &info) != 0 || !S_ISDIR(info.st_mode)) continue;
+        ++found;
+        HandOver(gid, base + "/brightness");
+    }
+    closedir(dir);
+    if (found == 0) {
+        fprintf(stderr, "thor-hardware-permissions: no panel backlight\n");
+        ++g_failed;
+    }
+}
+
 }  // namespace
 
 int main() {
+    struct group* hardware = getgrnam(kGroupName);
+    if (hardware == nullptr) {
+        fprintf(stderr,
+                "thor-hardware-permissions: group %s is missing; check overlay/config.fs\n",
+                kGroupName);
+        return 1;
+    }
+    const gid_t gid = hardware->gr_gid;
+
     DIR* dir = opendir("/sys/class/hwmon");
     if (dir == nullptr) {
         perror("opendir /sys/class/hwmon");
@@ -53,18 +140,20 @@ int main() {
         std::string base = std::string("/sys/class/hwmon/") + entry->d_name;
         if (!IsPwmFan(base)) continue;
 
-        std::string pwm = base + "/pwm1";
-        if (chown(pwm.c_str(), kSystemUid, kSystemGid) != 0 ||
-            chmod(pwm.c_str(), kMode) != 0) {
-            perror(pwm.c_str());
-            continue;
-        }
+        HandOver(gid, base + "/pwm1");
         ++found;
     }
     closedir(dir);
 
     if (found == 0) {
         fprintf(stderr, "thor-hardware-permissions: no pwm-fan hwmon device\n");
+        ++g_failed;
     }
-    return 0;
+
+    HandOverStickLeds(gid);
+    HandOverBacklights(gid);
+
+    fprintf(stderr, "thor-hardware-permissions: %d attribute(s) handed to %s, %d failure(s)\n",
+            g_applied, kGroupName, g_failed);
+    return g_failed == 0 ? 0 : 1;
 }

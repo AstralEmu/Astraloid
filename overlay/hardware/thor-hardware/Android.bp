@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 // One-shot boot helper: hands the dynamically numbered pwmfan hwmon node to
-// the system UID. Thor Assistant then writes pwm1 without su or root.
+// the hardware supplementary group. Thor Assistant then writes pwm1 without
+// su or root.
 
 cc_binary {
     name: "thor-hardware-permissions",

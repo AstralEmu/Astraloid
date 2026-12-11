@@ -3,9 +3,16 @@
 # the canonical device paths, not the /sys/class symlink paths.
 # See docs/hardware.md for the source derivation of each path.
 
-genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/panel0-backlight u:object_r:thor_sysfs_backlight:s0
-genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/panel1-backlight u:object_r:thor_sysfs_backlight:s0
+# The canonical path proved on the console by readlink -f (tk-d67422): the
+# panel backlight lives under .../mdss_mdp/backlight, not .../drm/card0.
+genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/backlight/panel0-backlight u:object_r:thor_sysfs_backlight:s0
+# The class directory itself: enumerating it reads this inode.
+genfscon sysfs /class/backlight u:object_r:thor_sysfs_backlight:s0
+genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/backlight/panel1-backlight u:object_r:thor_sysfs_backlight:s0
 
 genfscon sysfs /devices/virtual/hwmon u:object_r:thor_sysfs_hwmon:s0
+# Enumerating /sys/class/hwmon reads the class inode; audit 1400 reported the
+# denial (name=hwmon tcontext=sysfs) for the thor_hardware helper.
+genfscon sysfs /class/hwmon u:object_r:thor_sysfs_hwmon:s0
 
 genfscon sysfs /devices/platform/soc/c42d000.qcom,spmi/spmi-0/0-01/c42d000.qcom,spmi:qcom,pm8550@1:pwm-fan@0 u:object_r:thor_sysfs_fan:s0
