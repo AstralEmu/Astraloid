@@ -72,7 +72,8 @@ if [ -n "$remote" ]; then
 fi
 
 top=$(git rev-parse --show-toplevel)
-current=$(git symbolic-ref --quiet --short HEAD || true)
+# symbolic-ref exits 1 on a detached HEAD: that is an answer (no current branch), not a failure.
+if ! current=$(git symbolic-ref --quiet --short HEAD); then current=; fi
 declare -A held=() gone=()      # branch -> worktree path ; branch whose worktree is (to be) removed
 
 worktree_decision() {
