@@ -52,6 +52,16 @@ for built_picture in "$images"/*.png; do
 done
 (( branded > 0 )) || die "the build installed no Astraloid recovery picture"
 
+# Setup wizard: no accent colour of the built app is left to the system palette.
+if [ -d "$repo_dir/overlay/branding/setupwizard" ]; then
+    aapt2=${AAPT2:-$out/../../../host/linux-x86/bin/aapt2}
+    [ -x "$aapt2" ] || die "aapt2 not found at $aapt2: set AAPT2"
+    python3 "$repo_dir/scripts/wizard-colors.py" check "$aapt2" "$out/system/framework/framework-res.apk" \
+        "$out/system_ext/priv-app/LineageSetupWizard/LineageSetupWizard.apk" \
+        "$out/system_ext/overlay/AstraloidSetupWizardOverlay.apk" \
+        || die "the setup wizard colours are not the Astraloid ones"
+fi
+
 # The images the release publishes must all exist.
 for image in boot dtbo vbmeta vendor_boot recovery; do
     [ -s "$out/$image.img" ] || die "the build produced no $image.img"
