@@ -13,6 +13,11 @@ on:
         description: Tag to publish when ASTRALOID_RELEASE_PUBLISH is true
         required: false
         type: string
+      signing:
+        description: release signs with the keys of the runner; test is a development build, never published
+        type: choice
+        options: [release, test]
+        default: release
   schedule:
     - cron: "0 3 * * 6"
   push:
@@ -74,6 +79,10 @@ jobs:
     env:
       ASTRALOID_HOME: ${{ vars.ASTRALOID_HOME }}
       ASTRALOID_REQUIRE_PERSISTENT_HOME: "1"
+      # Private signing keys live on the runner (default $HOME/.android-certs), never in the
+      # repository or in a secret. Set the variable to a path the container engine sees.
+      ASTRALOID_KEYS_DIR: ${{ vars.ASTRALOID_KEYS_DIR }}
+      ASTRALOID_SIGNING: ${{ inputs.signing || 'release' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -113,10 +122,10 @@ jobs:
           out="$home/tree/out/target/product/odin2thor"
           rm -rf dist
           mkdir -p dist
-          printf 'version=%s\ncommit=%s\nevent=%s\nrun=%s/%s\n' \
+          printf 'version=%s\ncommit=%s\nevent=%s\nrun=%s/%s\nsigning=%s\n' \
               "$(git describe --always --dirty)" "$(git rev-parse HEAD)" \
               "${GITHUB_EVENT_NAME:-local}" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-0}" \
-              > dist/build-info.txt
+              "${ASTRALOID_SIGNING:?}" > dist/build-info.txt
           if [ -f "$home/tree/.repo/astraloid-synced.xml" ]; then
               cp "$home/tree/.repo/astraloid-synced.xml" dist/manifest-synced.xml
           else
@@ -146,14 +155,18 @@ jobs:
           compression-level: 0
 
   release:
-    # Prepared, disabled by default. Enable after L5 (signing keys, own OTA
-    # channel): set the ASTRALOID_RELEASE_PUBLISH repository variable to true
-    # and dispatch manually with a release_tag. Scheduled builds never publish.
+    # Disabled until the ASTRALOID_RELEASE_PUBLISH repository variable is true. Then every
+    # scheduled build publishes on its own, and a manual dispatch publishes when it names a
+    # release_tag. A test-signed build is never published.
     needs: rom
-    if: ${{ github.event_name == 'workflow_dispatch' && vars.ASTRALOID_RELEASE_PUBLISH == 'true' && inputs.release_tag != '' }}
+    if: >-
+      ${{ vars.ASTRALOID_RELEASE_PUBLISH == 'true' && (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && inputs.signing == 'release')) }}
     runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
     permissions:
       contents: write
+    env:
+      TAG: ${{ inputs.release_tag || format('ota-{0}-{1}', github.run_number, github.run_attempt) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -162,14 +175,41 @@ jobs:
         with:
           name: rom
           path: dist
-      - name: Verify the checksums
-        run: (cd dist && sha256sum --check --strict SHA256SUMS)
+      - name: Verify the checksums and the signing mode
+        run: |
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          grep -qx 'signing=release' dist/build-info.txt
       - name: Split the assets below the 2 GiB release asset limit
         # Writes the parts, SHA256SUMS and SHA256SUMS.whole; scripts/reassemble.sh rebuilds the ROM.
         run: scripts/split-release.sh dist release-assets
+      - name: Build the OTA feed
+        # Built from the assets about to be published, before publishing them: the Updater
+        # downloads one file, so a ROM zip that had to be split stops the job here.
+        env:
+          BASE: https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/
+        run: scripts/ota-feed.sh release-assets "$BASE" feed
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.release_tag }}
-        run: gh release create "$TAG" release-assets/* --title "$TAG" --notes-file release-assets/build-info.txt
+        run: >-
+          gh release create "$TAG" release-assets/* --target "$GITHUB_SHA" --title "$TAG"
+          --notes-file release-assets/build-info.txt
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: feed
+
+  pages:
+    # After the release, so the feed never advertises a file that is not there yet.
+    # Repository setting (done by the owner): Pages source = GitHub Actions.
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -124,7 +124,11 @@ proxies=$(env -i HTTPS_PROXY=http://127.0.0.1:8899 http_proxy=http://proxy.lan:3
 check "loopback proxy dropped" "$proxies" $'-e\nhttp_proxy=http://proxy.lan:3128'
 
 # Disk precheck: a passing path, a clear failure, and the CI home policy.
-ASTRALOID_HOME="$tmp/home" ASTRALOID_MIN_DISK_GIB=0 "$root/astraloid" precheck >/dev/null
+# A release precheck needs signing keys: placeholders, never the real ones.
+mkdir -p "$tmp/keys"
+for f in keys.mk releasekey.pk8 releasekey.x509.pem; do echo placeholder > "$tmp/keys/$f"; done
+ASTRALOID_HOME="$tmp/home" ASTRALOID_MIN_DISK_GIB=0 ASTRALOID_KEYS_DIR="$tmp/keys" \
+    "$root/astraloid" precheck >/dev/null
 expect_failure "disk precheck" "not enough disk space in $tmp/home" \
     env ASTRALOID_HOME="$tmp/home" ASTRALOID_MIN_DISK_GIB=999999999 "$root/astraloid" precheck
 expect_failure "persistent home required" "ASTRALOID_HOME must point to a persistent directory" \
@@ -243,7 +247,7 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/docs/*.sh \
         "$root"/tests/backup/*.sh \
         "$root"/tests/branding/*.sh "$root"/tests/performance/*.sh \
-        "$root"/tests/pixel-shift/*.sh
+        "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
@@ -264,6 +268,12 @@ bash "$root/tests/devloop/test.sh"
 
 # Release assets split below 2 GiB and reassembled (L30).
 bash "$root/tests/release/test.sh"
+
+# Release signing keys (L5).
+bash "$root/tests/signing/test.sh"
+
+# OTA feed the Updater reads (L5).
+bash "$root/tests/ota/test.sh"
 
 # Boot animation and launcher icon (L28).
 bash "$root/tests/branding/test.sh"
