@@ -141,9 +141,11 @@ Cocoon is deliberately not bundled, its repository has no license. The Argosy la
 from `overlay/apps/apps.sources`, and Obtainium's notification permission is granted by
 `overlay/apps/default-permissions-obtainium.xml` (`docs/apps.md`, tk-b4a0ab). Status: built, not yet verified on device.
 
-Shizuku (the thedjchi fork, Apache-2.0) is preinstalled and active with no setup: it runs as an init service under the
-shell user, Obtainium gets the grant by default (revocable), there is no launcher icon and a Settings tile opens it
-(`overlay/apps`, `overlay/branding/launcher`, `docs/apps.md`). Status: built, not yet verified on device.
+Shizuku (the thedjchi fork, Apache-2.0) is preinstalled and active with no setup: an init service starts its
+server as the shell user at boot, Obtainium's Shizuku permission is granted by default and stays revocable, the
+manager has no launcher icon, and its tile sits in Settings (`overlay/apps`, `overlay/branding/launcher`,
+`docs/apps.md`). This is what lets Obtainium install and update apps silently like a store. Status: built, not yet
+verified on device.
 
 ### Branding
 
