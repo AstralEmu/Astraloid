@@ -88,6 +88,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Wiki checkout
+        # ../Astraloid.wiki does not exist on the runner and docs/ is a symlink to it (run 48904303161).
+        run: |
+          rm -rf ../Astraloid.wiki
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.wiki.git" ../Astraloid.wiki
       - name: Resolve ASTRALOID_HOME
         # The repository variable wins. Without it the tree goes next to the runner's checkout
         # directory: it persists between runs and the container engine sees that path (the home
