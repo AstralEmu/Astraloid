@@ -531,6 +531,33 @@ has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts
 has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
 has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
 
+# The patch is a build input: prove it applies to the upstream neverallow blocks
+# before the ROM build (CI run 48985349244 failed three hours in on a
+# hand-written patch whose last line had no final newline). The fixture is the
+# exact upstream excerpt of system/sepolicy/private/domain.te lines 1764-1883
+# of the synced Lineage tree; a changed hunk or a truncated file fails here.
+fixture=$root/tests/apps/fixtures/domain-te-neverallows.te
+[ -f "$fixture" ] || die "the neverallow patch fixture is missing"
+sepolicy=$tmp/sepolicy-fixture
+mkdir -p "$sepolicy/private"
+cp "$fixture" "$sepolicy/private/domain.te"
+git -C "$sepolicy" init -q
+git -C "$sepolicy" apply "$patch" || die "the neverallow patch does not apply to the upstream fixture"
+[ "$(grep -c '^  -mlstrustedsubject$' "$sepolicy/private/domain.te")" = 5 ] \
+    || die "the neverallow patch did not exempt the class in all five rules"
+# A patch without its final newline is corrupt: the check must refuse it.
+printf '%s' "$(cat "$patch")" > "$tmp/truncated.patch"
+cp "$fixture" "$sepolicy/private/domain.te"
+if git -C "$sepolicy" apply --check "$tmp/truncated.patch" >/dev/null 2>&1; then
+    die "a truncated neverallow patch was accepted"
+fi
+# The synced tree, when this host has one, is the real target of the build.
+tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
+if [ -e "$tree/system/sepolicy/.git" ]; then
+    git -C "$tree/system/sepolicy" apply --check "$patch" \
+        || die "the neverallow patch no longer applies to the synced tree: update overlay/apps/sepolicy/domain-applist.patch"
+fi
+
 # Obtainium preferences: the template, the helper and its boot service.
 prefs=$apps/prefs
 has "$frag" 'obtainium-prefs' "overlay/apps/product.mk"
