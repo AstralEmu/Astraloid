@@ -77,6 +77,10 @@ public class ThorTopOverlay {
             FLAG_LAYOUT_IN_SCREEN | FLAG_HARDWARE_ACCELERATED,
             PixelFormat.OPAQUE);
         params.gravity = Gravity.TOP | Gravity.START;
+        /* Cover the whole panel instead of stopping above the transparent
+           gesture navigation bar (tk-f30e33). */
+        params.setFitInsetsTypes(0);
+        params.setFitInsetsSides(0);
         windowManager.addView(webView, params);
         attached  = true;
         whiteMode = true;
@@ -133,6 +137,10 @@ public class ThorTopOverlay {
             FLAG_LAYOUT_IN_SCREEN | FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
+        /* Cover the whole panel instead of stopping above the transparent
+           gesture navigation bar (tk-f30e33). */
+        params.setFitInsetsTypes(0);
+        params.setFitInsetsSides(0);
 
         /* Remote debugging so the page can be inspected from a host over the
            DevTools protocol. Harmless in production (localhost only). */
