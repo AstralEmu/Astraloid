@@ -58,6 +58,23 @@ apply_overlay() { # <repository> <tree>
     rsync -a --delete "$1/overlay/" "$2/vendor/extra/"
 }
 
+# The generator of the upstream boot animation copies TARGET_BOOTANIMATION through its command
+# line only: the file is no input of the build rule, so an incremental build never regenerates the
+# animation when only its content changed (run 48912463576 shipped the previous one). The
+# generated copy is removed when the content of ours differs from the one built last time.
+refresh_bootanimation() { # <repository> <tree>
+    local source=$1/overlay/branding/bootanimation.zip stamp=$2/out/.astraloid-bootanimation.sha256 sum
+    [ -f "$source" ] || die "overlay/branding/bootanimation.zip is missing from $1"
+    sum=$(sha256sum -- "$source" | cut -d' ' -f1) || die "cannot hash $source"
+    if [ -f "$stamp" ] && [ "$(cat -- "$stamp")" = "$sum" ]; then
+        return 0
+    fi
+    rm -rf -- "$2/out/soong/.intermediates/vendor/lineage/bootanimation" \
+        || die "cannot remove the generated boot animation of $2"
+    mkdir -p "$2/out" || die "cannot create $2/out"
+    printf '%s\n' "$sum" > "$stamp" || die "cannot write $stamp"
+}
+
 # Undo the recovery branding: repo sync refuses to update a project with local changes.
 restore_recovery() { # <tree>
     if [ -e "$1/hardware/ayn/.git" ]; then
@@ -88,15 +105,19 @@ restore_launcher() { # <tree>
         || die "cannot restore packages/apps/Launcher3"
 }
 
-# Long press on an app icon offers the top or the bottom screen: the launcher has no hook to
-# add a menu entry from outside, so its sources are patched. A tap is left untouched and
-# launches on the touched screen.
+# The launcher has no hook to add a menu entry or to hide a component from outside, so its
+# sources are patched. Every patch of overlay/branding/launcher is applied in sorted order; one
+# that no longer applies stops the build rather than ship a launcher without the change.
 patch_launcher() { # <repository> <tree>
-    local launcher=$2/packages/apps/Launcher3
-    [ -e "$launcher/.git" ] || die "packages/apps/Launcher3 is missing from $2: the sync did not complete"
-    restore_launcher "$2"
-    git -C "$launcher" apply "$1/overlay/branding/launcher/screen-choice.patch" \
-        || die "the launcher patch no longer applies: update overlay/branding/launcher/screen-choice.patch"
+    local tree=$2 launcher=$2/packages/apps/Launcher3 patches=$1/overlay/branding/launcher patch
+    [ -e "$launcher/.git" ] || die "packages/apps/Launcher3 is missing from $tree: the sync did not complete"
+    set -- "$patches"/*.patch
+    [ -e "$1" ] || die "no launcher patch in $patches"
+    restore_launcher "$tree"
+    for patch in "$@"; do
+        git -C "$launcher" apply "$patch" \
+            || die "the launcher patch $patch no longer applies: regenerate it from the synced tree"
+    done
 }
 
 # Undo the diagnostics removal, for the same reason as restore_recovery.
@@ -145,6 +166,33 @@ patch_wallpaper_offset() { # <repository> <tree>
 open_apps_after_setup() { # <repository> <tree>
     git -C "$2/packages/apps/SetupWizard" apply "$1/overlay/apps/setupwizard.patch" \
         || die "the app list wizard patch no longer applies: update overlay/apps/setupwizard.patch"
+}
+
+# Undo the app-data neverallow exemption, for the same reason as restore_recovery:
+# repo sync refuses to update a project with local changes.
+restore_appdata_neverallows() { # <tree>
+    [ -e "$1/system/sepolicy/.git" ] || return 0
+    git -C "$1/system/sepolicy" checkout -q -- private/domain.te private/mlstrustedsubject.te \
+        private/file_contexts \
+        || die "cannot restore the system/sepolicy files the app-data exemption patches"
+    # The patch also creates a file, which checkout cannot remove.
+    git -C "$1/system/sepolicy" clean -q -f -- private/astraloid_applist.te \
+        || die "cannot remove the system/sepolicy private policy file the app-data exemption creates"
+}
+
+# Obtainium's preferences live in app_data_file, which the platform neverallows reserve to app
+# domains. The prefs helper runs at Obtainium's UID and creates the file with the data directory's
+# own context, so only those neverallows stand in its way. The patch declares the domain in the
+# platform private policy, which the frozen public API does not cover, and names that single type
+# in the eight app-data neverallows: a system_ext type cannot be named there, and a new public
+# attribute fails se_freeze_test. The relabel neverallow and the public API stay untouched; the
+# compromise docs/apps.md records. A patch that no longer applies stops the build rather than ship
+# a ROM where the helper is denied at runtime.
+patch_appdata_neverallows() { # <repository> <tree>
+    [ -e "$2/system/sepolicy/.git" ] || die "system/sepolicy is missing from $2: the sync did not complete"
+    restore_appdata_neverallows "$2"
+    git -C "$2/system/sepolicy" apply "$1/overlay/apps/sepolicy/domain-applist.patch" \
+        || die "the app-data neverallow patch no longer applies: update overlay/apps/sepolicy/domain-applist.patch"
 }
 
 # Print name, path and revision of every <project> of a manifest, as TSV.

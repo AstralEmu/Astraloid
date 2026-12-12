@@ -14,6 +14,13 @@
 #                 (scripts/in-container.sh passes TARGET_CPU_ABI)
 #   CURL          curl binary (default: curl); tests override it with a stub
 #   PYTHON        python3 binary (default: python3)
+#   GITHUB_TOKEN  token for api.github.com (GH_TOKEN is read when it is unset); sent
+#                 only to that host, through a private curl config file, never on a
+#                 command line. Without a token the unauthenticated API rate limit applies.
+#   APPS_CACHE_DIR  cache of API answers (body and ETag), shared with fetch-apps.sh
+#                 (default: $XDG_CACHE_HOME/astraloid/apps, else $HOME/.cache/astraloid/apps;
+#                 no cache when neither is set). A request that carries the stored ETag
+#                 answers 304 when nothing changed, and the stored body is used.
 set -euo pipefail
 
 CURL=${CURL:-curl}
@@ -54,36 +61,94 @@ check_file_path() { # <path inside the repository>
     esac
 }
 
-for prefix in OBTAINIUM PACK ARGOSY; do
+for prefix in OBTAINIUM PACK ARGOSY SHIZUKU; do
     for field in REPO ASSET_PATTERN; do
         var=${prefix}_${field}
         [ -n "${!var:-}" ] || die "$sources does not define $var"
     done
 done
 # The sources whose files are redistributed also name their license.
-for prefix in OBTAINIUM PACK; do
+for prefix in OBTAINIUM PACK SHIZUKU; do
     var=${prefix}_LICENSE_PATH
     [ -n "${!var:-}" ] || die "$sources does not define $var"
 done
+
+cache_dir=${APPS_CACHE_DIR:-}
+if [ -z "$cache_dir" ] && [ -n "${XDG_CACHE_HOME:-${HOME:-}}" ]; then
+    cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/astraloid/apps
+fi
+token=${GITHUB_TOKEN:-${GH_TOKEN:-}}
+case $token in
+    *[[:space:][:cntrl:]\"]*) die "the GitHub token holds a space, a control character or a quote" ;;
+esac
 
 mkdir -p -- "$(dirname -- "$out")" || die "cannot create the pin directory"
 work=$(mktemp -d "${out}.resolve.XXXXXX") \
     || die "cannot create a temporary directory beside $out"
 trap 'rm -rf -- "$work"' EXIT
 
-curl_stdout() { # <url>
+curl_stdout() { # <curl option>... <url>
     "$CURL" --fail --silent --show-error --location \
         --proto '=https' --proto-redir '=https' --tlsv1.2 \
         --retry 3 --retry-delay 2 --max-time 600 \
-        --header 'Accept: application/vnd.github+json' "$1"
+        --header 'Accept: application/vnd.github+json' "$@"
 }
 
 curl_to() { # <url> <file>
     curl_stdout "$1" > "$2"
 }
 
+# The token goes to curl through a config file inside the private work directory.
+curl_auth=()
+if [ -n "$token" ]; then
+    (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "$token" > "$work/curl.auth") \
+        || die "cannot write the curl configuration"
+    curl_auth=(--config "$work/curl.auth")
+fi
+
+# GET an api.github.com URL into <file>. A stored ETag makes the request conditional: a 304
+# answer reuses the stored body and costs no API quota of an authenticated client.
+api_get() { # <url> <file>
+    local url=$1 dest=$2 key='' etag='' new code
+    local -a conditional=()
+    if [ -n "$cache_dir" ]; then
+        key=$(printf '%s' "$url" | sha256sum | awk '{print $1}')
+        if [ -s "$cache_dir/api/$key.json" ] && [ -s "$cache_dir/api/$key.etag" ]; then
+            etag=$(cat -- "$cache_dir/api/$key.etag")
+            conditional=(--header "If-None-Match: $etag")
+        fi
+    fi
+    code=$(curl_stdout "${curl_auth[@]}" "${conditional[@]}" \
+        --dump-header "$work/api.headers" --output "$work/api.body" \
+        --write-out '%{http_code}' "$url") || return 1
+    case $code in
+        304)
+            [ -n "$etag" ] || return 1
+            cp -- "$cache_dir/api/$key.json" "$dest" || return 1
+            printf 'not modified (cached): %s\n' "$url" ;;
+        200)
+            cp -- "$work/api.body" "$dest" || return 1
+            [ -n "$cache_dir" ] || return 0
+            new=$(tr -d '\r' < "$work/api.headers" \
+                | sed -n 's/^[Ee][Tt][Aa][Gg]:[[:space:]]*//p' | tail -n 1)
+            if [[ $new =~ ^(W/)?\"[^\"[:cntrl:]]*\"$ ]]; then
+                if mkdir -p -- "$cache_dir/api" \
+                    && cp -- "$work/api.body" "$cache_dir/api/$key.json.tmp.$$" \
+                    && printf '%s\n' "$new" > "$cache_dir/api/$key.etag.tmp.$$" \
+                    && mv -f -- "$cache_dir/api/$key.json.tmp.$$" "$cache_dir/api/$key.json" \
+                    && mv -f -- "$cache_dir/api/$key.etag.tmp.$$" "$cache_dir/api/$key.etag"; then
+                    :
+                else
+                    rm -f -- "$cache_dir/api/$key.json.tmp.$$" "$cache_dir/api/$key.etag.tmp.$$"
+                    printf 'warning: cannot store the API answer in %s\n' "$cache_dir" >&2
+                fi
+            fi ;;
+        *) return 1 ;;
+    esac
+}
+
 : > "$work/pin"
-for prefix in OBTAINIUM PACK ARGOSY; do
+for prefix in OBTAINIUM PACK ARGOSY SHIZUKU; do
     repo_var=${prefix}_REPO
     repo=${!repo_var}
     pattern_var=${prefix}_ASSET_PATTERN
@@ -94,7 +159,7 @@ for prefix in OBTAINIUM PACK ARGOSY; do
     [ -z "$license" ] || check_file_path "$license"
 
     release_url="https://api.github.com/repos/$repo/releases/latest"
-    curl_to "$release_url" "$work/release.json" \
+    api_get "$release_url" "$work/release.json" \
         || die "cannot resolve the latest release of $repo from $release_url"
 
     release=$("$PYTHON" -I - "$work/release.json" "$pattern" "${APPS_ABI:-}" "$repo" <<'PY'
@@ -187,7 +252,7 @@ PY
     [ -n "$license" ] || continue
 
     contents_url="https://api.github.com/repos/$repo/contents/$license?ref=$tag"
-    curl_to "$contents_url" "$work/license.json" \
+    api_get "$contents_url" "$work/license.json" \
         || die "cannot read $license at $tag in $repo from $contents_url"
     licence=$("$PYTHON" -I - "$work/license.json" <<'PY'
 import binascii

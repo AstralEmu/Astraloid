@@ -1,0 +1,3 @@
+#############################
+# For casefolding_remover
+/system/bin/casefolding_remover u:object_r:casefolding_remover_exec:s0

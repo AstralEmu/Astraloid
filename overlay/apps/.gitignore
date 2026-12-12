@@ -6,6 +6,10 @@
 /resolved.pin
 /apps/
 /obtainium-source-offer.txt
+/Shizuku.apk
+/Shizuku-LICENSE.txt
+/shizuku-libs/
+/shizuku-libs.tmp/
 # mktemp leftovers from an interrupted fetch.
 /*.apk.??????
 /*.json.??????

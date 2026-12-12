@@ -247,7 +247,8 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/docs/*.sh \
         "$root"/tests/backup/*.sh \
         "$root"/tests/branding/*.sh "$root"/tests/performance/*.sh \
-        "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh
+        "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh \
+        "$root"/tests/prune/*.sh "$root"/tests/shizuku/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
@@ -262,11 +263,12 @@ bash "$root/tests/media/test.sh"
 # Old module system defaults (L20).
 bash "$root/tests/defaults/test.sh"
 bash "$root/tests/apps/test.sh"
+bash "$root/tests/shizuku/test.sh"
 
 # Incremental module build and adb deploy (L27).
 bash "$root/tests/devloop/test.sh"
 
-# Release assets split below 2 GiB and reassembled (L30).
+# Whole-zip release: staging, retention of the dated builds, publication (tk-e1dd9a).
 bash "$root/tests/release/test.sh"
 
 # Release signing keys (L5).
@@ -295,5 +297,8 @@ bash "$root/tests/pixel-shift/test.sh"
 
 # First-boot defaults of the old module.
 bash "$root/tests/module-parity/test.sh"
+
+# Cleanup of merged branches and worktrees (tk-61cbb6).
+bash "$root/tests/prune/test.sh"
 
 echo "tests passed"

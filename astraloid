@@ -122,6 +122,10 @@ if [ -n "${APPS_PIN:-}" ]; then
     [[ $APPS_PIN = /* && -f $APPS_PIN ]] || die "APPS_PIN must be the absolute path of a resolved.pin: $APPS_PIN"
     pin_args=(-v "$APPS_PIN:/apps.pin:ro" -e APPS_PIN=/apps.pin)
 fi
+# A GitHub token of the host, when there is one, authenticates the app resolver's API calls.
+# The bare -e forwards the value from the environment: it is not on the command line.
+token_args=()
+[ -z "${GITHUB_TOKEN:-}" ] || token_args=(-e GITHUB_TOKEN)
 # A sleeping machine stops the build: hold a sleep lock for as long as it runs.
 awake=()
 if command -v systemd-inhibit >/dev/null && systemd-inhibit --what=sleep:idle true 2>/dev/null; then
@@ -132,7 +136,7 @@ exec "${awake[@]}" "$engine" run --rm --init --name "$container" "${user_args[@]
     --security-opt label=disable \
     --cpus "$cpus" --cpu-shares 256 "${memory_args[@]}" \
     -v "$repo_dir:/astraloid:ro" \
-    "${docs_args[@]}" "${pin_args[@]}" "${signing[@]}" \
+    "${docs_args[@]}" "${pin_args[@]}" "${token_args[@]}" "${signing[@]}" \
     -v "$ASTRALOID_HOME/tree:/tree" \
     -v "$ASTRALOID_HOME/home:/home/build" \
     -e HOME=/home/build -e USER=build \

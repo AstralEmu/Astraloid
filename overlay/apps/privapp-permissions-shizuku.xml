@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- The manager uses WRITE_SECURE_SETTINGS for its own switches (wireless adb,
+     hidden API policy); the server itself does not need it. -->
+<permissions>
+    <privapp-permissions package="moe.shizuku.privileged.api">
+        <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+    </privapp-permissions>
+</permissions>

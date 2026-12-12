@@ -26,3 +26,16 @@ ARGOSY_ASSET_PATTERN='argosy-{tag}.apk'
 ARGOSY_APP_ID=com.nendo.argosy
 ARGOSY_APP_NAME=Argosy
 ARGOSY_CATEGORY=Frontend
+
+# Shizuku (thedjchi fork) is the ROM's privileged-ADB service: its server runs as
+# the shell user from an init service and apps reach it through binder. The fork
+# publishes one universal APK per release under an asset named after the tag; the
+# APK is redistributed (Apache-2.0), so its license is verified like the others.
+# The server loads its native libraries from a plain app_process class loader,
+# which cannot read the APK or the priv-app directory, so the three DT_SONAME
+# libraries are extracted from the APK for the target ABI and installed in
+# /system/lib64 (proven on the Thor, tk-f9f972).
+SHIZUKU_REPO=thedjchi/Shizuku
+SHIZUKU_ASSET_PATTERN='shizuku-{tag}.apk'
+SHIZUKU_LICENSE_PATH=LICENSE
+SHIZUKU_NATIVE_LIBS='libadb.so librish.so libshizuku.so'
