@@ -34,6 +34,10 @@ allow astraloid_applist self:capability chown;
 # the app's later SharedPreferences write would be denied by MLS. fscreate is
 # creation only, not a relabel of an existing file.
 typeattribute astraloid_applist mlstrustedsubject;
+# The platform neverallows can only exempt a public attribute: they cannot name
+# a type of the system_ext policy. The app-data patch declares this attribute
+# and exempts it; only this domain carries it.
+typeattribute astraloid_applist astraloid_applist_trusted;
 allow astraloid_applist self:process setfscreate;
 allow astraloid_applist self:capability { setuid setgid };
 allow astraloid_applist app_data_file:dir create_dir_perms;
