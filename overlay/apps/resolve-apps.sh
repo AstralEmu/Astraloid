@@ -54,14 +54,14 @@ check_file_path() { # <path inside the repository>
     esac
 }
 
-for prefix in OBTAINIUM PACK ARGOSY; do
+for prefix in OBTAINIUM PACK ARGOSY SHIZUKU; do
     for field in REPO ASSET_PATTERN; do
         var=${prefix}_${field}
         [ -n "${!var:-}" ] || die "$sources does not define $var"
     done
 done
 # The sources whose files are redistributed also name their license.
-for prefix in OBTAINIUM PACK; do
+for prefix in OBTAINIUM PACK SHIZUKU; do
     var=${prefix}_LICENSE_PATH
     [ -n "${!var:-}" ] || die "$sources does not define $var"
 done
@@ -83,7 +83,7 @@ curl_to() { # <url> <file>
 }
 
 : > "$work/pin"
-for prefix in OBTAINIUM PACK ARGOSY; do
+for prefix in OBTAINIUM PACK ARGOSY SHIZUKU; do
     repo_var=${prefix}_REPO
     repo=${!repo_var}
     pattern_var=${prefix}_ASSET_PATTERN

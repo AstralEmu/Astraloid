@@ -1,0 +1,18 @@
+Astraloid ships the Shizuku privileged-ADB service.
+
+The APK is the unmodified release of the thedjchi fork of Shizuku
+(https://github.com/thedjchi/Shizuku), redistributed under the Apache License,
+Version 2.0; the license text is installed as Shizuku-LICENSE.txt.
+
+The APK embeds the Shizuku API library
+(https://github.com/RikkaApps/Shizuku-API), Copyright (c) 2021 RikkaW,
+distributed under the MIT License; the license text is installed as
+Shizuku-API-LICENSE.txt.
+
+The ROM installs the three native libraries the server loads (libadb.so,
+librish.so, libshizuku.so), extracted unchanged from the APK, in /system/lib64.
+No other file of the fork is modified.
+
+The upstream README restricts the use of the Shizuku name and of the
+moe.shizuku.privileged.api package id; the owner chose this fork and this id
+for the ROM distribution (tk-f9f972).

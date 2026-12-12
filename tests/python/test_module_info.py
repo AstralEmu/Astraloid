@@ -64,7 +64,24 @@ android_app {
     )
     write_file(repo / "overlay/other/other.rc", "service other /system/bin/other\n    class core\n")
     write_file(repo / "overlay/tool/Android.bp", 'cc_binary { name: "Tool" }')
-    write_file(repo / "overlay/theme/Android.bp", 'runtime_resource_overlay { name: "Theme" }')
+    write_file(
+        repo / "overlay/theme/Android.bp", 'runtime_resource_overlay { name: "Theme" }'
+    )
+    write_file(
+        repo / "overlay/manager/Android.bp",
+        """
+android_app_import {
+    name: "Manager",
+    apk: "Manager.apk",
+    filename: "Manager-app.apk",
+    privileged: true,
+}
+""",
+    )
+    write_file(
+        repo / "overlay/lib/Android.bp",
+        'cc_prebuilt_library_shared { name: "libshim", compile_multilib: "64", srcs: ["libshim.so"] }',
+    )
     write_file(repo / "overlay/notes.txt", "not a module\n")
     return repo
 
@@ -276,6 +293,51 @@ def test_init_service(script: Callable[[str], Any], tmp_path: Path) -> None:
             [("0644", "/product/app/custom/custom.apk")],
         ),
         (
+            "android_app_import",
+            {"name": "Manager", "filename": "Manager-app.apk", "privileged": True},
+            [("0644", "/system/priv-app/Manager/Manager-app.apk")],
+        ),
+        (
+            "android_app_import",
+            {"name": "Manager", "filename": 7},
+            [("0644", "/system/app/Manager/Manager.apk")],
+        ),
+        (
+            "cc_prebuilt_library_shared",
+            {"name": "libx", "compile_multilib": "64"},
+            [("0644", "/system/lib64/libx.so")],
+        ),
+        (
+            "cc_prebuilt_library_shared",
+            {"name": "libx", "compile_multilib": "32", "relative_install_path": "hw/"},
+            [("0644", "/system/lib/hw/libx.so")],
+        ),
+        (
+            "cc_library_shared",
+            {"name": "libx", "compile_multilib": "both"},
+            [("0644", "/system/lib64/libx.so"), ("0644", "/system/lib/libx.so")],
+        ),
+        (
+            "cc_prebuilt_library_shared",
+            {"name": "libx", "stem": "liby", "arch": {"arm64": {"srcs": ["a.so"]}}},
+            [("0644", "/system/lib64/liby.so")],
+        ),
+        (
+            "cc_prebuilt_library_shared",
+            {"name": "libx", "arch": {"arm": {"srcs": ["a.so"]}}},
+            [("0644", "/system/lib/libx.so")],
+        ),
+        (
+            "cc_prebuilt_library_shared",
+            {"name": "libx", "arch": {"arm": {}, "arm64": {}}},
+            [("0644", "/system/lib64/libx.so"), ("0644", "/system/lib/libx.so")],
+        ),
+        (
+            "cc_prebuilt_library_shared",
+            {"name": "libx"},
+            [("0644", "/system/lib64/libx.so"), ("0644", "/system/lib/libx.so")],
+        ),
+        (
             "runtime_resource_overlay",
             {"name": "Theme", "theme": "/dark/"},
             [("0644", "/system/overlay/dark/Theme.apk")],
@@ -373,10 +435,12 @@ def test_main_list(
         "Assistant",
         "Daemon",
         "Extra",
+        "Manager",
         "Other",
         "Support",
         "Theme",
         "Tool",
+        "libshim",
     }
 
 
@@ -409,6 +473,29 @@ def test_main_app(
         "INSTALL\t0644\t/system/app/Support/Support.apk",
         "REQUIRED\tExtra",
         "INSTALL\t0644\t/system/etc/Extra",
+    ]
+
+
+def test_main_import_and_library(
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = script("module-info.py")
+    repo = build_repo(tmp_path)
+    assert module.main(["module-info.py", str(repo), "Manager"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "TYPE\tandroid_app_import",
+        "BP\toverlay/manager/Android.bp",
+        "PARTITION\tsystem",
+        "INSTALL\t0644\t/system/priv-app/Manager/Manager-app.apk",
+        "RESTART\tapp",
+    ]
+    assert module.main(["module-info.py", str(repo), "libshim"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "TYPE\tcc_prebuilt_library_shared",
+        "BP\toverlay/lib/Android.bp",
+        "PARTITION\tsystem",
+        "INSTALL\t0644\t/system/lib64/libshim.so",
+        "RESTART\tnone",
     ]
 
 

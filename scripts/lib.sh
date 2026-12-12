@@ -105,15 +105,19 @@ restore_launcher() { # <tree>
         || die "cannot restore packages/apps/Launcher3"
 }
 
-# Long press on an app icon offers the top or the bottom screen: the launcher has no hook to
-# add a menu entry from outside, so its sources are patched. A tap is left untouched and
-# launches on the touched screen.
+# The launcher has no hook to add a menu entry or to hide a component from outside, so its
+# sources are patched. Every patch of overlay/branding/launcher is applied in sorted order; one
+# that no longer applies stops the build rather than ship a launcher without the change.
 patch_launcher() { # <repository> <tree>
-    local launcher=$2/packages/apps/Launcher3
-    [ -e "$launcher/.git" ] || die "packages/apps/Launcher3 is missing from $2: the sync did not complete"
-    restore_launcher "$2"
-    git -C "$launcher" apply "$1/overlay/branding/launcher/screen-choice.patch" \
-        || die "the launcher patch no longer applies: update overlay/branding/launcher/screen-choice.patch"
+    local tree=$2 launcher=$2/packages/apps/Launcher3 patches=$1/overlay/branding/launcher patch
+    [ -e "$launcher/.git" ] || die "packages/apps/Launcher3 is missing from $tree: the sync did not complete"
+    set -- "$patches"/*.patch
+    [ -e "$1" ] || die "no launcher patch in $patches"
+    restore_launcher "$tree"
+    for patch in "$@"; do
+        git -C "$launcher" apply "$patch" \
+            || die "the launcher patch $patch no longer applies: regenerate it from the synced tree"
+    done
 }
 
 # Undo the diagnostics removal, for the same reason as restore_recovery.

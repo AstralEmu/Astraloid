@@ -256,6 +256,31 @@ def partition_of(props: Props) -> str:
     return "system"
 
 
+# 64-bit architectures of build/soong/cc: the others (arm, x86, mips) are 32-bit.
+_ARCH64 = ("arm64", "x86_64", "riscv64")
+
+
+def bitnesses(props: Props) -> list[str]:
+    """Install bitnesses of a cc module, from its own declarations.
+
+    compile_multilib is explicit when set. Otherwise a prebuilt declares its
+    architectures in an arch map, and sources given outside one build for every
+    bitness the target supports.
+    """
+    multilib = props.get("compile_multilib")
+    if multilib in ("64", "32", "both"):
+        return ["64", "32"] if multilib == "both" else [str(multilib)]
+    arches = props.get("arch")
+    if isinstance(arches, dict) and arches:
+        wide = [arch for arch in arches if arch in _ARCH64]
+        narrow = [arch for arch in arches if arch not in _ARCH64]
+        if wide and not narrow:
+            return ["64"]
+        if narrow and not wide:
+            return ["32"]
+    return ["64", "32"]
+
+
 def listify(value: object) -> list[str]:
     if isinstance(value, list):
         return [item for item in value if isinstance(item, str)]
@@ -330,7 +355,22 @@ def installs_for(module_type: str, props: Props, bp_path: str) -> list[tuple[str
         # A privileged app installs under priv-app (build/soong/java/app.go:853, :1099;
         # build/soong/java/app_import.go:462); any other app under app.
         appdir = "priv-app" if props.get("privileged") else "app"
-        records.append(("0644", f"/{partition}/{appdir}/{stem}/{stem}.apk"))
+        # android_app_import installs <partition>/<appdir>/<module>/<Filename>, Filename
+        # defaulting to <module>.apk (build/soong/java/app_import.go:461,:498-504).
+        apk = f"{stem}.apk"
+        if module_type == "android_app_import":
+            filename = props.get("filename")
+            if isinstance(filename, str) and filename:
+                apk = filename
+        records.append(("0644", f"/{partition}/{appdir}/{stem}/{apk}"))
+    elif module_type in ("cc_library_shared", "cc_prebuilt_library_shared"):
+        # A shared library lands in <partition>/lib64 or /lib, under
+        # relative_install_path when set (build/soong/cc/install.go).
+        relative = props.get("relative_install_path")
+        sub = "/" + relative.strip("/") if isinstance(relative, str) and relative else ""
+        for bits in bitnesses(props):
+            libdir = "lib64" if bits == "64" else "lib"
+            records.append(("0644", f"/{partition}/{libdir}{sub}/{stem}.so"))
     elif module_type == "runtime_resource_overlay":
         # Soong installs an RRO flat, as <partition>/overlay/<name>.apk, with an
         # optional theme subdirectory (build/soong/java/rro.go:210).

@@ -35,7 +35,8 @@ sources=$apps/apps.sources
 [ -f "$sources" ] || die "apps.sources is missing"
 for var in OBTAINIUM_REPO OBTAINIUM_ASSET_PATTERN OBTAINIUM_LICENSE_PATH \
     PACK_REPO PACK_ASSET_PATTERN PACK_LICENSE_PATH \
-    ARGOSY_REPO ARGOSY_ASSET_PATTERN ARGOSY_APP_ID; do
+    ARGOSY_REPO ARGOSY_ASSET_PATTERN ARGOSY_APP_ID \
+    SHIZUKU_REPO SHIZUKU_ASSET_PATTERN SHIZUKU_LICENSE_PATH SHIZUKU_NATIVE_LIBS; do
     has "$sources" "$var=" "apps.sources"
 done
 for absent in '_VERSION=' '_SHA256=' '_ASSET=' 'v1.7.5' 'v8.2.0'; do
@@ -121,7 +122,27 @@ for want in \
     'sub_dir: "default-permissions"' \
     'name: "obtainium-pack-source"' \
     'src: "resolved.pin"' \
-    'filename: "obtainium.pin"'; do
+    'filename: "obtainium.pin"' \
+    'name: "moe.shizuku.privileged.api"' \
+    'apk: "Shizuku.apk"' \
+    'filename: "Shizuku.apk"' \
+    'skip_preprocessed_apk_checks: true' \
+    'name: "shizuku_libadb"' \
+    'name: "shizuku_librish"' \
+    'name: "shizuku_libshizuku"' \
+    'stem: "libadb"' \
+    'stem: "librish"' \
+    'stem: "libshizuku"' \
+    'compile_multilib: "64"' \
+    'strip: {' \
+    'name: "astraloid-shizuku"' \
+    'src: "astraloid-shizuku.sh"' \
+    'init_rc: ["astraloid-shizuku.rc"]' \
+    'name: "default-permissions-shizuku"' \
+    'name: "privapp-permissions-shizuku"' \
+    'name: "Shizuku-LICENSE"' \
+    'name: "Shizuku-API-LICENSE"' \
+    'name: "Shizuku-NOTICE"'; do
     has "$bp" "$want" "Android.bp"
 done
 has "$bp" 'preprocessed: true' "Android.bp (targetSdk >= 30: Soong refuses a presigned APK without it)"
@@ -129,7 +150,11 @@ lacks "$bp" 'src: "obtainium.pin"' "Android.bp (the pin is resolved at build tim
 lacks "$bp" 'certificate:' "Android.bp (a presigned APK must not set a certificate)"
 lacks "$bp" 'platform_apis: true' "Android.bp (the app is not a platform app)"
 lacks "$bp" 'system_ext_specific: true' "Android.bp (the app is a product app)"
-lacks "$bp" 'privileged: true' "Android.bp (the app is unprivileged)"
+# Only Obtainium is unprivileged: Shizuku's manager must be a privileged app.
+# The check reads the Obtainium module block alone, never the whole file.
+lacks <(awk '/^android_app_import \{/ { block = "" } { block = block $0 "\n" }
+    /^\}/ { if (block ~ /name: "Obtainium"/) printf "%s", block }' "$bp") \
+    'privileged: true' "Android.bp (the Obtainium app is unprivileged)"
 if grep -Rin -e 'cocoon' "$apps"; then
     die "Cocoon must not be bundled in overlay/apps"
 fi
@@ -146,6 +171,7 @@ artifact=$(find "$apps" -type f \( -name '*.apk' -o -name '*.idsig' \
 [ -z "$artifact" ] || die "a fetched artifact is committed: $artifact"
 for fetched in Obtainium.apk Obtainium-LICENSE.txt \
     obtainium-emulation-pack.json emulation-pack-LICENSE.txt \
+    Shizuku.apk Shizuku-LICENSE.txt shizuku-libs \
     resolved.pin obtainium-source-offer.txt; do
     [ ! -e "$apps/$fetched" ] || die "$fetched must be resolved, not committed"
 done
@@ -161,6 +187,11 @@ for want in \
     'obtainium-emulation-pack-LICENSE' \
     'obtainium-source-offer' \
     'default-permissions-obtainium' \
+    'moe.shizuku.privileged.api' \
+    'shizuku_libadb' 'shizuku_librish' 'shizuku_libshizuku' \
+    'astraloid-shizuku' 'default-permissions-shizuku' 'privapp-permissions-shizuku' \
+    'Shizuku-LICENSE' 'Shizuku-API-LICENSE' 'Shizuku-NOTICE' \
+    'AstraloidShizukuTile' \
     "\$(call inherit-product, vendor/extra/apps/product.mk)"; do
     has "$frag" "$want" "overlay/apps/product.mk"
 done
@@ -202,7 +233,19 @@ printf 'fixture apk\n' > "$fixtures/Obtainium.apk"
 printf '{"apps":[{"id":"org.example.app"}],"settings":{}}\n' > "$fixtures/pack.json"
 printf 'fixture GPL text\n' > "$fixtures/obtainium-license.txt"
 printf 'fixture Unlicense text\n' > "$fixtures/pack-license.txt"
+printf 'fixture Apache text\n' > "$fixtures/shizuku-license.txt"
+# The Shizuku APK is a zip whose libraries sit under lib/<abi>/, as upstream ships them.
+python3 -I - "$fixtures/Shizuku.apk" <<'PY'
+import sys
+import zipfile
+
+with zipfile.ZipFile(sys.argv[1], "w") as archive:
+    for lib in ("libadb.so", "librish.so", "libshizuku.so"):
+        archive.writestr("lib/arm64-v8a/" + lib, b"\x7fELF fixture " + lib.encode())
+    archive.writestr("classes.dex", b"dex fixture")
+PY
 apk_sha=$(sha256sum "$fixtures/Obtainium.apk" | awk '{print $1}')
+shizuku_sha=$(sha256sum "$fixtures/Shizuku.apk" | awk '{print $1}')
 pack_sha=$(sha256sum "$fixtures/pack.json" | awk '{print $1}')
 printf '%s\n' "$apk_sha" > "$fixtures/apk.sha256"
 
@@ -211,6 +254,8 @@ pack_tag=v8.8.8
 arm_asset=app-arm64-v8a-release.apk
 x86_asset=app-x86_64-release.apk
 pack_asset=obtainium-emulation-pack-$pack_tag.json
+shizuku_tag=v9.9.9-thedjchi
+shizuku_asset=shizuku-$shizuku_tag.apk
 zero_sha=0000000000000000000000000000000000000000000000000000000000000000
 
 write_release() { # <out> <repo> <tag> <asset1> <sha1|-> <asset2> <sha2|-> <checksum|->
@@ -295,6 +340,12 @@ case $url in
         repo=${url#https://api.github.com/repos/}
         repo=${repo%%/contents/*}
         cp "$FIXTURE_DIR/contents-${repo//\//-}.json" "$out" ;;
+    *Shizuku*LICENSE*)
+        bump download
+        cp "$FIXTURE_DIR/shizuku-license.txt" "$out" ;;
+    *shizuku-*.apk)
+        bump download
+        cp "$FIXTURE_DIR/Shizuku.apk" "$out" ;;
     *Obtainium-Emulation-Pack*LICENSE*)
         bump download
         cp "$FIXTURE_DIR/pack-license.txt" "$out" ;;
@@ -328,7 +379,8 @@ run_resolver() { # <out> [abi]
 }
 
 run_fetch() { # <pin> <destination>
-    APPS_PIN=$1 CURL=$tmp/curl FIXTURE_DIR=$fixtures bash "$fetch" "$2"
+    APPS_PIN=$1 CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=arm64-v8a \
+        bash "$fetch" "$2"
 }
 
 reset_counts() { rm -f "$fixtures/api" "$fixtures/download"; }
@@ -339,6 +391,10 @@ write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
 write_release "$fixtures/release-RJNY-Obtainium-Emulation-Pack.json" \
     RJNY/Obtainium-Emulation-Pack "$pack_tag" "$pack_asset" "$pack_sha" \
     obtainium-emulation-pack-v0.0.0.json "$pack_sha" -
+write_release "$fixtures/release-thedjchi-Shizuku.json" thedjchi/Shizuku \
+    "$shizuku_tag" "$shizuku_asset" "$shizuku_sha" shizuku-debug.apk - -
+write_contents "$fixtures/contents-thedjchi-Shizuku.json" thedjchi/Shizuku \
+    "$shizuku_tag" "$fixtures/shizuku-license.txt" LICENSE
 argosy_tag=v7.7.7
 argosy_asset=argosy-$argosy_tag.apk
 argosy_sha=$(printf 'argosy fixture' | sha256sum | awk '{print $1}')
@@ -366,7 +422,7 @@ source "$tmp/pin"
 [ "$PACK_ASSET" = "$pack_asset" ] || die "wrong pack asset: $PACK_ASSET"
 [ "$PACK_SHA256" = "$pack_sha" ] || die "wrong pack digest: $PACK_SHA256"
 for var in OBTAINIUM_LICENSE_URL OBTAINIUM_LICENSE_SHA256 PACK_LICENSE_URL \
-    PACK_LICENSE_SHA256; do
+    PACK_LICENSE_SHA256 SHIZUKU_LICENSE_URL SHIZUKU_LICENSE_SHA256; do
     [ -n "${!var:-}" ] || die "the resolved pin does not define $var"
 done
 has "$tmp/resolve.log" \
@@ -375,6 +431,16 @@ has "$tmp/resolve.log" \
 has "$tmp/resolve.log" \
     "resolved RJNY/Obtainium-Emulation-Pack $pack_tag: $pack_asset sha256:$pack_sha" \
     "the build log (resolved pack version and digest)"
+# Shizuku: the fork's release, its universal asset name derived from the tag,
+# and the published digest.
+[ "$SHIZUKU_VERSION" = "$shizuku_tag" ] || die "wrong Shizuku tag: $SHIZUKU_VERSION"
+[ "$SHIZUKU_ASSET" = "$shizuku_asset" ] || die "wrong Shizuku asset: $SHIZUKU_ASSET"
+[ "$SHIZUKU_SHA256" = "$shizuku_sha" ] || die "wrong Shizuku digest: $SHIZUKU_SHA256"
+[ "$SHIZUKU_URL" = "https://github.com/thedjchi/Shizuku/releases/download/$shizuku_tag/$shizuku_asset" ] \
+    || die "wrong Shizuku URL: $SHIZUKU_URL"
+has "$tmp/resolve.log" \
+    "resolved thedjchi/Shizuku $shizuku_tag: $shizuku_asset sha256:$shizuku_sha" \
+    "the build log (resolved Shizuku version and digest)"
 # The listed RomM launcher: latest release and published digest, no license, no download.
 [ "$ARGOSY_VERSION" = "$argosy_tag" ] || die "wrong Argosy tag: $ARGOSY_VERSION"
 [ "$ARGOSY_ASSET" = "$argosy_asset" ] || die "wrong Argosy asset: $ARGOSY_ASSET"
@@ -398,16 +464,27 @@ expect_failure "API failure" "cannot resolve the latest release" \
 # Fetch with the resolved pin: four downloads, hashes checked, offer rendered.
 reset_counts
 run_fetch "$tmp/pin" "$tmp/dest" > "$tmp/fetch.log" 2>&1
-[ "$(count download)" = 4 ] || die "expected 4 downloads, got $(count download)"
+[ "$(count download)" = 6 ] || die "expected 6 downloads, got $(count download)"
 for pair in \
     "Obtainium.apk|$apk_sha" \
     "obtainium-emulation-pack.json|$pack_sha" \
     "Obtainium-LICENSE.txt|$(sha256sum "$fixtures/obtainium-license.txt" | awk '{print $1}')" \
-    "emulation-pack-LICENSE.txt|$(sha256sum "$fixtures/pack-license.txt" | awk '{print $1}')"; do
+    "emulation-pack-LICENSE.txt|$(sha256sum "$fixtures/pack-license.txt" | awk '{print $1}')" \
+    "Shizuku.apk|$shizuku_sha" \
+    "Shizuku-LICENSE.txt|$(sha256sum "$fixtures/shizuku-license.txt" | awk '{print $1}')"; do
     IFS='|' read -r name want <<< "$pair"
     got=$(sha256sum "$tmp/dest/$name" | awk '{print $1}')
     [ "$got" = "$want" ] || die "$name: expected $want, got $got"
 done
+# The three server libraries are extracted from the verified APK for the target
+# ABI, with fixed names the init script and the Soong modules rely on.
+for lib in libadb.so librish.so libshizuku.so; do
+    [ -f "$tmp/dest/shizuku-libs/$lib" ] || die "the fetch did not extract $lib"
+done
+[ "$(find "$tmp/dest/shizuku-libs" -type f | wc -l)" = 3 ] \
+    || die "the fetch extracted more than the three server libraries"
+has "$tmp/fetch.log" "resolved: Shizuku $shizuku_tag sha256:$shizuku_sha" \
+    "the fetch log (resolved Shizuku version and digest)"
 [ -f "$tmp/dest/apps/org.example.app.json" ] || die "the fetch did not split the pack per app"
 argosy_entry=$tmp/dest/apps/com.nendo.argosy.json
 [ -f "$argosy_entry" ] || die "the fetch did not list Argosy"
@@ -436,7 +513,7 @@ APPS_SOURCES=$sources CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=arm64-v8a \
 
 # A build from an earlier pin records it for Soong, as a resolving build does.
 APPS_PIN=$tmp/dest-auto/resolved.pin CURL=$tmp/curl FIXTURE_DIR=$fixtures \
-    bash "$fetch" "$tmp/dest-pinned" > /dev/null
+    APPS_ABI=arm64-v8a bash "$fetch" "$tmp/dest-pinned" > /dev/null
 cmp "$tmp/dest-auto/resolved.pin" "$tmp/dest-pinned/resolved.pin" \
     || die "a fetch from APPS_PIN wrote no resolved.pin"
 
@@ -462,7 +539,7 @@ run_resolver "$tmp/pin-checksum" > /dev/null
 [ "$(sed -n 's/^OBTAINIUM_SHA256=//p' "$tmp/pin-checksum")" = "$apk_sha" ] \
     || die "the checksum file was not used"
 run_fetch "$tmp/pin-checksum" "$tmp/dest-checksum" > /dev/null
-[ "$(count download)" = 5 ] || die "expected 5 downloads (checksum file included)"
+[ "$(count download)" = 7 ] || die "expected 7 downloads (checksum file included)"
 
 printf 'not-a-hash\n' > "$fixtures/apk.sha256"
 expect_failure "malformed checksum file" "no SHA-256" \
@@ -474,6 +551,40 @@ run_resolver "$tmp/pin-wrongsum" > /dev/null
 expect_failure "wrong checksum file" "checksum mismatch" \
     env APPS_PIN="$tmp/pin-wrongsum" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
     bash "$fetch" "$tmp/dest-wrongsum"
+
+# A Shizuku APK that carries no library for the target ABI, or misses one of the
+# three the server loads, stops the build instead of shipping a server that
+# cannot start. The fixture is rewritten and its digest written into the pin.
+cp "$fixtures/Shizuku.apk" "$tmp/Shizuku.apk"
+rewrite_shizuku_apk() { # <member>...
+    python3 -I - "$fixtures/Shizuku.apk" "$@" <<'PY'
+import sys
+import zipfile
+
+out, *members = sys.argv[1:]
+with zipfile.ZipFile(out, "w") as archive:
+    for member in members:
+        archive.writestr(member, b"\x7fELF fixture")
+PY
+}
+pin_with_shizuku_sha() { # <out>
+    local sha
+    sha=$(sha256sum "$fixtures/Shizuku.apk" | awk '{print $1}')
+    sed "s/^SHIZUKU_SHA256=.*/SHIZUKU_SHA256=$sha/" "$tmp/pin" > "$1"
+}
+rewrite_shizuku_apk lib/x86_64/libadb.so lib/x86_64/librish.so lib/x86_64/libshizuku.so
+pin_with_shizuku_sha "$tmp/pin-noabi-libs"
+expect_failure "Shizuku libraries for another ABI" \
+    "no native library for ABI arm64-v8a" \
+    env APPS_PIN="$tmp/pin-noabi-libs" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$fetch" "$tmp/dest-noabi-libs"
+rewrite_shizuku_apk lib/arm64-v8a/libadb.so lib/arm64-v8a/librish.so
+pin_with_shizuku_sha "$tmp/pin-missing-lib"
+expect_failure "Shizuku library missing from the APK" \
+    "does not ship libshizuku.so for ABI arm64-v8a" \
+    env APPS_PIN="$tmp/pin-missing-lib" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$fetch" "$tmp/dest-missing-lib"
+cp "$tmp/Shizuku.apk" "$fixtures/Shizuku.apk"
 
 # No digest and no checksum file: the resolver refuses instead of trusting it.
 write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
