@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MPL-2.0
+# Runner probe (tk-59d5b3, temporary): answers whether a self-hosted runner is assigned to this
+# repository at all. It matches any self-hosted runner, so a runner that takes it but not the
+# rom job of build.yml shows a label mismatch; a probe left queued shows a runner that is not
+# assigned to the repository. Manual dispatch only, never pull_request. Delete once answered.
+name: runner-probe
+"on":
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: self-hosted
+    timeout-minutes: 5
+    steps:
+      - name: Report the runner
+        run: |
+          printf 'name=%s os=%s arch=%s\n' "$RUNNER_NAME" "$RUNNER_OS" "$RUNNER_ARCH"
