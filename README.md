@@ -25,13 +25,17 @@ Every feature carries one of two labels. They are not decoration.
 - **Built in the ROM source**: the files named next to it are in this repository,
   are wired into the product and are covered by the host tests
   (`bash tests/test.sh`). It was not necessarily built into an image or run.
-- **Verified on the console**: the feature was run on an AYN Thor from a build of
-  this tree and the result was recorded in `docs/`. A mechanism proven with a test
-  overlay pushed to the console stays "built" until a build of this tree runs it. At
-  the time of writing no feature is in this state. Every
-  page of `docs/` that describes a feature ends with a list of what was not run on a
-  device, and the entries below follow it. A feature that was never run on the
-  console is written **built, not yet verified on device**.
+- **Verified on the console**: the feature ran on an AYN Thor with code from this
+  tree and the result is recorded in `docs/`. The evidence is named where it is
+  used: a ROM image built from this tree (ROM `c02e22c`, 2026-12-12) or the module
+  built from this tree and pushed with `./astraloid deploy` onto that ROM. A
+  mechanism proven only with a test overlay pushed by hand stays "built". At the
+  time of writing, the wallpaper offset, the first-boot palette seed with the
+  wizard colours, the assistant running without its previous crash, its
+  notification behaviour and the brightness of both panels are in this state;
+  everything else is written **built, not yet verified on device**. Every page of
+  `docs/` that describes a feature ends with a list of what was not run on a
+  device, and the entries below follow it.
 
 ## Comparison
 
@@ -40,21 +44,21 @@ It does not mean the stock ROM lacks the feature.
 
 | | Stock AYN ROM | Plain LineageOS (odin2thor) | Astraloid | Status |
 | --- | --- | --- | --- | --- |
-| Bottom screen control app (Thor Assistant) | AYN userspace reacts to the `dual_screen_*`, fan and LED settings (`LINEAGE-BASELINE.md`) | No AYN app besides `org.lineageos.settings.ayn` (AynParts) (`LINEAGE-BASELINE.md`) | `overlay/thor-assistant`, system app, no su, no root | built, not yet verified on device |
+| Bottom screen control app (Thor Assistant) | AYN userspace reacts to the `dual_screen_*`, fan and LED settings (`LINEAGE-BASELINE.md`) | No AYN app besides `org.lineageos.settings.ayn` (AynParts) (`LINEAGE-BASELINE.md`) | `overlay/thor-assistant`, system app, no su, no root | the app ran on the console without its previous crash (module pushed); its other controls built, not yet verified on device |
 | Stick LEDs, backlights, fan from the app | Not documented | Nodes exist (`/sys/class/leds`, `pwm1`, backlights) but nothing drives them | `overlay/hardware/thor-hardware`, supplementary group, SELinux policy in `overlay/sepolicy` | built, not yet verified on device |
 | Gamepad remap and touch mapping per game | Stock touch injection through `/dev/rstouch` (what the module assumed) | `/dev/rstouch` absent; the module's mapping broke (`LINEAGE-BASELINE.md`) | `overlay/input` (`thor-inputd`, `thor-input`) on `uinput`, mirrors the real gamepad | built, not yet verified on device |
 | Performance governor | Not documented | Default governors; idle CPU floors and GPU 680 MHz awake measured in `LINEAGE-BASELINE.md` | `overlay/performance` (`astraloid-perfd`), port of the module governor | built, not yet verified on device |
 | OLED pixel shift | Not documented | None (`config_enableBurnInProtection` is false, `docs/pixel-shift.md`) | `overlay/pixel-shift`, service in system_server | built, not yet verified on device |
 | Top screen is the primary display | Top, "stock AYN behaviour" (`docs/Handoff-Decisions.md`) | Top is the default display, the bottom one hosts its own launcher (`docs/Technique-Displays.md`) | Not changed: the cause of "the bottom feels primary" is not proven (`docs/Technique-Displays.md`) | open |
 | Launch menu for top or bottom screen | Not documented | None | Long press entries "Top screen" / "Bottom screen" (`overlay/branding/launcher/screen-choice.patch`) | built, not yet verified on device |
-| Wallpaper centred on the bottom screen | Not documented | Offset defaults to the left edge on display 1 (`docs/branding.md`) | `overlay/branding/framework/wallpaper-offset.patch` | built, not yet verified on device |
+| Wallpaper centred on the bottom screen | Not documented | Offset defaults to the left edge on display 1 (`docs/branding.md`) | `overlay/branding/framework/wallpaper-offset.patch` | verified on the console, ROM `c02e22c` |
 | Preinstalled Obtainium and emulation pack | Not documented | None | `overlay/apps` (latest release resolved at build time, checksum verified) | built, not yet verified on device |
 | Argosy launcher preinstalled | Not documented | None | Entry in the Obtainium list, resolved to the latest stable release at build time (`overlay/apps/apps.sources`, `docs/apps.md`); the APK is fetched and verified by Obtainium on the device | built, not yet verified on device |
-| First-boot wizard | Not documented | LineageOS wizard, upstream colours, diagnostics page | `overlay/branding/setupwizard` and `overlay/branding/diagnostics`: Astraloid name, logo and colours, no diagnostics page, opens Obtainium at the end (`overlay/apps/setupwizard.patch`) | built, not yet verified on device |
+| First-boot wizard | Not documented | LineageOS wizard, upstream colours, diagnostics page | `overlay/branding/setupwizard` and `overlay/branding/diagnostics`: Astraloid name, logo and colours, no diagnostics page, opens Obtainium at the end (`overlay/apps/setupwizard.patch`) | palette seed and wizard colours verified on the console (module pushed); the rest built, not yet verified on device |
 | Boot animation | Not documented | LineageOS animation | `overlay/branding/bootanimation.zip` | built, not yet verified on device |
 | Recovery | Not documented | LineageOS recovery | Branded recovery and LED colour (`overlay/branding/recovery`) | built, not yet verified on device |
 | Root needed for the Thor features | Magisk module (`thor-module`) | Magisk module, many parts broken | No | by construction, see `docs/hardware.md` |
-| Charging limit | Not documented | Native: `vendor.lineage.health.IChargingControl` on `charging_enabled` (`docs/charging.md`) | None added: the module's ACC 70-75 configuration was dropped by the owner and `overlay/module-parity` sets no charging default; LineageOS keeps its own defaults (tk-bec8e5) | documented |
+| Charging limit | Not documented | Native: `vendor.lineage.health.IChargingControl` on `charging_enabled` (`docs/charging.md`) | None added: the module's ACC 70-75 configuration was dropped by the owner and `overlay/module-parity` sets no charging default; LineageOS keeps its own defaults (tk-bec8e5) | documented; the LineageOS control was observed on the console (`dumpsys lineagehealth`) |
 | Install prerequisite | Not documented | Not documented | The Thor needs the firmware of an Android 13 stock version before flashing (`docs/install.md`, "Before you start") | documented |
 | Updates from the console | Not documented | LineageOS Updater channel (not documented in this repository) | OTA feed and signed release publishing are implemented and prepared in CI (`scripts/ota-feed.sh`, `docs/Technique-OTA.md`); publishing stays disabled until the owner enables it and provides the release keys, no release was published, and builds use public AOSP test keys | open, owner decision |
 | Up to date with upstream | Vendor updates | Official nightlies | Weekly scheduled build on `lineage-24.0` (`.github/workflows/build.yml`) | CI, see below |
@@ -67,7 +71,10 @@ It does not mean the stock ROM lacks the feature.
 with a React UI built during the ROM build (`overlay/thor-assistant/ui`). It runs at a normal
 app UID and receives hardware access through the `system_ext_astraloid_hw` group
 (`overlay/thor-assistant/permissions/astraloid-hardware-gid.xml`, `docs/hardware.md`); no su binary is used.
-Status of everything in this section: built, not yet verified on device.
+Status: the app ran on the console without its previous crash, its brightness control on both panels worked,
+and with the notification permission revoked the service kept running with no notification
+(module built from this tree and pushed, `docs/Handoff-Rapport.md`, 2026-12-11); every other control is
+built, not yet verified on device.
 
 - Controls: display mode dual, top or bottom; focus lock auto, top or bottom; dark, light or system
   theme; 60 or 120 Hz refresh rate; controller style Nintendo, Xbox or mouse; trigger mode normal or arrow
@@ -86,8 +93,15 @@ Status of everything in this section: built, not yet verified on device.
 - Screensaver: `overlay/thor-dream` ("Thor Screen Shield"), enabled by default through a resource overlay
   (`overlay/defaults`, `docs/defaults.md`).
 
-Known open bug, not fixed in this tree: the assistant crashed on the console with the previous system-UID
-design (`docs/Handoff-Current-State.md`, tk-d67422). The UID design in this tree is the fix; it is untested.
+The assistant crashed on the console with the previous system-UID design
+(`docs/Handoff-Current-State.md`, tk-d67422). The normal-UID design in this tree is
+the fix, and the console ran that build after a reboot with no crash
+(`docs/Handoff-Rapport.md`, 2026-12-11). The app asks for no notification
+permission, as the module did (`overlay/thor-assistant/AndroidManifest.xml`); with
+the permission revoked on the console the service kept running and no notification
+was recorded (`docs/Handoff-Rapport.md`, same day). The LED, fan, trigger and FPS
+paths still need a ROM built with the hardware group and its policy
+(`docs/Handoff-Rapport.md`, 2026-12-11).
 
 ### Performance governor
 
@@ -112,7 +126,8 @@ of radius 4 px on every real panel, and returns to (0, 0) on shutdown, with no n
   screen (`overlay/branding/launcher/screen-choice.patch`, `docs/Technique-Displays.md`). Built, not yet verified
   on device; moving an already running task is not covered.
 - The default wallpaper is centred on the bottom screen (`overlay/branding/framework/wallpaper-offset.patch`,
-  `docs/branding.md`). Built, not yet verified on device.
+  `docs/branding.md`). Verified on the console in ROM `c02e22c`: `dumpsys window wallpaper`
+  reports `mWallpaperX=0.5` on display 1 and the logo sits at the panel centre.
 - Open: making the top screen the primary one in practice. The framework already treats it as the default display;
   what makes the bottom feel primary is not proven, so nothing was changed (`docs/Technique-Displays.md`).
 
@@ -135,7 +150,9 @@ from `overlay/apps/apps.sources`, and Obtainium's notification permission is gra
 - Default wallpaper (`overlay/branding/wallpaper`), boot animation (`overlay/branding/bootanimation.zip`, 1920 x 1080,
   225 frames) and branded recovery with a blue LED (`overlay/branding/recovery`).
 - Names are overridden in the default locale only; translated locales still show the upstream wording
-  (`docs/branding.md`). Status: built, not yet verified on device. `scripts/check-product.sh` checks the built tree.
+  (`docs/branding.md`). Status: the wizard colours, the first-boot palette seed and the wallpaper were
+  seen on the console (`docs/branding.md`); the boot animation, the recovery and the translated-locale
+  names are built, not yet verified on device. `scripts/check-product.sh` checks the built tree.
 
 ### Defaults and module parity
 
@@ -143,14 +160,17 @@ Restored from the module as first-boot defaults that a user change is never over
 lock screen off, Wi-Fi scan throttling off, and a debloat list (`overlay/module-parity`, `docs/defaults.md`). The
 lock screen is off by default, as in the module: this is a security trade-off. The first-boot Material You palette is
 seeded from the Astraloid wallpaper, not the LineageOS teal, so the wizard and system UI open in the Astraloid colours
-(`overlay/defaults`, `docs/branding.md`, tk-2fa174). Swappiness is set after the vendor script (`overlay/defaults`).
-Status: built, not yet verified on device.
+(`overlay/defaults`, `docs/branding.md`, tk-2fa174); the seed was verified on the console with the module pushed.
+Swappiness is set after the vendor script (`overlay/defaults`).
+Status: the palette seed verified on the console (`docs/branding.md`); the other defaults and the swappiness action
+are built, not yet verified on device.
 
 ### Charging control
 
 LineageOS already provides it on the Thor through its health HAL; Astraloid adds no daemon and sets no default
 limit. The sources are recorded so that a device-tree change that drops it is noticed (`docs/charging.md`).
-Settings > Battery uses it. Status: checked against the sources, not yet verified on device.
+Settings > Battery uses it. Status: LineageOS's control was observed on the console (`dumpsys lineagehealth`,
+`docs/charging.md`); Astraloid adds no default and no daemon.
 
 ### Rolling release and CI
 
@@ -161,7 +181,12 @@ releases are described in `docs/Technique-OTA.md` and are not part of this tree;
 
 ## Not done
 
-- Nothing above was run on a console from a build of this tree.
+- Most of the above was not run on a console. What was: the wallpaper offset (ROM
+  `c02e22c`), and, with the module built from this tree and pushed, the first-boot
+  palette and wizard colours, the assistant without its previous crash, its
+  notification behaviour and the brightness of both panels (`docs/branding.md`,
+  `docs/Handoff-Rapport.md`). The LED, fan, trigger, pixel-shift, governor,
+  Obtainium and OTA paths were not run on a device.
 - No release has been published: OTA publishing is implemented but disabled until the owner enables it and puts
   the release keys on the runner; the top screen as practical primary screen is open.
 - Items the module did that were deliberately not ported are listed in `docs/defaults.md`, "Not ported".
