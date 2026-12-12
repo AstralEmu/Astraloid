@@ -169,16 +169,21 @@ open_apps_after_setup() { # <repository> <tree>
 restore_appdata_neverallows() { # <tree>
     [ -e "$1/system/sepolicy/.git" ] || return 0
     git -C "$1/system/sepolicy" checkout -q -- private/domain.te private/mlstrustedsubject.te \
-        public/attributes \
+        private/file_contexts \
         || die "cannot restore the system/sepolicy files the app-data exemption patches"
+    # The patch also creates a file, which checkout cannot remove.
+    git -C "$1/system/sepolicy" clean -q -f -- private/astraloid_applist.te \
+        || die "cannot remove the system/sepolicy private policy file the app-data exemption creates"
 }
 
 # Obtainium's preferences live in app_data_file, which the platform neverallows reserve to app
 # domains. The prefs helper runs at Obtainium's UID and creates the file with the data directory's
-# own context, so only those neverallows stand in its way. The patch exempts a public attribute,
-# because the platform policy cannot name the system_ext type; the compromise docs/apps.md records.
-# A patch that no longer applies stops the build rather than ship a ROM where the helper is denied
-# at runtime.
+# own context, so only those neverallows stand in its way. The patch declares the domain in the
+# platform private policy, which the frozen public API does not cover, and names that single type
+# in the eight app-data neverallows: a system_ext type cannot be named there, and a new public
+# attribute fails se_freeze_test. The relabel neverallow and the public API stay untouched; the
+# compromise docs/apps.md records. A patch that no longer applies stops the build rather than ship
+# a ROM where the helper is denied at runtime.
 patch_appdata_neverallows() { # <repository> <tree>
     [ -e "$2/system/sepolicy/.git" ] || die "system/sepolicy is missing from $2: the sync did not complete"
     restore_appdata_neverallows "$2"

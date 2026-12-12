@@ -5,25 +5,81 @@
 # runs at the app's UID and takes the data directory's own context, but the
 # platform neverallows reserve app_data_file to app domains.
 #
-# The platform policy cannot name a type of the system_ext policy (checkpolicy:
-# "unknown type astraloid_applist" in plat_sepolicy.cil, ROM run 49000728453),
-# so the patch declares one public attribute and exempts it in the five
-# app-data neverallows of private/domain.te and the three of
-# private/mlstrustedsubject.te (the helper is also mlstrustedsubject, so it may
-# take the directory's MLS categories). overlay/sepolicy/astraloid_applist.te
-# attaches the attribute to that single domain: no other subject is affected.
-# The class-wide alternative, exempting mlstrustedsubject, was measured to open
-# the same allows to every trusted subject. The relabel rules are untouched: the
-# helper only sets a creation context. docs/apps.md records the compromise.
+# The domain is platform private policy: private is outside the frozen public
+# API, so the type is declared here and the neverallows name it. Two earlier
+# routes were proven wrong: a type of the system_ext policy cannot be named by
+# the platform policy (checkpolicy: "unknown type astraloid_applist", ROM run
+# 49000728453), and a new public attribute fails se_freeze_test (ROM run
+# 49014954662). Only this one domain is exempt and the relabel neverallow stays
+# in force; docs/apps.md records the route.
+diff --git a/private/astraloid_applist.te b/private/astraloid_applist.te
+new file mode 100644
+index 0000000..4245dc1
+--- /dev/null
++++ b/private/astraloid_applist.te
+@@ -0,0 +1,53 @@
++# SPDX-License-Identifier: MPL-2.0
++# Boot helpers for Obtainium: the app list (overlay/apps/applist) and the
++# private preferences (overlay/apps/prefs).
++#
++# Created by overlay/apps/sepolicy/domain-applist.patch: the domain is platform
++# private policy, which the frozen public API does not cover, so the app-data
++# neverallows can name it. Two earlier routes were proven wrong: a system_ext
++# type cannot be named by the platform policy (checkpolicy: "unknown type
++# astraloid_applist", ROM run 49000728453), and a new public attribute fails
++# se_freeze_test (ROM run 49014954662).
++
++# coredomain: both are system_file_type (system_ext).
++type astraloid_applist, domain, coredomain;
++type astraloid_applist_exec, exec_type, file_type, system_file_type;
++
++init_daemon_domain(astraloid_applist)
++
++# The interpreter and the toybox commands (stat, mkdir, chmod, chown, cp, mv, grep).
++allow astraloid_applist shell_exec:file rx_file_perms;
++allow astraloid_applist toolbox_exec:file rx_file_perms;
++
++# The app entries under /product/etc.
++allow astraloid_applist system_file:dir r_dir_perms;
++allow astraloid_applist system_file:file r_file_perms;
++
++# Obtainium's UID, from /data/system/packages.list.
++allow astraloid_applist system_data_file:dir search;
++allow astraloid_applist packages_list_file:file r_file_perms;
++
++# Internal storage: Android/data/<package>/files/app_data.
++allow astraloid_applist media_rw_data_file:dir create_dir_perms;
++allow astraloid_applist media_rw_data_file:file create_file_perms;
++
++# Hand the created entries to Obtainium's UID.
++allow astraloid_applist self:capability chown;
++
++# Obtainium's shared_prefs live in its private data, which the platform
++# neverallows reserve to app domains. The prefs helper runs at Obtainium's UID,
++# so no DAC override is needed, and takes the data directory's SELinux context:
++# the file it creates then carries the app's own MLS categories, without which
++# the app's later SharedPreferences write would be denied by MLS. fscreate is
++# creation only, not a relabel of an existing file.
++typeattribute astraloid_applist mlstrustedsubject;
++# The eight app-data neverallows name this type directly, so only this domain is
++# exempt; the relabel neverallow still applies, and no public type or attribute
++# is added.
++allow astraloid_applist self:process setfscreate;
++allow astraloid_applist self:capability { setuid setgid };
++allow astraloid_applist app_data_file:dir create_dir_perms;
++allow astraloid_applist app_data_file:dir getattr;
++allow astraloid_applist app_data_file:file {
++    create open read write getattr setattr rename unlink
++};
 diff --git a/private/domain.te b/private/domain.te
-index 7d5869e..4745212 100644
+index 7d5869e..817230e 100644
 --- a/private/domain.te
 +++ b/private/domain.te
 @@ -1768,6 +1768,7 @@ neverallow {
    -appdomain
    -artd # compile secondary dex files
    -installd # creation of sandbox
-+  -astraloid_applist_trusted
++  -astraloid_applist
  } {
    privapp_data_file
    app_data_file
@@ -31,7 +87,7 @@ index 7d5869e..4745212 100644
    -system_server
    -zygote
    -zygote_next
-+  -astraloid_applist_trusted
++  -astraloid_applist
  } {
    privapp_data_file
    app_data_file
@@ -39,7 +95,7 @@ index 7d5869e..4745212 100644
    -artd # compile secondary dex files
    -installd
    -rs # spawned by appdomain, so carryover the exception above
-+  -astraloid_applist_trusted
++  -astraloid_applist
  } {
    privapp_data_file
    app_data_file
@@ -47,7 +103,7 @@ index 7d5869e..4745212 100644
    -artd # compile secondary dex files
    -installd
    -rs # spawned by appdomain, so carryover the exception above
-+  -astraloid_applist_trusted
++  -astraloid_applist
  } {
    privapp_data_file
    app_data_file
@@ -55,19 +111,29 @@ index 7d5869e..4745212 100644
    -appdomain
    -artd # compile secondary dex files
    -installd # creation of sandbox
-+  -astraloid_applist_trusted
++  -astraloid_applist
  } {
    privapp_data_file
    app_data_file
+diff --git a/private/file_contexts b/private/file_contexts
+index 56977a1..574887b 100644
+--- a/private/file_contexts
++++ b/private/file_contexts
+@@ -1001,3 +1001,5 @@
+ #############################
+ # For casefolding_remover
+ /system/bin/casefolding_remover u:object_r:casefolding_remover_exec:s0
++/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0
++/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0
 diff --git a/private/mlstrustedsubject.te b/private/mlstrustedsubject.te
-index 0a40afd..0c5c5cd 100644
+index 0a40afd..86a8ba0 100644
 --- a/private/mlstrustedsubject.te
 +++ b/private/mlstrustedsubject.te
 @@ -6,6 +6,7 @@
  
  neverallow {
    mlstrustedsubject
-+  -astraloid_applist_trusted
++  -astraloid_applist
    -artd # compile secondary dex files
    -installd
    -mediaprovider_app
@@ -75,7 +141,7 @@ index 0a40afd..0c5c5cd 100644
  
  neverallow {
    mlstrustedsubject
-+  -astraloid_applist_trusted
++  -astraloid_applist
    -artd # compile secondary dex files
    -installd
    -mediaprovider_app
@@ -83,24 +149,7 @@ index 0a40afd..0c5c5cd 100644
  
  neverallow {
    mlstrustedsubject
-+  -astraloid_applist_trusted
++  -astraloid_applist
    -artd # compile secondary dex files
    -installd
    -mediaprovider_app
-diff --git a/public/attributes b/public/attributes
-index 68b7792..954018a 100644
---- a/public/attributes
-+++ b/public/attributes
-@@ -196,6 +196,12 @@ attribute hal_service_type;
- # i.e. processes that can read up and write down.
- attribute mlstrustedsubject;
- 
-+# Astraloid: the Obtainium preferences helper writes inside another app's
-+# private data. Its type lives in the system_ext policy, which the platform
-+# policy cannot name, so the app-data neverallows exempt this public attribute
-+# and the system_ext policy attaches it to the helper's domain.
-+attribute astraloid_applist_trusted;
-+
- # All types that can override MLS restrictions.
- # i.e. files that can be read by lower and written by higher
- attribute mlstrustedobject;
