@@ -172,8 +172,11 @@ open_apps_after_setup() { # <repository> <tree>
 # repo sync refuses to update a project with local changes.
 restore_appdata_neverallows() { # <tree>
     [ -e "$1/system/sepolicy/.git" ] || return 0
+    # public/attributes is not touched by the current patch, but a build that ran an
+    # older revision of it left the file modified in the persistent tree (ROM run
+    # 49026611165 failed se_freeze_test on exactly that leftover).
     git -C "$1/system/sepolicy" checkout -q -- private/domain.te private/mlstrustedsubject.te \
-        private/file_contexts \
+        private/file_contexts public/attributes \
         || die "cannot restore the system/sepolicy files the app-data exemption patches"
     # The patch also creates a file, which checkout cannot remove.
     git -C "$1/system/sepolicy" clean -q -f -- private/astraloid_applist.te \
