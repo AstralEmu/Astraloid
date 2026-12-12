@@ -11,7 +11,9 @@ PRODUCT_PACKAGES += \
     obtainium-source-offer \
     default-permissions-obtainium \
     obtainium-pack-source \
-    astraloid-applist
+    obtainium-prefs \
+    astraloid-applist \
+    astraloid-obtainium-prefs
 
 # One JSON per app of the pack, split by fetch-apps.sh; the boot script copies
 # them into Obtainium's list. The ids are known only once the pack is fetched.
