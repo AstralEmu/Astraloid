@@ -103,6 +103,7 @@ do_build() {
         || write_synced_manifest /tree /tree/.repo/astraloid-synced.xml
     verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
     brand_recovery /astraloid /tree
+    refresh_bootanimation /astraloid /tree
     patch_launcher /astraloid /tree
     remove_diagnostics /astraloid /tree
     patch_wallpaper_offset /astraloid /tree

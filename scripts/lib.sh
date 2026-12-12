@@ -58,6 +58,23 @@ apply_overlay() { # <repository> <tree>
     rsync -a --delete "$1/overlay/" "$2/vendor/extra/"
 }
 
+# The generator of the upstream boot animation copies TARGET_BOOTANIMATION through its command
+# line only: the file is no input of the build rule, so an incremental build never regenerates the
+# animation when only its content changed (run 48912463576 shipped the previous one). The
+# generated copy is removed when the content of ours differs from the one built last time.
+refresh_bootanimation() { # <repository> <tree>
+    local source=$1/overlay/branding/bootanimation.zip stamp=$2/out/.astraloid-bootanimation.sha256 sum
+    [ -f "$source" ] || die "overlay/branding/bootanimation.zip is missing from $1"
+    sum=$(sha256sum -- "$source" | cut -d' ' -f1) || die "cannot hash $source"
+    if [ -f "$stamp" ] && [ "$(cat -- "$stamp")" = "$sum" ]; then
+        return 0
+    fi
+    rm -rf -- "$2/out/soong/.intermediates/vendor/lineage/bootanimation" \
+        || die "cannot remove the generated boot animation of $2"
+    mkdir -p "$2/out" || die "cannot create $2/out"
+    printf '%s\n' "$sum" > "$stamp" || die "cannot write $stamp"
+}
+
 # Undo the recovery branding: repo sync refuses to update a project with local changes.
 restore_recovery() { # <tree>
     if [ -e "$1/hardware/ayn/.git" ]; then

@@ -257,6 +257,29 @@ done
     has "$root/scripts/in-container.sh" 'patch_launcher /astraloid /tree' 'build patches the launcher'
 )
 
+# Boot animation refresh: the generated copy of upstream is dropped when ours changed, kept otherwise.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    has "$root/scripts/in-container.sh" 'refresh_bootanimation /astraloid /tree' 'in-container.sh'
+    anim=$tmp/anim
+    gen=$anim/tree/out/soong/.intermediates/vendor/lineage/bootanimation/gen
+    mkdir -p "$anim/repo/overlay/branding" "$gen"
+    printf 'first\n' > "$anim/repo/overlay/branding/bootanimation.zip"
+    printf 'old\n' > "$gen/bootanimation.zip"
+    refresh_bootanimation "$anim/repo" "$anim/tree"
+    [ ! -e "$gen/bootanimation.zip" ] || die 'the generated animation survived a first build'
+    mkdir -p "$gen"
+    printf 'kept\n' > "$gen/bootanimation.zip"
+    refresh_bootanimation "$anim/repo" "$anim/tree"
+    [ "$(cat "$gen/bootanimation.zip")" = kept ] || die 'an unchanged animation was regenerated'
+    printf 'second\n' > "$anim/repo/overlay/branding/bootanimation.zip"
+    refresh_bootanimation "$anim/repo" "$anim/tree"
+    [ ! -e "$gen/bootanimation.zip" ] || die 'a changed animation did not invalidate the generated copy'
+    rm "$anim/repo/overlay/branding/bootanimation.zip"
+    if (refresh_bootanimation "$anim/repo" "$anim/tree") 2>/dev/null; then die 'a missing animation was accepted'; fi
+)
+
 # Wallpaper offset: centred on a secondary display, applied on a git checkout, repeatable,
 # undone before a sync, loud when stale.
 (
