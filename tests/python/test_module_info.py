@@ -64,9 +64,7 @@ android_app {
     )
     write_file(repo / "overlay/other/other.rc", "service other /system/bin/other\n    class core\n")
     write_file(repo / "overlay/tool/Android.bp", 'cc_binary { name: "Tool" }')
-    write_file(
-        repo / "overlay/theme/Android.bp", 'runtime_resource_overlay { name: "Theme" }'
-    )
+    write_file(repo / "overlay/theme/Android.bp", 'runtime_resource_overlay { name: "Theme" }')
     write_file(
         repo / "overlay/manager/Android.bp",
         """
