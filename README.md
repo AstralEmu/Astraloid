@@ -25,8 +25,10 @@ Every feature carries one of two labels. They are not decoration.
 - **Built in the ROM source**: the files named next to it are in this repository,
   are wired into the product and are covered by the host tests
   (`bash tests/test.sh`). It was not necessarily built into an image or run.
-- **Verified on the console**: the feature was run on an AYN Thor and the result
-  was recorded in `docs/`. At the time of writing no feature is in this state. Every
+- **Verified on the console**: the feature was run on an AYN Thor from a build of
+  this tree and the result was recorded in `docs/`. A mechanism proven with a test
+  overlay pushed to the console stays "built" until a build of this tree runs it. At
+  the time of writing no feature is in this state. Every
   page of `docs/` that describes a feature ends with a list of what was not run on a
   device, and the entries below follow it. A feature that was never run on the
   console is written **built, not yet verified on device**.
@@ -52,9 +54,9 @@ It does not mean the stock ROM lacks the feature.
 | Boot animation | Not documented | LineageOS animation | `overlay/branding/bootanimation.zip` | built, not yet verified on device |
 | Recovery | Not documented | LineageOS recovery | Branded recovery and LED colour (`overlay/branding/recovery`) | built, not yet verified on device |
 | Root needed for the Thor features | Magisk module (`thor-module`) | Magisk module, many parts broken | No | by construction, see `docs/hardware.md` |
-| Charging limit | Not documented | Native: `vendor.lineage.health.IChargingControl` on `charging_enabled` (`docs/charging.md`) | Same LineageOS feature; limit 75 / recharge margin 5 as a first-boot default (`overlay/module-parity`) | built, not yet verified on device |
+| Charging limit | Not documented | Native: `vendor.lineage.health.IChargingControl` on `charging_enabled` (`docs/charging.md`) | None added: the module's ACC 70-75 configuration was dropped by the owner and `overlay/module-parity` sets no charging default; LineageOS keeps its own defaults (tk-bec8e5) | documented |
 | Install prerequisite | Not documented | Not documented | The Thor needs the firmware of an Android 13 stock version before flashing (`docs/install.md`, "Before you start") | documented |
-| Updates from the console | Not documented | LineageOS Updater channel (not documented in this repository) | None yet: no OTA channel and no release signing in this tree (`docs/Technique-OTA.md`); builds use public AOSP test keys, development only | open |
+| Updates from the console | Not documented | LineageOS Updater channel (not documented in this repository) | OTA feed and signed release publishing are implemented and prepared in CI (`scripts/ota-feed.sh`, `docs/Technique-OTA.md`); publishing stays disabled until the owner enables it and provides the release keys, no release was published, and builds use public AOSP test keys | open, owner decision |
 | Up to date with upstream | Vendor updates | Official nightlies | Weekly scheduled build on `lineage-24.0` (`.github/workflows/build.yml`) | CI, see below |
 
 ## What Astraloid adds
@@ -138,15 +140,17 @@ from `overlay/apps/apps.sources`, and Obtainium's notification permission is gra
 ### Defaults and module parity
 
 Restored from the module as first-boot defaults that a user change is never overwritten by: screen timeout, night mode,
-lock screen off, Wi-Fi scan throttling off, charging limit, and a debloat list (`overlay/module-parity`,
-`overlay/defaults`, `docs/defaults.md`). The lock screen is off by default, as in the module: this is a security
-trade-off. Swappiness is set after the vendor script (`overlay/defaults`). Status: built, not yet verified on device.
+lock screen off, Wi-Fi scan throttling off, and a debloat list (`overlay/module-parity`, `docs/defaults.md`). The
+lock screen is off by default, as in the module: this is a security trade-off. The first-boot Material You palette is
+seeded from the Astraloid wallpaper, not the LineageOS teal, so the wizard and system UI open in the Astraloid colours
+(`overlay/defaults`, `docs/branding.md`, tk-2fa174). Swappiness is set after the vendor script (`overlay/defaults`).
+Status: built, not yet verified on device.
 
 ### Charging control
 
-LineageOS already provides it on the Thor through its health HAL; Astraloid adds no daemon. The sources are
-recorded so that a device-tree change that drops it is noticed (`docs/charging.md`). Settings > Battery uses it.
-Status: checked against the sources, not yet verified on device.
+LineageOS already provides it on the Thor through its health HAL; Astraloid adds no daemon and sets no default
+limit. The sources are recorded so that a device-tree change that drops it is noticed (`docs/charging.md`).
+Settings > Battery uses it. Status: checked against the sources, not yet verified on device.
 
 ### Rolling release and CI
 
@@ -158,7 +162,8 @@ releases are described in `docs/Technique-OTA.md` and are not part of this tree;
 ## Not done
 
 - Nothing above was run on a console from a build of this tree.
-- OTA updates and release signing are not in this tree; the top screen as practical primary screen is open.
+- No release has been published: OTA publishing is implemented but disabled until the owner enables it and puts
+  the release keys on the runner; the top screen as practical primary screen is open.
 - Items the module did that were deliberately not ported are listed in `docs/defaults.md`, "Not ported".
 
 ## Presentation video
