@@ -1,23 +1,29 @@
 # SPDX-License-Identifier: MPL-2.0
-# Build-time patch of system/sepolicy/private/domain.te, applied by
-# patch_appdata_neverallows (scripts/lib.sh) during do_build and reverted before
-# every repo sync. It lets the Obtainium prefs helper create a file in the app's
-# private data: the helper runs at the app's UID and takes the data directory's
-# own context, but the platform neverallows below reserve app_data_file to app
-# domains. The exemption is the mlstrustedsubject class, the narrowest public
-# subject class that covers the helper; docs/apps.md records the compromise
-# (any future domain marked mlstrustedsubject could add such allows without a
-# checkpolicy failure). The relabel rules are left untouched: the helper only
-# sets a creation context, it never relabels an existing file.
+# Build-time patch of system/sepolicy, applied by patch_appdata_neverallows
+# (scripts/lib.sh) during do_build and reverted before every repo sync. It lets
+# the Obtainium prefs helper create a file in the app's private data: the helper
+# runs at the app's UID and takes the data directory's own context, but the
+# platform neverallows reserve app_data_file to app domains.
+#
+# The platform policy cannot name a type of the system_ext policy (checkpolicy:
+# "unknown type astraloid_applist" in plat_sepolicy.cil, ROM run 49000728453),
+# so the patch declares one public attribute and exempts it in the five
+# app-data neverallows of private/domain.te and the three of
+# private/mlstrustedsubject.te (the helper is also mlstrustedsubject, so it may
+# take the directory's MLS categories). overlay/sepolicy/astraloid_applist.te
+# attaches the attribute to that single domain: no other subject is affected.
+# The class-wide alternative, exempting mlstrustedsubject, was measured to open
+# the same allows to every trusted subject. The relabel rules are untouched: the
+# helper only sets a creation context. docs/apps.md records the compromise.
 diff --git a/private/domain.te b/private/domain.te
-index 7d5869e..c9b34ae 100644
+index 7d5869e..4745212 100644
 --- a/private/domain.te
 +++ b/private/domain.te
 @@ -1768,6 +1768,7 @@ neverallow {
    -appdomain
    -artd # compile secondary dex files
    -installd # creation of sandbox
-+  -mlstrustedsubject
++  -astraloid_applist_trusted
  } {
    privapp_data_file
    app_data_file
@@ -25,7 +31,7 @@ index 7d5869e..c9b34ae 100644
    -system_server
    -zygote
    -zygote_next
-+  -mlstrustedsubject
++  -astraloid_applist_trusted
  } {
    privapp_data_file
    app_data_file
@@ -33,7 +39,7 @@ index 7d5869e..c9b34ae 100644
    -artd # compile secondary dex files
    -installd
    -rs # spawned by appdomain, so carryover the exception above
-+  -mlstrustedsubject
++  -astraloid_applist_trusted
  } {
    privapp_data_file
    app_data_file
@@ -41,7 +47,7 @@ index 7d5869e..c9b34ae 100644
    -artd # compile secondary dex files
    -installd
    -rs # spawned by appdomain, so carryover the exception above
-+  -mlstrustedsubject
++  -astraloid_applist_trusted
  } {
    privapp_data_file
    app_data_file
@@ -49,7 +55,52 @@ index 7d5869e..c9b34ae 100644
    -appdomain
    -artd # compile secondary dex files
    -installd # creation of sandbox
-+  -mlstrustedsubject
++  -astraloid_applist_trusted
  } {
    privapp_data_file
    app_data_file
+diff --git a/private/mlstrustedsubject.te b/private/mlstrustedsubject.te
+index 0a40afd..0c5c5cd 100644
+--- a/private/mlstrustedsubject.te
++++ b/private/mlstrustedsubject.te
+@@ -6,6 +6,7 @@
+ 
+ neverallow {
+   mlstrustedsubject
++  -astraloid_applist_trusted
+   -artd # compile secondary dex files
+   -installd
+   -mediaprovider_app
+@@ -17,6 +18,7 @@ neverallow {
+ 
+ neverallow {
+   mlstrustedsubject
++  -astraloid_applist_trusted
+   -artd # compile secondary dex files
+   -installd
+   -mediaprovider_app
+@@ -38,6 +40,7 @@ is_flag_enabled(RELEASE_UNLOCKED_STORAGE_API, `
+ 
+ neverallow {
+   mlstrustedsubject
++  -astraloid_applist_trusted
+   -artd # compile secondary dex files
+   -installd
+   -mediaprovider_app
+diff --git a/public/attributes b/public/attributes
+index 68b7792..954018a 100644
+--- a/public/attributes
++++ b/public/attributes
+@@ -196,6 +196,12 @@ attribute hal_service_type;
+ # i.e. processes that can read up and write down.
+ attribute mlstrustedsubject;
+ 
++# Astraloid: the Obtainium preferences helper writes inside another app's
++# private data. Its type lives in the system_ext policy, which the platform
++# policy cannot name, so the app-data neverallows exempt this public attribute
++# and the system_ext policy attaches it to the helper's domain.
++attribute astraloid_applist_trusted;
++
+ # All types that can override MLS restrictions.
+ # i.e. files that can be read by lower and written by higher
+ attribute mlstrustedobject;

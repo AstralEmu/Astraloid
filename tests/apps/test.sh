@@ -314,10 +314,18 @@ cat > "$tmp/curl" <<'SH'
 set -euo pipefail
 out=/dev/stdout
 url=
+headers_to=
+write_out=
+if_none_match=
+printf '%s\n' "$*" >> "$FIXTURE_DIR/argv.log"
 while [ "$#" -gt 0 ]; do
     case $1 in
         --output|-o) out=$2; shift 2 ;;
-        --proto|--proto-redir|--retry|--retry-delay|--max-time|--header) shift 2 ;;
+        --dump-header) headers_to=$2; shift 2 ;;
+        --write-out) write_out=$2; shift 2 ;;
+        --header) [[ $2 != If-None-Match:* ]] || if_none_match=${2#If-None-Match: }; shift 2 ;;
+        --config) cat -- "$2" >> "$FIXTURE_DIR/config.log"; shift 2 ;;
+        --proto|--proto-redir|--retry|--retry-delay|--max-time) shift 2 ;;
         --tlsv1.2|--fail|--silent|--show-error|--location) shift ;;
         http://*|https://*) url=$1; shift ;;
         *) shift ;;
@@ -329,17 +337,29 @@ bump() {
     [ -f "$file" ] && n=$(cat "$file")
     printf '%s\n' "$((n + 1))" > "$file"
 }
+# An API answer carries the ETag of the fixture, when it has one, and answers 304 to a request
+# that sends that ETag back.
+api_answer() { # <fixture file>
+    local code=200
+    : > "${headers_to:-/dev/null}"
+    if [ -f "$FIXTURE_DIR/etag" ]; then
+        printf 'HTTP/2 200\r\nETag: %s\r\n\r\n' "$(cat "$FIXTURE_DIR/etag")" > "${headers_to:-/dev/null}"
+        [ "$if_none_match" != "$(cat "$FIXTURE_DIR/etag")" ] || code=304
+    fi
+    if [ "$code" = 200 ]; then cp "$1" "$out"; else : > "$out"; bump api304; fi
+    case $write_out in *http_code*) printf '%s' "$code" ;; esac
+}
 case $url in
     https://api.github.com/repos/*/releases/latest)
         bump api
         repo=${url#https://api.github.com/repos/}
         repo=${repo%/releases/latest}
-        cp "$FIXTURE_DIR/release-${repo//\//-}.json" "$out" ;;
+        api_answer "$FIXTURE_DIR/release-${repo//\//-}.json" ;;
     https://api.github.com/repos/*/contents/*)
         bump api
         repo=${url#https://api.github.com/repos/}
         repo=${repo%%/contents/*}
-        cp "$FIXTURE_DIR/contents-${repo//\//-}.json" "$out" ;;
+        api_answer "$FIXTURE_DIR/contents-${repo//\//-}.json" ;;
     *Shizuku*LICENSE*)
         bump download
         cp "$FIXTURE_DIR/shizuku-license.txt" "$out" ;;
@@ -372,6 +392,12 @@ exit 7
 SH
 chmod +x "$tmp/curl-fail"
 
+# The API answers and the downloads are cached in a directory of the test, never in the user's.
+# A runner's own token is not sent to the stub: the token tests set theirs.
+cache=$tmp/cache
+export APPS_CACHE_DIR=$cache
+unset GITHUB_TOKEN GH_TOKEN
+
 run_resolver() { # <out> [abi]
     local out=$1 abi=${2-arm64-v8a}
     APPS_SOURCES=$sources CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=$abi \
@@ -383,7 +409,11 @@ run_fetch() { # <pin> <destination>
         bash "$fetch" "$2"
 }
 
-reset_counts() { rm -f "$fixtures/api" "$fixtures/download"; }
+# Every scenario starts with no counter, no logged request and an empty cache.
+reset_counts() {
+    rm -rf "$fixtures/api" "$fixtures/api304" "$fixtures/download" "$fixtures/etag" \
+        "$fixtures/argv.log" "$fixtures/config.log" "$cache"
+}
 count() { cat "$fixtures/$1" 2>/dev/null || echo 0; }
 
 write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
@@ -517,6 +547,69 @@ APPS_PIN=$tmp/dest-auto/resolved.pin CURL=$tmp/curl FIXTURE_DIR=$fixtures \
 cmp "$tmp/dest-auto/resolved.pin" "$tmp/dest-pinned/resolved.pin" \
     || die "a fetch from APPS_PIN wrote no resolved.pin"
 
+# Rate limit of the API. Without an ETag from the server every call is a full answer.
+reset_counts
+run_resolver "$tmp/pin-r1" > /dev/null
+calls=$(count api)
+[ "$calls" -ge 4 ] || die "the resolver made $calls API calls"
+[ "$(count api304)" = 0 ] || die "a 304 answer without any stored ETag"
+[ ! -e "$fixtures/config.log" ] || die "an Authorization header was sent without a token"
+# With an ETag the stored answer is revalidated: same request, 304, same pin.
+reset_counts
+printf '"etag-v1"' > "$fixtures/etag"
+run_resolver "$tmp/pin-e1" > /dev/null
+[ "$(count api304)" = 0 ] || die "the first run had a stored answer"
+if grep -q 'If-None-Match' "$fixtures/argv.log"; then die "the first run sent If-None-Match"; fi
+run_resolver "$tmp/pin-e2" > "$tmp/resolve-304.log"
+[ "$(count api304)" = "$calls" ] || die "expected $calls 304 answers, got $(count api304)"
+grep -Fq 'not modified (cached)' "$tmp/resolve-304.log" || die "the 304 answer was not logged"
+grep -Fq 'If-None-Match: "etag-v1"' "$fixtures/argv.log" || die "the stored ETag was not sent"
+cmp "$tmp/pin-e1" "$tmp/pin-e2" || die "a 304 answer changed the pin"
+# A new ETag is a full answer again, and the new ETag is stored.
+printf '"etag-v2"' > "$fixtures/etag"
+before=$(count api304)
+run_resolver "$tmp/pin-e3" > /dev/null
+[ "$(count api304)" = "$before" ] || die "a changed ETag was answered 304"
+run_resolver "$tmp/pin-e4" > /dev/null
+grep -Fq 'If-None-Match: "etag-v2"' "$fixtures/argv.log" || die "the new ETag was not stored"
+# A cache entry without its ETag is never used: the call is unconditional.
+rm "$cache"/api/*.etag
+: > "$fixtures/argv.log"
+run_resolver "$tmp/pin-e5" > /dev/null
+if grep -q 'If-None-Match' "$fixtures/argv.log"; then die "If-None-Match sent without a stored ETag"; fi
+# The token reaches curl through a configuration file, never on the command line; GITHUB_TOKEN
+# wins over GH_TOKEN; a token that would break the configuration file is refused.
+reset_counts
+GITHUB_TOKEN=token-from-github run_resolver "$tmp/pin-t1" > /dev/null
+grep -Fqx 'header = "Authorization: Bearer token-from-github"' "$fixtures/config.log" \
+    || die "the token was not sent"
+if grep -Fq token-from "$fixtures/argv.log"; then die "the token is on a command line"; fi
+reset_counts
+GH_TOKEN=token-from-gh run_resolver "$tmp/pin-t2" > /dev/null
+grep -Fq 'Bearer token-from-gh' "$fixtures/config.log" || die "GH_TOKEN was not used"
+reset_counts
+GITHUB_TOKEN=token-from-github GH_TOKEN=token-from-gh run_resolver "$tmp/pin-t3" > /dev/null
+if grep -Fq token-from-gh "$fixtures/config.log"; then die "GH_TOKEN won over GITHUB_TOKEN"; fi
+expect_failure "token with a quote" "the GitHub token holds" \
+    env GITHUB_TOKEN='bad"token' APPS_SOURCES="$sources" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$resolver" "$tmp/pin-t4"
+# Downloads are cached under their digest: an unchanged source is not downloaded again, and
+# a damaged cache entry is not trusted.
+reset_counts
+run_fetch "$tmp/pin" "$tmp/dest-c1" > /dev/null
+[ "$(count download)" = 6 ] || die "the first fetch made $(count download) downloads"
+run_fetch "$tmp/pin" "$tmp/dest-c2" > "$tmp/fetch-cache.log"
+[ "$(count download)" = 6 ] || die "the cache did not stop the downloads: $(count download)"
+grep -Fq 'restored from the download cache' "$tmp/fetch-cache.log" || die "the cache hit was not logged"
+cmp "$tmp/dest-c1/Obtainium.apk" "$tmp/dest-c2/Obtainium.apk" || die "the cached APK differs"
+[ -f "$cache/downloads/$apk_sha" ] || die "the cache is not keyed by the digest"
+printf 'damaged' > "$cache/downloads/$apk_sha"
+run_fetch "$tmp/pin" "$tmp/dest-c3" > /dev/null
+[ "$(count download)" = 7 ] || die "a damaged cache entry was not downloaded again"
+[ "$(sha256sum < "$cache/downloads/$apk_sha" | awk '{print $1}')" = "$apk_sha" ] \
+    || die "the damaged cache entry was not replaced"
+reset_counts
+
 # A checksum mismatch is fatal and leaves no file behind.
 sed "s/^OBTAINIUM_SHA256=.*/OBTAINIUM_SHA256=$zero_sha/" "$tmp/pin" > "$tmp/pin-bad"
 expect_failure "checksum mismatch" "checksum mismatch" \
@@ -622,6 +715,8 @@ if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override'; then
     die "the app domain must not be permissive or bypass DAC"
 fi
 has "$te" 'typeattribute astraloid_applist mlstrustedsubject;' "astraloid_applist.te (MLS)"
+has "$te" 'typeattribute astraloid_applist astraloid_applist_trusted;' \
+    "astraloid_applist.te (app-data exemption attribute)"
 has "$te" 'allow astraloid_applist self:process setfscreate;' "astraloid_applist.te (creation context)"
 has "$te" 'allow astraloid_applist self:capability { setuid setgid };' "astraloid_applist.te (UID drop)"
 has "$te" 'allow astraloid_applist app_data_file:dir create_dir_perms;' "astraloid_applist.te (app data dir)"
@@ -636,29 +731,51 @@ has "$root/overlay/sepolicy/file_contexts" \
 # The neverallow exemption is the one build patch of the app-data route.
 patch=$apps/sepolicy/domain-applist.patch
 [ -f "$patch" ] || die "the app-data neverallow patch is missing"
-[ "$(grep -c '^+  -mlstrustedsubject$' "$patch")" = 5 ] \
-    || die "the neverallow patch must exempt the class in all five app-data rules"
+# The exemption is a public attribute, not the domain: the platform policy
+# cannot name a type of the system_ext policy (ROM run 49000728453), and a
+# class-wide '-mlstrustedsubject' is itself a neverallow (CI run 48991599850).
+[ "$(grep -c '^+  -astraloid_applist_trusted$' "$patch")" = 8 ] \
+    || die "the neverallow patch must exempt astraloid_applist_trusted in all eight app-data rules"
+if grep -q '^+  -astraloid_applist$' "$patch"; then
+    die "the neverallow patch must not name the system_ext type in the platform policy"
+fi
+if grep -q '^+  -mlstrustedsubject$' "$patch"; then
+    die "the neverallow patch must not exempt the whole mlstrustedsubject class"
+fi
 has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts/lib.sh"
 has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
 has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
 
-# The patch is a build input: prove it applies to the upstream neverallow blocks
+# The patch is a build input: prove it applies to the upstream policy blocks
 # before the ROM build (CI run 48985349244 failed three hours in on a
-# hand-written patch whose last line had no final newline). The fixture is the
-# exact upstream excerpt of system/sepolicy/private/domain.te lines 1764-1883
-# of the synced Lineage tree; a changed hunk or a truncated file fails here.
+# hand-written patch whose last line had no final newline). The fixtures are the
+# exact upstream excerpts of the synced Lineage tree: private/domain.te lines
+# 1764-1883, private/mlstrustedsubject.te, and public/attributes around
+# 'attribute mlstrustedsubject;'. A changed hunk or a truncated file fails here.
 fixture=$root/tests/apps/fixtures/domain-te-neverallows.te
 [ -f "$fixture" ] || die "the neverallow patch fixture is missing"
+fixture_appdata=$root/tests/apps/fixtures/mlstrustedsubject-te-neverallows.te
+[ -f "$fixture_appdata" ] || die "the mlstrustedsubject fixture is missing"
+fixture_attributes=$root/tests/apps/fixtures/public-attributes
+[ -f "$fixture_attributes" ] || die "the public attributes fixture is missing"
 sepolicy=$tmp/sepolicy-fixture
-mkdir -p "$sepolicy/private"
+mkdir -p "$sepolicy/private" "$sepolicy/public"
 cp "$fixture" "$sepolicy/private/domain.te"
+cp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te"
+cp "$fixture_attributes" "$sepolicy/public/attributes"
 git -C "$sepolicy" init -q
-git -C "$sepolicy" apply "$patch" || die "the neverallow patch does not apply to the upstream fixture"
-[ "$(grep -c '^  -mlstrustedsubject$' "$sepolicy/private/domain.te")" = 5 ] \
-    || die "the neverallow patch did not exempt the class in all five rules"
+git -C "$sepolicy" apply "$patch" || die "the neverallow patch does not apply to the upstream fixtures"
+[ "$(grep -c '^  -astraloid_applist_trusted$' "$sepolicy/private/domain.te")" = 5 ] \
+    || die "the neverallow patch did not exempt the attribute in all five domain.te rules"
+[ "$(grep -c '^  -astraloid_applist_trusted$' "$sepolicy/private/mlstrustedsubject.te")" = 3 ] \
+    || die "the neverallow patch did not exempt the attribute in all three mlstrustedsubject.te rules"
+[ "$(grep -c '^attribute astraloid_applist_trusted;$' "$sepolicy/public/attributes")" = 1 ] \
+    || die "the neverallow patch did not declare the public attribute"
 # A patch without its final newline is corrupt: the check must refuse it.
 printf '%s' "$(cat "$patch")" > "$tmp/truncated.patch"
 cp "$fixture" "$sepolicy/private/domain.te"
+cp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te"
+cp "$fixture_attributes" "$sepolicy/public/attributes"
 if git -C "$sepolicy" apply --check "$tmp/truncated.patch" >/dev/null 2>&1; then
     die "a truncated neverallow patch was accepted"
 fi

@@ -268,7 +268,7 @@ bash "$root/tests/shizuku/test.sh"
 # Incremental module build and adb deploy (L27).
 bash "$root/tests/devloop/test.sh"
 
-# Release assets split below 2 GiB and reassembled (L30).
+# Whole-zip release: staging, retention of the dated builds, publication (tk-e1dd9a).
 bash "$root/tests/release/test.sh"
 
 # Release signing keys (L5).

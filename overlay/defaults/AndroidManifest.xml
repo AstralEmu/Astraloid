@@ -4,9 +4,11 @@
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="org.astraloid.overlay.defaults">
-    <!-- Higher priority than the device overlay (275) so the screensaver
-         defaults win if both set the same framework resource. -->
+    <!-- Above the device overlay (275) so the screensaver defaults win if both set the same
+         framework resource, and above the LineageOS framework overlay (300), which seeds the
+         Material You palette with a fixed teal: the first-boot wizard must open on the
+         Astraloid wallpaper palette instead (theming_defaults). -->
     <overlay android:targetPackage="android"
              android:isStatic="true"
-             android:priority="300" />
+             android:priority="400" />
 </manifest>

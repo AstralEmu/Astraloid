@@ -94,11 +94,6 @@ expect_failure "http base" "must use https" \
 expect_failure "base without slash" "must end with /" \
     bash "$feed" "$tmp/build" https://example.invalid/releases "$tmp/o7"
 
-# A zip cut into release parts cannot be advertised.
-ASTRALOID_RELEASE_PART_BYTES=64 bash "$root/scripts/split-release.sh" "$tmp/build" "$tmp/split"
-expect_failure "split zip" "cannot download parts" \
-    bash "$feed" "$tmp/split" https://example.invalid/ "$tmp/o8"
-
 # Nothing is written when a check fails.
 [ ! -e "$tmp/o4" ] || die 'a failed feed left an output directory behind'
 
