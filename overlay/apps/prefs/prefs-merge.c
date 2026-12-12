@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0 */
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include "prefs-merge.h"
 
 #include <stdio.h>

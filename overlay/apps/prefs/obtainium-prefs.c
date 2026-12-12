@@ -18,7 +18,9 @@
  * (overlay/apps/sepolicy/domain-applist.patch); docs/apps.md records this as a
  * security compromise.
  */
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include "prefs-merge.h"
 
 #include <errno.h>
