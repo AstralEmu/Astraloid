@@ -104,7 +104,7 @@ for name in flow main develop; do
     has "$out" "keep branch $name: protected" "protected $name"
     branch_exists "$name" || die "protected branch $name deleted"
 done
-# PRUNE_PROTECTED is read: with a shorter list, main is a plain merged branch.
+# PRUNE_PROTECTED is read: a landed branch is kept when listed, a plain merged branch when not.
 land fix/tk-b0b0b0-env tk-b0b0b0
 git -C "$repo" switch -q fix/tk-ffffff-current
 out=$(cd "$repo" && PRUNE_BASE=flow PRUNE_PROTECTED="flow fix/tk-b0b0b0-env" "$prune")
