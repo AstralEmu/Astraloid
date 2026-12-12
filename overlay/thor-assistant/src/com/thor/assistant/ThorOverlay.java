@@ -99,6 +99,11 @@ public class ThorOverlay {
             FLAG_LAYOUT_IN_SCREEN | FLAG_HARDWARE_ACCELERATED | FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
+        /* Cover the whole panel: a window that fits the system bars stops at
+           the transparent gesture navigation bar and the app behind shows
+           through (tk-f30e33). */
+        params.setFitInsetsTypes(0);
+        params.setFitInsetsSides(0);
 
         windowManager.addView(webView, params);
         attached = true;

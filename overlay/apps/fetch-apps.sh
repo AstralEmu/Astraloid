@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 # Fetch the latest Obtainium APK, its GPL-3.0 license, the optional Obtainium
-# emulation pack (Unlicense), both license texts and the GPL source offer into
-# a build directory.
+# emulation pack (Unlicense), both license texts, the GPL source offer and the
+# Shizuku (Apache-2.0) APK, its license and its three server libraries into a
+# build directory.
 #
 # No version or checksum is committed: resolve-apps.sh asks the GitHub releases
 # API for the latest release of each source declared in apps.sources, derives
@@ -107,14 +108,17 @@ check_pin() { # <pin file>
         OBTAINIUM_LICENSE_URL OBTAINIUM_LICENSE_SHA256 \
         PACK_VERSION PACK_ASSET PACK_SHA256 PACK_URL \
         PACK_LICENSE_URL PACK_LICENSE_SHA256 \
-        ARGOSY_VERSION ARGOSY_ASSET ARGOSY_SHA256 ARGOSY_URL; do
+        ARGOSY_VERSION ARGOSY_ASSET ARGOSY_SHA256 ARGOSY_URL \
+        SHIZUKU_VERSION SHIZUKU_ASSET SHIZUKU_SHA256 SHIZUKU_URL \
+        SHIZUKU_LICENSE_URL SHIZUKU_LICENSE_SHA256; do
         if [ -z "${!var:-}" ]; then
             printf 'error: %s does not define %s\n' "$pin" "$var" >&2
             return 1
         fi
     done
     for sha in "$OBTAINIUM_SHA256" "$OBTAINIUM_LICENSE_SHA256" \
-        "$PACK_SHA256" "$PACK_LICENSE_SHA256" "$ARGOSY_SHA256"; do
+        "$PACK_SHA256" "$PACK_LICENSE_SHA256" "$ARGOSY_SHA256" \
+        "$SHIZUKU_SHA256" "$SHIZUKU_LICENSE_SHA256"; do
         case $sha in
             *[!0-9a-f]*|'') printf 'error: %s is not a lowercase SHA-256: %s\n' "$pin" "$sha" >&2; return 1 ;;
         esac
@@ -124,7 +128,7 @@ check_pin() { # <pin file>
         fi
     done
     for url in "$OBTAINIUM_URL" "$OBTAINIUM_LICENSE_URL" "$PACK_URL" \
-        "$PACK_LICENSE_URL" "$ARGOSY_URL"; do
+        "$PACK_LICENSE_URL" "$ARGOSY_URL" "$SHIZUKU_URL" "$SHIZUKU_LICENSE_URL"; do
         case $url in
             https://*) ;;
             *) printf 'error: %s is not an HTTPS URL: %s\n' "$pin" "$url" >&2; return 1 ;;
@@ -152,6 +156,64 @@ write_source_offer() { # <destination>
     mv -f -- "$tmp" "$dest/obtainium-source-offer.txt" \
         || { rm -f -- "$tmp"; printf 'error: cannot install the source offer\n' >&2; return 1; }
     printf 'Obtainium source offer: generated for %s\n' "$OBTAINIUM_VERSION"
+}
+
+# The Shizuku server runs under a plain app_process class loader whose linker
+# namespace only searches /system/lib64 and /system_ext/lib64, so its three
+# libraries are installed there; they are taken from the verified APK for the
+# target ABI, never committed. A file the server needs but the APK does not ship
+# fails the build instead of leaving a server that cannot start.
+extract_native_libs() { # <apk> <directory> <abi>
+    local apk=$1 dir=$2 abi=$3 tmp lib
+    if [ -z "$abi" ]; then
+        printf 'error: APPS_ABI is required to extract the Shizuku native libraries\n' >&2
+        return 1
+    fi
+    tmp=${dir}.tmp
+    rm -rf -- "$tmp"
+    mkdir -p -- "$tmp" \
+        || { printf 'error: cannot create %s\n' "$tmp" >&2; return 1; }
+    if ! python3 -I - "$apk" "$tmp" "$abi" <<'PY'
+import os
+import shutil
+import sys
+import zipfile
+
+apk, out, abi = sys.argv[1:4]
+prefix = "lib/%s/" % abi
+try:
+    archive = zipfile.ZipFile(apk)
+except (OSError, zipfile.BadZipFile) as exc:
+    sys.exit("cannot read the Shizuku APK: %s" % exc)
+with archive:
+    members = sorted(name for name in archive.namelist()
+                     if name.startswith(prefix) and name.endswith(".so")
+                     and "/" not in name[len(prefix):])
+    if not members:
+        sys.exit("the Shizuku APK ships no native library for ABI %s" % abi)
+    for name in members:
+        target = os.path.join(out, name[len(prefix):])
+        with archive.open(name) as source, open(target, "wb") as destination:
+            shutil.copyfileobj(source, destination)
+        os.chmod(target, 0o644)
+        print("extracted " + name)
+PY
+    then
+        rm -rf -- "$tmp"
+        printf 'error: cannot extract the Shizuku native libraries from %s\n' "$apk" >&2
+        return 1
+    fi
+    # shellcheck disable=SC2086
+    for lib in ${SHIZUKU_NATIVE_LIBS:-}; do
+        if [ ! -f "$tmp/$lib" ]; then
+            rm -rf -- "$tmp"
+            printf 'error: the Shizuku APK does not ship %s for ABI %s\n' "$lib" "$abi" >&2
+            return 1
+        fi
+    done
+    rm -rf -- "$dir"
+    mv -- "$tmp" "$dir" \
+        || { rm -rf -- "$tmp"; printf 'error: cannot install %s\n' "$dir" >&2; return 1; }
 }
 
 fetch_apps() { # <destination-directory>
@@ -193,6 +255,7 @@ fetch_apps() { # <destination-directory>
     printf 'resolved: Obtainium %s sha256:%s\n' "$OBTAINIUM_VERSION" "$OBTAINIUM_SHA256"
     printf 'resolved: emulation pack %s sha256:%s\n' "$PACK_VERSION" "$PACK_SHA256"
     printf 'resolved: %s %s sha256:%s\n' "$ARGOSY_APP_NAME" "$ARGOSY_VERSION" "$ARGOSY_SHA256"
+    printf 'resolved: Shizuku %s sha256:%s\n' "$SHIZUKU_VERSION" "$SHIZUKU_SHA256"
 
     download "$OBTAINIUM_URL" "$dest/Obtainium.apk" \
         "$OBTAINIUM_SHA256" "Obtainium $OBTAINIUM_VERSION" || return 1
@@ -202,6 +265,11 @@ fetch_apps() { # <destination-directory>
         "$PACK_SHA256" "Obtainium emulation pack $PACK_VERSION" || return 1
     download "$PACK_LICENSE_URL" "$dest/emulation-pack-LICENSE.txt" \
         "$PACK_LICENSE_SHA256" "emulation pack license" || return 1
+    download "$SHIZUKU_URL" "$dest/Shizuku.apk" \
+        "$SHIZUKU_SHA256" "Shizuku $SHIZUKU_VERSION" || return 1
+    download "$SHIZUKU_LICENSE_URL" "$dest/Shizuku-LICENSE.txt" \
+        "$SHIZUKU_LICENSE_SHA256" "Shizuku license" || return 1
+    extract_native_libs "$dest/Shizuku.apk" "$dest/shizuku-libs" "${APPS_ABI:-}" || return 1
     python3 -I "$SCRIPT_DIR/../../scripts/split-pack.py" \
         "$dest/obtainium-emulation-pack.json" "$dest/apps" || return 1
     # Listed by the ROM whatever the pack holds: Obtainium installs and updates it
