@@ -19,11 +19,20 @@
 #                 offline rebuilds with cached downloads)
 #   APPS_SOURCES  sources file (default: apps.sources next to this script)
 #   APPS_ABI      target ABI for {abi} in an asset pattern (TARGET_CPU_ABI)
+#   APPS_CACHE_DIR  download cache, shared with resolve-apps.sh (default:
+#                 $XDG_CACHE_HOME/astraloid/apps, else $HOME/.cache/astraloid/apps; none
+#                 when neither is set). Files are stored under their SHA-256 and checked
+#                 again on every use, so an unchanged source is never downloaded twice.
 #   CURL          curl binary (default: curl); tests override it with a stub.
 
 CURL=${CURL:-curl}
 
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
+cache_dir=${APPS_CACHE_DIR:-}
+if [ -z "$cache_dir" ] && [ -n "${XDG_CACHE_HOME:-${HOME:-}}" ]; then
+    cache_dir=${XDG_CACHE_HOME:-$HOME/.cache}/astraloid/apps
+fi
 
 sha256_of() { # <file>
     sha256sum -- "$1" | awk '{print $1}'
@@ -48,6 +57,18 @@ download() { # <url> <destination> <sha256> <label>
         printf '%s: already pinned\n' "$label"
         return 0
     fi
+    # The cache is keyed by the digest, so a hit is the expected content; it is verified again.
+    if [ -n "$cache_dir" ] && [ -f "$cache_dir/downloads/$expected" ] \
+        && verify_sha256 "$cache_dir/downloads/$expected" "$expected" "$label" 2>/dev/null; then
+        tmp=$(mktemp "${dest}.XXXXXX") \
+            || { printf 'error: cannot create a temporary file beside %s\n' "$dest" >&2; return 1; }
+        if cp -- "$cache_dir/downloads/$expected" "$tmp" && chmod 0644 -- "$tmp" \
+            && mv -f -- "$tmp" "$dest"; then
+            printf '%s: restored from the download cache\n' "$label"
+            return 0
+        fi
+        rm -f -- "$tmp"
+    fi
     command -v "$CURL" >/dev/null 2>&1 \
         || { printf 'error: %s is missing\n' "$CURL" >&2; return 1; }
     tmp=$(mktemp "${dest}.XXXXXX") \
@@ -63,6 +84,16 @@ download() { # <url> <destination> <sha256> <label>
     if ! verify_sha256 "$tmp" "$expected" "$label"; then
         rm -f -- "$tmp"
         return 1
+    fi
+    if [ -n "$cache_dir" ]; then
+        if mkdir -p -- "$cache_dir/downloads" \
+            && cp -- "$tmp" "$cache_dir/downloads/$expected.$$" \
+            && mv -f -- "$cache_dir/downloads/$expected.$$" "$cache_dir/downloads/$expected"; then
+            :
+        else
+            rm -f -- "$cache_dir/downloads/$expected.$$"
+            printf 'warning: cannot store %s in the download cache %s\n' "$label" "$cache_dir" >&2
+        fi
     fi
     chmod 0644 -- "$tmp"
     mv -f -- "$tmp" "$dest" \

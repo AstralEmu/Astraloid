@@ -31,9 +31,6 @@ main() {
     [ -d "$src" ] || die "no such release directory: $src"
 
     zip=$(find "$src" -maxdepth 1 -type f -name 'lineage-*.zip' | sort)
-    if [ -z "$zip" ] && compgen -G "$src/lineage-*.zip.part*" >/dev/null; then
-        die "the ROM zip was split to fit the release asset limit: the Updater cannot download parts"
-    fi
     [ -n "$zip" ] || die "no ROM zip in $src: the feed is built from a finished build"
     [ "$(printf '%s\n' "$zip" | wc -l)" = 1 ] \
         || die "several ROM zips in $src: the feed advertises exactly one build"

@@ -9,4 +9,14 @@
     <bool name="config_dreamsActivatedOnSleepByDefault">true</bool>
     <!-- ThorDream, installed by the thor-dream product fragment (L17). -->
     <string name="config_dreamsDefaultComponent" translatable="false">com.thor.dreams/.ThorDreamService</string>
+
+    <!-- Seed of the Material You palette at first boot. SystemUI reads this array while the
+         user is not set up yet (ThemeOverlayController) and derives every system colour from
+         it. LineageOS ships a fixed teal seed in its vendor overlay, so the first-boot wizard
+         and system UI opened teal and only took the wallpaper palette after setup. The
+         framework default follows the home wallpaper; restored here so that the first boot
+         already wears the palette of the Astraloid wallpaper, in light and in dark. -->
+    <string-array name="theming_defaults" translatable="false">
+        <item>*|TONAL_SPOT|home_wallpaper</item>
+    </string-array>
 </resources>
