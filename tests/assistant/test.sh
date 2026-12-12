@@ -182,6 +182,27 @@ if grep -Eq 'getDisplayId[[:space:]]*\(\)[[:space:]]*==[[:space:]]*[0-9]' \
     die 'a display id is still hardcoded'
 fi
 
+# Every overlay window covers its whole panel. With the default insets a window
+# stops above the navigation bar: on display 0 the gesture bar is transparent,
+# so the app behind showed through a 48 px strip (tk-f30e33, console 156ea02,
+# dumpsys window displays: navigationBars frame [0,1032][1920,1080]
+# visible=true). The three overlay windows opt out of both inset types and
+# sides; a new one must do the same.
+python3 - "$ov" "$top" <<'PY'
+import re, sys
+sites = 0
+for path in sys.argv[1:]:
+    src = open(path).read()
+    for m in re.finditer(r'new WindowManager\.LayoutParams\(', src):
+        add = src.find('addView(', m.end())
+        assert add > m.end(), path + ': a LayoutParams never reaches the window manager'
+        window = src[m.start():add]
+        assert '.setFitInsetsTypes(0)' in window, path + ': an overlay fits the system-bar insets'
+        assert '.setFitInsetsSides(0)' in window, path + ': an overlay fits the system-bar sides'
+        sites += 1
+assert sites == 3, 'expected the three overlay windows, found %d' % sites
+PY
+
 # The virtual touchscreen and the mapping page both use the measured panel size.
 has "$eng" 'ThorDisplays.size(ThorDisplays.primary(context))' 'ThorMappingEngine'
 lacks "$eng" 'RAW_W' 'ThorMappingEngine'
