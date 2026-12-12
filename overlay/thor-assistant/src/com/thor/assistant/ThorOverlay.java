@@ -110,7 +110,11 @@ public class ThorOverlay {
 
         // Load only after addView so the Chromium sandbox sees the bottom-panel surface.
         if (!pageLoaded) {
-            webView.loadUrl("file:///android_asset/assistant.html");
+            /* A rebuilt view starts on a fresh renderer: keep the OLED repair
+               page when white mode was on before the overlay was hidden. */
+            webView.loadUrl(whiteActive
+                ? "file:///android_asset/white.html"
+                : "file:///android_asset/assistant.html");
             pageLoaded = true;
         }
 
@@ -130,7 +134,19 @@ public class ThorOverlay {
     public void hide() {
         if (!attached) return;
         try { windowManager.removeView(webView); } catch (Exception ignored) {}
-        attached = false;
+        /* A WebView re-added after removeView paints nothing: its Chromium
+           renderer dies with the detached view and never comes back, so the
+           panel shows the app behind it after a dream cycle (console 156ea02,
+           tk-bfe1ef). Destroy it and let show() build a fresh view, the way
+           ThorTopOverlay does for its edit window. */
+        if (webView != null) webView.destroy();
+        webView       = null;
+        windowManager = null;
+        windowContext = null;
+        attached      = false;
+        initialized   = false;
+        pageLoaded    = false;
+        Log.i(TAG, "overlay hidden");
     }
 
     public void toggle() {
@@ -150,7 +166,11 @@ public class ThorOverlay {
         String escaped = pkg.replace("'", "\\'");
         String js = String.format(Locale.ROOT,
             "window.dispatchEvent(new CustomEvent('foregroundApp',{detail:'%s'}))", escaped);
-        new Handler(Looper.getMainLooper()).post(() -> webView.evaluateJavascript(js, null));
+        // hide() destroys the view; a queued event must not touch it.
+        final WebView w = webView;
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (w != null && w == webView) w.evaluateJavascript(js, null);
+        });
     }
 
     static class ThorOverlayHider implements Runnable {
