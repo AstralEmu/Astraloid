@@ -621,6 +621,33 @@ fi
 has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts/lib.sh"
 has "$root/scripts/lib.sh" 'clean -q -f -- private/astraloid_applist.te' \
     "scripts/lib.sh (the created policy file is removed)"
+# A build that ran an older revision of the patch left public/attributes modified in
+# the persistent runner tree; ROM run 49026611165 then failed se_freeze_test on that
+# leftover alone. The restore must put the public API back too, on a real repository.
+awk '/checkout -q -- private\/domain\.te/{p=1} p{print} /public\/attributes/{if(p) exit}' \
+    "$root/scripts/lib.sh" | grep -q 'public/attributes' \
+    || die "scripts/lib.sh must restore public/attributes (leftover of an older patch)"
+restored=$tmp/restore-sepolicy
+mkdir -p "$restored/system/sepolicy/private" "$restored/system/sepolicy/public"
+for f in private/domain.te private/mlstrustedsubject.te private/file_contexts; do
+    printf 'upstream\n' > "$restored/system/sepolicy/$f"
+done
+printf 'upstream\n' > "$restored/system/sepolicy/public/attributes"
+git -C "$restored/system/sepolicy" init -q
+git -C "$restored/system/sepolicy" add .
+git -C "$restored/system/sepolicy" -c user.name=t -c user.email=t@localhost commit -qm upstream
+# The patch creates this file untracked, as it does in the real tree.
+printf 'created\n' > "$restored/system/sepolicy/private/astraloid_applist.te"
+printf 'leftover attribute\n' > "$restored/system/sepolicy/public/attributes"
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    restore_appdata_neverallows "$restored"
+) || die "restore_appdata_neverallows failed"
+[ "$(cat "$restored/system/sepolicy/public/attributes")" = upstream ] \
+    || die "restore_appdata_neverallows left public/attributes modified"
+[ ! -e "$restored/system/sepolicy/private/astraloid_applist.te" ] \
+    || die "restore_appdata_neverallows left the created private policy file"
 has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
 has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
 
