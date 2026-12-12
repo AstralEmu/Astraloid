@@ -710,39 +710,28 @@ for want in 'user media_rw' 'group media_rw ext_data_rw package_info' 'capabilit
     'on property:sys.boot_completed=1 && property:sys.user.0.ce_available=true'; do
     has "$applist/astraloid-applist.rc" "$want" "astraloid-applist.rc"
 done
-te=$root/overlay/sepolicy/astraloid_applist.te
-if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override'; then
-    die "the app domain must not be permissive or bypass DAC"
-fi
-has "$te" 'typeattribute astraloid_applist mlstrustedsubject;' "astraloid_applist.te (MLS)"
-has "$te" 'typeattribute astraloid_applist astraloid_applist_trusted;' \
-    "astraloid_applist.te (app-data exemption attribute)"
-has "$te" 'allow astraloid_applist self:process setfscreate;' "astraloid_applist.te (creation context)"
-has "$te" 'allow astraloid_applist self:capability { setuid setgid };' "astraloid_applist.te (UID drop)"
-has "$te" 'allow astraloid_applist app_data_file:dir create_dir_perms;' "astraloid_applist.te (app data dir)"
-has "$te" 'allow astraloid_applist app_data_file:file {' "astraloid_applist.te (app data file)"
-lacks "$te" 'relabelto' "astraloid_applist.te (fscreate only, no relabel)"
-has "$root/overlay/sepolicy/file_contexts" \
-    '/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0' "file_contexts"
-has "$root/overlay/sepolicy/file_contexts" \
-    '/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0' \
-    "file_contexts (prefs helper)"
+[ ! -e "$root/overlay/sepolicy/astraloid_applist.te" ] \
+    || die "the app domain is declared once, by the build patch"
+lacks "$root/overlay/sepolicy/file_contexts" 'astraloid_applist_exec' \
+    "file_contexts (the domain moved to the platform private policy)"
 
-# The neverallow exemption is the one build patch of the app-data route.
+# The neverallow exemption is the one build patch of the app-data route. The
+# type lives in the platform private policy: a system_ext type cannot be named
+# by the platform policy (ROM run 49000728453), and a new public attribute fails
+# se_freeze_test (ROM run 49014954662).
 patch=$apps/sepolicy/domain-applist.patch
 [ -f "$patch" ] || die "the app-data neverallow patch is missing"
-# The exemption is a public attribute, not the domain: the platform policy
-# cannot name a type of the system_ext policy (ROM run 49000728453), and a
-# class-wide '-mlstrustedsubject' is itself a neverallow (CI run 48991599850).
-[ "$(grep -c '^+  -astraloid_applist_trusted$' "$patch")" = 8 ] \
-    || die "the neverallow patch must exempt astraloid_applist_trusted in all eight app-data rules"
-if grep -q '^+  -astraloid_applist$' "$patch"; then
-    die "the neverallow patch must not name the system_ext type in the platform policy"
+[ "$(grep -c '^+  -astraloid_applist$' "$patch")" = 8 ] \
+    || die "the neverallow patch must exempt astraloid_applist in all eight app-data rules"
+if grep -q '^+  -astraloid_applist_trusted$' "$patch"; then
+    die "the neverallow patch must not add a public attribute"
 fi
 if grep -q '^+  -mlstrustedsubject$' "$patch"; then
     die "the neverallow patch must not exempt the whole mlstrustedsubject class"
 fi
 has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts/lib.sh"
+has "$root/scripts/lib.sh" 'clean -q -f -- private/astraloid_applist.te' \
+    "scripts/lib.sh (the created policy file is removed)"
 has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
 has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
 
@@ -750,32 +739,58 @@ has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
 # before the ROM build (CI run 48985349244 failed three hours in on a
 # hand-written patch whose last line had no final newline). The fixtures are the
 # exact upstream excerpts of the synced Lineage tree: private/domain.te lines
-# 1764-1883, private/mlstrustedsubject.te, and public/attributes around
-# 'attribute mlstrustedsubject;'. A changed hunk or a truncated file fails here.
+# 1764-1883, private/mlstrustedsubject.te, the end of private/file_contexts, and
+# public/attributes around 'attribute mlstrustedsubject;'. A changed hunk or a
+# truncated file fails here.
 fixture=$root/tests/apps/fixtures/domain-te-neverallows.te
 [ -f "$fixture" ] || die "the neverallow patch fixture is missing"
 fixture_appdata=$root/tests/apps/fixtures/mlstrustedsubject-te-neverallows.te
 [ -f "$fixture_appdata" ] || die "the mlstrustedsubject fixture is missing"
+fixture_contexts=$root/tests/apps/fixtures/private-file-contexts
+[ -f "$fixture_contexts" ] || die "the file_contexts fixture is missing"
 fixture_attributes=$root/tests/apps/fixtures/public-attributes
 [ -f "$fixture_attributes" ] || die "the public attributes fixture is missing"
 sepolicy=$tmp/sepolicy-fixture
-mkdir -p "$sepolicy/private" "$sepolicy/public"
-cp "$fixture" "$sepolicy/private/domain.te"
-cp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te"
-cp "$fixture_attributes" "$sepolicy/public/attributes"
-git -C "$sepolicy" init -q
+make_sepolicy_fixture() {
+    rm -rf "$sepolicy"
+    mkdir -p "$sepolicy/private" "$sepolicy/public"
+    cp "$fixture" "$sepolicy/private/domain.te"
+    cp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te"
+    cp "$fixture_contexts" "$sepolicy/private/file_contexts"
+    cp "$fixture_attributes" "$sepolicy/public/attributes"
+    git -C "$sepolicy" init -q
+}
+make_sepolicy_fixture
 git -C "$sepolicy" apply "$patch" || die "the neverallow patch does not apply to the upstream fixtures"
-[ "$(grep -c '^  -astraloid_applist_trusted$' "$sepolicy/private/domain.te")" = 5 ] \
-    || die "the neverallow patch did not exempt the attribute in all five domain.te rules"
-[ "$(grep -c '^  -astraloid_applist_trusted$' "$sepolicy/private/mlstrustedsubject.te")" = 3 ] \
-    || die "the neverallow patch did not exempt the attribute in all three mlstrustedsubject.te rules"
-[ "$(grep -c '^attribute astraloid_applist_trusted;$' "$sepolicy/public/attributes")" = 1 ] \
-    || die "the neverallow patch did not declare the public attribute"
+[ "$(grep -c '^  -astraloid_applist$' "$sepolicy/private/domain.te")" = 5 ] \
+    || die "the neverallow patch did not exempt the type in all five domain.te rules"
+[ "$(grep -c '^  -astraloid_applist$' "$sepolicy/private/mlstrustedsubject.te")" = 3 ] \
+    || die "the neverallow patch did not exempt the type in all three mlstrustedsubject.te rules"
+cmp "$fixture_attributes" "$sepolicy/public/attributes" \
+    || die "the neverallow patch must not change the public API"
+has "$sepolicy/private/file_contexts" \
+    '/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0' \
+    "private/file_contexts (app list)"
+has "$sepolicy/private/file_contexts" \
+    '/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0' \
+    "private/file_contexts (prefs helper)"
+te=$sepolicy/private/astraloid_applist.te
+[ -f "$te" ] || die "the neverallow patch did not create private/astraloid_applist.te"
+if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override|astraloid_applist_trusted'; then
+    die "the app domain must not be permissive, bypass DAC or need a public attribute"
+fi
+has "$te" 'type astraloid_applist, domain, coredomain;' "astraloid_applist.te (domain)"
+has "$te" 'type astraloid_applist_exec, exec_type, file_type, system_file_type;' \
+    "astraloid_applist.te (exec type)"
+has "$te" 'typeattribute astraloid_applist mlstrustedsubject;' "astraloid_applist.te (MLS)"
+has "$te" 'allow astraloid_applist self:process setfscreate;' "astraloid_applist.te (creation context)"
+has "$te" 'allow astraloid_applist self:capability { setuid setgid };' "astraloid_applist.te (UID drop)"
+has "$te" 'allow astraloid_applist app_data_file:dir create_dir_perms;' "astraloid_applist.te (app data dir)"
+has "$te" 'allow astraloid_applist app_data_file:file {' "astraloid_applist.te (app data file)"
+lacks "$te" 'relabelto' "astraloid_applist.te (fscreate only, no relabel)"
 # A patch without its final newline is corrupt: the check must refuse it.
 printf '%s' "$(cat "$patch")" > "$tmp/truncated.patch"
-cp "$fixture" "$sepolicy/private/domain.te"
-cp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te"
-cp "$fixture_attributes" "$sepolicy/public/attributes"
+make_sepolicy_fixture
 if git -C "$sepolicy" apply --check "$tmp/truncated.patch" >/dev/null 2>&1; then
     die "a truncated neverallow patch was accepted"
 fi
