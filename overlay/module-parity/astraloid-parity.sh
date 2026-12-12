@@ -35,12 +35,11 @@ debloat() {
     for pkg in \
         com.android.bips com.android.bookmarkprovider com.android.calendar \
         com.android.deskclock com.android.dreams.basic com.android.dreams.phototable \
-        com.android.gallery3d com.android.music com.android.musicfx \
+        com.android.music com.android.musicfx \
         com.android.printservice.recommendation com.android.printspooler \
         com.android.providers.calendar com.android.providers.partnerbookmarks \
         com.android.smspush com.android.soundrecorder com.android.wallpaper.livepicker \
-        com.google.android.apps.wellbeing com.google.android.feedback \
-        com.qualcomm.qtil.aptxacu com.qualcomm.qtil.aptxals com.qualcomm.qtil.aptxui; do
+        com.google.android.apps.wellbeing com.google.android.feedback; do
         printf '%s\n' "$installed" | grep -qxF "package:$pkg" || continue
         pm disable-user --user 0 "$pkg" || failed=1
     done
