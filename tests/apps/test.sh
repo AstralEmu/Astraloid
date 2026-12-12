@@ -525,8 +525,13 @@ has "$root/overlay/sepolicy/file_contexts" \
 # The neverallow exemption is the one build patch of the app-data route.
 patch=$apps/sepolicy/domain-applist.patch
 [ -f "$patch" ] || die "the app-data neverallow patch is missing"
-[ "$(grep -c '^+  -mlstrustedsubject$' "$patch")" = 5 ] \
-    || die "the neverallow patch must exempt the class in all five app-data rules"
+# The exemption names one domain, not a class: a class-wide '-mlstrustedsubject'
+# is itself a neverallow of private/mlstrustedsubject.te (CI run 48991599850).
+[ "$(grep -c '^+  -astraloid_applist$' "$patch")" = 8 ] \
+    || die "the neverallow patch must exempt astraloid_applist in all eight app-data rules"
+if grep -q '^+  -mlstrustedsubject$' "$patch"; then
+    die "the neverallow patch must not exempt the whole mlstrustedsubject class"
+fi
 has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts/lib.sh"
 has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
 has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
@@ -538,16 +543,22 @@ has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
 # of the synced Lineage tree; a changed hunk or a truncated file fails here.
 fixture=$root/tests/apps/fixtures/domain-te-neverallows.te
 [ -f "$fixture" ] || die "the neverallow patch fixture is missing"
+fixture_appdata=$root/tests/apps/fixtures/mlstrustedsubject-te-neverallows.te
+[ -f "$fixture_appdata" ] || die "the mlstrustedsubject fixture is missing"
 sepolicy=$tmp/sepolicy-fixture
 mkdir -p "$sepolicy/private"
 cp "$fixture" "$sepolicy/private/domain.te"
+cp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te"
 git -C "$sepolicy" init -q
-git -C "$sepolicy" apply "$patch" || die "the neverallow patch does not apply to the upstream fixture"
-[ "$(grep -c '^  -mlstrustedsubject$' "$sepolicy/private/domain.te")" = 5 ] \
-    || die "the neverallow patch did not exempt the class in all five rules"
+git -C "$sepolicy" apply "$patch" || die "the neverallow patch does not apply to the upstream fixtures"
+[ "$(grep -c '^  -astraloid_applist$' "$sepolicy/private/domain.te")" = 5 ] \
+    || die "the neverallow patch did not exempt the domain in all five domain.te rules"
+[ "$(grep -c '^  -astraloid_applist$' "$sepolicy/private/mlstrustedsubject.te")" = 3 ] \
+    || die "the neverallow patch did not exempt the domain in all three mlstrustedsubject.te rules"
 # A patch without its final newline is corrupt: the check must refuse it.
 printf '%s' "$(cat "$patch")" > "$tmp/truncated.patch"
 cp "$fixture" "$sepolicy/private/domain.te"
+cp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te"
 if git -C "$sepolicy" apply --check "$tmp/truncated.patch" >/dev/null 2>&1; then
     die "a truncated neverallow patch was accepted"
 fi
