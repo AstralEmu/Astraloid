@@ -47,7 +47,6 @@ run user
 run wifi
 for want in 'settings put system screen_off_timeout 300000' 'cmd uimode night yes' \
     'locksettings set-disabled true' 'cmd wifi set-scan-throttling-enabled disabled' \
-    'name:s:charging_control_charging_limit --bind value:s:75' \
     'pm disable-user --user 0 com.android.deskclock'; do
     grep -Fq -- "$want" "$STUB_LOG" || die "missing command: $want"
 done
@@ -57,8 +56,5 @@ run bogus 2>/dev/null && die "an unknown group must be refused"
 grep -Fq 'vendor/extra/module-parity/product.mk' "$root/overlay/product.mk" || die "product wiring"
 records=$(python3 "$root/scripts/module-info.py" "$root" astraloid-parity)
 grep -Fq /system_ext/bin/astraloid-parity <<< "$records" || die "module-info: wrong install path"
-
-# Charge limit 75, resume 70: the product keeps bypass off so the 5 % margin applies.
-bash "$root/tests/module-parity/test-charging.sh"
 
 echo "module parity tests passed"

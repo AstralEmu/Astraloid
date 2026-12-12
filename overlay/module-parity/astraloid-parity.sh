@@ -27,18 +27,6 @@ dark_theme() { cmd uimode night yes; }
 no_lockscreen() { locksettings set-disabled true; }
 wifi_scan_throttle() { cmd wifi set-scan-throttling-enabled disabled; }
 
-# configs/acc/acc-config.txt capacity=(... 70 75): LineageOS charging control,
-# mode 3 (HealthInterface.MODE_LIMIT). The 70 is the overlay's recharge margin.
-lineage_setting() { # <name> <value>
-    content insert --uri content://lineagesettings/system \
-        --bind "name:s:$1" --bind "value:s:$2"
-}
-charge_limit() {
-    lineage_setting charging_control_mode 3 &&
-        lineage_setting charging_control_charging_limit 75 &&
-        lineage_setting charging_control_enabled 1
-}
-
 # customize.sh "SURGICAL DEBLOAT", without the com.odin packages, which are not
 # part of LineageOS. A package this image does not have is skipped.
 debloat() {
@@ -64,7 +52,6 @@ user)
     once screen_off_timeout screen_off_timeout
     once dark_theme dark_theme
     once no_lockscreen no_lockscreen
-    once charge_limit charge_limit
     once debloat debloat
     ;;
 wifi)
