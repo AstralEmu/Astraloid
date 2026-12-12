@@ -34,6 +34,10 @@ rc=$d/astraloid-perfd.rc
 has "$rc" 'service astraloid-perfd /vendor/bin/astraloid-perfd' 'init rc'
 has "$rc" 'on property:sys.boot_completed=1 && property:init.svc.kernel-post-boot=stopped' 'init rc'
 grep -Eq '^[[:space:]]+capabilities[[:space:]]*$' "$rc" || die "init rc: every capability must be dropped"
+# The cpufreq nodes are system:system 664: reachable through the group, never through a capability.
+grep -Eq '^[[:space:]]+group([[:space:]]+[a-z_]+)*[[:space:]]+system([[:space:]]|$)' "$rc" \
+    || die "init rc: the service must have the supplementary group system to write cpufreq"
+if grep -Eiq '^[[:space:]]+capabilities[[:space:]]+\S' "$rc"; then die "init rc: no capability may replace the group"; fi
 has "$root/overlay/BoardConfigExtra.mk" 'BOARD_VENDOR_SEPOLICY_DIRS += vendor/extra/sepolicy/vendor' 'BoardConfig'
 te=$root/overlay/sepolicy/vendor/astraloid_perfd.te
 has "$te" 'init_daemon_domain(astraloid_perfd)' 'policy'
