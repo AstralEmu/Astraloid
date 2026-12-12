@@ -52,6 +52,18 @@ for built_picture in "$images"/*.png; do
 done
 (( branded > 0 )) || die "the build installed no Astraloid recovery picture"
 
+aapt2=${AAPT2:-$out/../../../host/linux-x86/bin/aapt2}
+[ -x "$aapt2" ] || die "aapt2 not found at $aapt2: set AAPT2"
+
+# First-boot palette: the built framework overlay seeds Material You from the home wallpaper.
+# LineageOS ships a fixed teal seed in its own vendor overlay; if it wins, the wizard and the
+# system UI open teal until the wallpaper palette replaces it (docs/defaults.md).
+defaults_path=$(python3 "$info" "$repo_dir" AstraloidDefaultsOverlay | awk -F'\t' '$1 == "INSTALL" {print $3; exit}')
+[ -n "$defaults_path" ] || die "AstraloidDefaultsOverlay installs nothing"
+theme=$("$aapt2" dump resources "$out$defaults_path" | sed -n '/array\/theming_defaults/,/^$/p')
+grep -Fq 'TONAL_SPOT|home_wallpaper' <<< "$theme" \
+    || die "the built overlay does not seed the palette from the home wallpaper: the first boot would wear the LineageOS colours"
+
 # Setup wizard: every fixed colour of the upstream brand is replaced (sources and built APKs),
 # and nothing the wallpaper decides is frozen.
 if [ -d "$repo_dir/overlay/branding/setupwizard" ]; then
@@ -61,8 +73,6 @@ if [ -d "$repo_dir/overlay/branding/setupwizard" ]; then
     python3 "$repo_dir/scripts/wizard-colors.py" audit "$wizard_src" \
         "$repo_dir/overlay/branding/setupwizard/res" \
         || die "the setup wizard sources have a fixed colour the overlay does not replace"
-    aapt2=${AAPT2:-$out/../../../host/linux-x86/bin/aapt2}
-    [ -x "$aapt2" ] || die "aapt2 not found at $aapt2: set AAPT2"
     python3 "$repo_dir/scripts/wizard-colors.py" check "$aapt2" "$out/system/framework/framework-res.apk" \
         "$out/system_ext/priv-app/LineageSetupWizard/LineageSetupWizard.apk" \
         "$out/system_ext/overlay/AstraloidSetupWizardOverlay.apk" \

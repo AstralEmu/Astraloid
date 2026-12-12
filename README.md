@@ -47,7 +47,7 @@ It does not mean the stock ROM lacks the feature.
 | Launch menu for top or bottom screen | Not documented | None | Long press entries "Top screen" / "Bottom screen" (`overlay/branding/launcher/screen-choice.patch`) | built, not yet verified on device |
 | Wallpaper centred on the bottom screen | Not documented | Offset defaults to the left edge on display 1 (`docs/branding.md`) | `overlay/branding/framework/wallpaper-offset.patch` | built, not yet verified on device |
 | Preinstalled Obtainium and emulation pack | Not documented | None | `overlay/apps` (latest release resolved at build time, checksum verified) | built, not yet verified on device |
-| Argosy launcher preinstalled | Not documented | None | Entry in the Obtainium list, on branch `fix/tk-b4a0ab-obtainium-first-run`, not in `flow` | not in this tree |
+| Argosy launcher preinstalled | Not documented | None | Entry in the Obtainium list, resolved to the latest stable release at build time (`overlay/apps/apps.sources`, `docs/apps.md`); the APK is fetched and verified by Obtainium on the device | built, not yet verified on device |
 | First-boot wizard | Not documented | LineageOS wizard, upstream colours, diagnostics page | `overlay/branding/setupwizard` and `overlay/branding/diagnostics`: Astraloid name, logo and colours, no diagnostics page, opens Obtainium at the end (`overlay/apps/setupwizard.patch`) | built, not yet verified on device |
 | Boot animation | Not documented | LineageOS animation | `overlay/branding/bootanimation.zip` | built, not yet verified on device |
 | Recovery | Not documented | LineageOS recovery | Branded recovery and LED colour (`overlay/branding/recovery`) | built, not yet verified on device |
@@ -120,9 +120,9 @@ of radius 4 px on every real panel, and returns to (0, 0) on shutdown, with no n
 once at first boot without a prompt (`overlay/apps/applist`); the wizard ends by opening Obtainium. The upstream APK
 keeps its own signature. Versions are never written by hand: `resolve-apps.sh` takes the latest release, and a
 download whose checksum does not match fails the build (`docs/apps.md`, `docs/Technique-Rolling-Release.md`).
-Cocoon is deliberately not bundled, its repository has no license. The Argosy launcher entry and the
-Obtainium first-run permission are written in `docs/apps.md` but live on the branch
-`fix/tk-b4a0ab-obtainium-first-run`, not in this tree. Status: built, not yet verified on device.
+Cocoon is deliberately not bundled, its repository has no license. The Argosy launcher (`rommapp/argosy-launcher`) is added to the Obtainium list
+from `overlay/apps/apps.sources`, and Obtainium's notification permission is granted by
+`overlay/apps/default-permissions-obtainium.xml` (`docs/apps.md`, tk-b4a0ab). Status: built, not yet verified on device.
 
 ### Branding
 

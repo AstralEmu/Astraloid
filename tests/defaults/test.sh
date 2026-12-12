@@ -81,16 +81,31 @@ assert len(overlays) == 1, len(overlays)
 overlay = overlays[0]
 assert overlay.get(A + 'targetPackage') == 'android'
 assert overlay.get(A + 'isStatic') == 'true'
-assert int(overlay.get(A + 'priority')) > 275
+# The AYN device overlay on android is 275, the LineageOS framework overlay 300 (the
+# source of the teal first-boot palette seed): this overlay has to win over both.
+assert int(overlay.get(A + 'priority')) > 300
 
 res = ET.parse(d + '/res/values/config.xml').getroot()
-got = {(e.tag, e.get('name')): (e.text or '').strip() for e in res}
+got = {}
+arrays = {}
+for element in res:
+    key = (element.tag, element.get('name'))
+    if element.tag == 'string-array':
+        arrays[key] = [item.text for item in element.findall('item')]
+    else:
+        got[key] = (element.text or '').strip()
 want = {
     ('bool', 'config_dreamsEnabledByDefault'): 'true',
     ('bool', 'config_dreamsActivatedOnSleepByDefault'): 'true',
     ('string', 'config_dreamsDefaultComponent'): 'com.thor.dreams/.ThorDreamService',
 }
 assert got == want, got
+# The Material You palette of the first boot follows the home wallpaper instead of
+# LineageOS's fixed teal seed (#63a3ad), so the wizard and the system UI open on the
+# Astraloid wallpaper palette (ThemeOverlayController, first boot of a new user).
+assert arrays == {
+    ('string-array', 'theming_defaults'): ['*|TONAL_SPOT|home_wallpaper']
+}, arrays
 
 dream = ET.parse(root + '/overlay/thor-dream/AndroidManifest.xml').getroot()
 assert dream.get('package') == 'com.thor.dreams'
