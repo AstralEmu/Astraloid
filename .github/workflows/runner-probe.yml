@@ -2,9 +2,11 @@
 # Runner probe (tk-59d5b3, temporary): answers whether a self-hosted runner is assigned to this
 # repository at all. It matches any self-hosted runner, so a runner that takes it but not the
 # rom job of build.yml shows a label mismatch; a probe left queued shows a runner that is not
-# assigned to the repository. Manual dispatch only, never pull_request. Delete once answered.
+# assigned to the repository. Runs on a push of its own branch, or by manual dispatch once on the default branch; never pull_request. Delete once answered.
 name: runner-probe
 "on":
+  push:
+    branches: [chore/tk-59d5b3-runner-probe]
   workflow_dispatch:
 permissions:
   contents: read
