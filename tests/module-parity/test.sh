@@ -47,7 +47,6 @@ run user
 run wifi
 for want in 'settings put system screen_off_timeout 300000' 'cmd uimode night yes' \
     'locksettings set-disabled true' 'cmd wifi set-scan-throttling-enabled disabled' \
-    'name:s:charging_control_charging_limit --bind value:s:75' \
     'pm disable-user --user 0 com.android.deskclock'; do
     grep -Fq -- "$want" "$STUB_LOG" || die "missing command: $want"
 done

@@ -168,13 +168,13 @@ open_apps_after_setup() { # <repository> <tree>
 # repo sync refuses to update a project with local changes.
 restore_appdata_neverallows() { # <tree>
     [ -e "$1/system/sepolicy/.git" ] || return 0
-    git -C "$1/system/sepolicy" checkout -q -- private/domain.te \
-        || die "cannot restore system/sepolicy/private/domain.te"
+    git -C "$1/system/sepolicy" checkout -q -- private/domain.te private/mlstrustedsubject.te \
+        || die "cannot restore system/sepolicy/private/domain.te and private/mlstrustedsubject.te"
 }
 
 # Obtainium's preferences live in app_data_file, which the platform neverallows reserve to app
 # domains. The prefs helper runs at Obtainium's UID and creates the file with the data directory's
-# own context, so only those neverallows stand in its way: the patch exempts the mlstrustedsubject
+# own context, so only those neverallows stand in its way: the patch exempts astraloid_applist
 # class, the compromise docs/apps.md records. A patch that no longer applies stops the build rather
 # than ship a ROM where the helper is denied at runtime.
 patch_appdata_neverallows() { # <repository> <tree>

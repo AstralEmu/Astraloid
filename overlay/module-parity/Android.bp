@@ -9,9 +9,3 @@ sh_binary {
     init_rc: ["astraloid-parity.rc"],
     system_ext_specific: true,
 }
-
-// Recharge margin of LineageOS charging control, on lineageos.platform.
-runtime_resource_overlay {
-    name: "AstraloidChargingOverlay",
-    vendor: true,
-}
