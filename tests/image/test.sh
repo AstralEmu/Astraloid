@@ -36,6 +36,14 @@ prebuilt_etc {
 }
 BP
 printf 'key=value\n' > "$fixture/overlay/widget/configs/widget.conf"
+mkdir -p "$fixture/overlay/defaults"
+cat > "$fixture/overlay/defaults/Android.bp" <<'BP'
+// SPDX-License-Identifier: MPL-2.0
+runtime_resource_overlay {
+    name: "AstraloidDefaultsOverlay",
+    vendor: true,
+}
+BP
 printf 'animation\n' > "$fixture/overlay/branding/bootanimation.zip"
 check=$fixture/scripts/check-product.sh
 
@@ -63,6 +71,11 @@ printf '    resource 0x7f060001 color/accent\n      () @0x01060060\n    resource
     > "$built/system_ext/priv-app/LineageSetupWizard/LineageSetupWizard.apk"
 wizard_overlay=$built/system_ext/overlay/AstraloidSetupWizardOverlay.apk
 printf '    resource 0x7f010001 color/brand\n      () #ff3d56c4\n' > "$wizard_overlay"
+# The built framework overlay: the first-boot palette seed has to be ours.
+defaults_overlay=$built/vendor/overlay/AstraloidDefaultsOverlay.apk
+mkdir -p "${defaults_overlay%/*}"
+printf '    resource 0x7f010000 array/theming_defaults\n      () (array) size=1\n        ["*|TONAL_SPOT|home_wallpaper"]\n' \
+    > "$defaults_overlay"
 # The sources of the wizard: one fixed colour of the upstream brand, replaced by the overlay.
 export TREE=$tmp/tree
 mkdir -p "$TREE/packages/apps/SetupWizard/app/src/main/res/values" "$fixture/overlay/branding/setupwizard/res/values"
@@ -83,6 +96,12 @@ cp "$fixture/overlay/branding/setupwizard/res/values/colors.xml" "$tmp/brand.xml
 printf '<resources/>\n' > "$fixture/overlay/branding/setupwizard/res/values/colors.xml"
 expect_failure "wizard source colour left" "brand #167C80 is left" "$check" "$built" "$fixture"
 cp "$tmp/brand.xml" "$fixture/overlay/branding/setupwizard/res/values/colors.xml"
+
+cp "$defaults_overlay" "$tmp/defaults.apk"
+printf '    resource 0x7f010000 array/theming_defaults\n      () (array) size=1\n        ["*|TONAL_SPOT|#63a3ad"]\n' \
+    > "$defaults_overlay"
+expect_failure "lineage palette seed" "the first boot would wear the LineageOS colours" "$check" "$built" "$fixture"
+cp "$tmp/defaults.apk" "$defaults_overlay"
 
 mv "$built/system_ext/etc/widget.conf" "$tmp/kept.conf"
 expect_failure "missing overlay file" "is missing from the built image" "$check" "$built" "$fixture"
@@ -129,7 +148,7 @@ prebuilt_etc {
 BP
 expect_failure "new module uncovered" "second: /system_ext/etc/second.conf is missing" "$check" "$built" "$fixture"
 printf 'second\n' > "$built/system_ext/etc/second.conf"
-"$check" "$built" "$fixture" | grep -q '^image: 2 overlay files present' \
+"$check" "$built" "$fixture" | grep -q '^image: 3 overlay files present' \
     || die "the check does not count the newly declared file"
 
 echo "image tests passed"

@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: MPL-2.0
+// Settings tile that opens the preinstalled Shizuku manager. The manager is
+// deliberately hidden from the launcher (its component is in Launcher3's
+// filtered_components); Android Settings lists every exported activity of a
+// system app that declares com.android.settings.action.EXTRA_SETTINGS with a
+// category, so this shim is the way in (frameworks/base/packages/SettingsLib/
+// Tile/src/com/android/settingslib/drawer/TileUtils.java, loadActivityTiles:
+// only packages whose ResolveInfo is a system app are kept).
+
+android_app {
+    name: "AstraloidShizukuTile",
+    srcs: ["src/**/*.java"],
+    manifest: "AndroidManifest.xml",
+    resource_dirs: ["res"],
+    certificate: "platform",
+    privileged: true,
+    system_ext_specific: true,
+    min_sdk_version: "31",
+    target_sdk_version: "current",
+    java_version: "11",
+}

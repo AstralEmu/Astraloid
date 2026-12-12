@@ -35,7 +35,8 @@ sources=$apps/apps.sources
 [ -f "$sources" ] || die "apps.sources is missing"
 for var in OBTAINIUM_REPO OBTAINIUM_ASSET_PATTERN OBTAINIUM_LICENSE_PATH \
     PACK_REPO PACK_ASSET_PATTERN PACK_LICENSE_PATH \
-    ARGOSY_REPO ARGOSY_ASSET_PATTERN ARGOSY_APP_ID; do
+    ARGOSY_REPO ARGOSY_ASSET_PATTERN ARGOSY_APP_ID \
+    SHIZUKU_REPO SHIZUKU_ASSET_PATTERN SHIZUKU_LICENSE_PATH SHIZUKU_NATIVE_LIBS; do
     has "$sources" "$var=" "apps.sources"
 done
 for absent in '_VERSION=' '_SHA256=' '_ASSET=' 'v1.7.5' 'v8.2.0'; do
@@ -121,7 +122,27 @@ for want in \
     'sub_dir: "default-permissions"' \
     'name: "obtainium-pack-source"' \
     'src: "resolved.pin"' \
-    'filename: "obtainium.pin"'; do
+    'filename: "obtainium.pin"' \
+    'name: "moe.shizuku.privileged.api"' \
+    'apk: "Shizuku.apk"' \
+    'filename: "Shizuku.apk"' \
+    'skip_preprocessed_apk_checks: true' \
+    'name: "shizuku_libadb"' \
+    'name: "shizuku_librish"' \
+    'name: "shizuku_libshizuku"' \
+    'stem: "libadb"' \
+    'stem: "librish"' \
+    'stem: "libshizuku"' \
+    'compile_multilib: "64"' \
+    'strip: {' \
+    'name: "astraloid-shizuku"' \
+    'src: "astraloid-shizuku.sh"' \
+    'init_rc: ["astraloid-shizuku.rc"]' \
+    'name: "default-permissions-shizuku"' \
+    'name: "privapp-permissions-shizuku"' \
+    'name: "Shizuku-LICENSE"' \
+    'name: "Shizuku-API-LICENSE"' \
+    'name: "Shizuku-NOTICE"'; do
     has "$bp" "$want" "Android.bp"
 done
 has "$bp" 'preprocessed: true' "Android.bp (targetSdk >= 30: Soong refuses a presigned APK without it)"
@@ -129,7 +150,11 @@ lacks "$bp" 'src: "obtainium.pin"' "Android.bp (the pin is resolved at build tim
 lacks "$bp" 'certificate:' "Android.bp (a presigned APK must not set a certificate)"
 lacks "$bp" 'platform_apis: true' "Android.bp (the app is not a platform app)"
 lacks "$bp" 'system_ext_specific: true' "Android.bp (the app is a product app)"
-lacks "$bp" 'privileged: true' "Android.bp (the app is unprivileged)"
+# Only Obtainium is unprivileged: Shizuku's manager must be a privileged app.
+# The check reads the Obtainium module block alone, never the whole file.
+lacks <(awk '/^android_app_import \{/ { block = "" } { block = block $0 "\n" }
+    /^\}/ { if (block ~ /name: "Obtainium"/) printf "%s", block }' "$bp") \
+    'privileged: true' "Android.bp (the Obtainium app is unprivileged)"
 if grep -Rin -e 'cocoon' "$apps"; then
     die "Cocoon must not be bundled in overlay/apps"
 fi
@@ -146,6 +171,7 @@ artifact=$(find "$apps" -type f \( -name '*.apk' -o -name '*.idsig' \
 [ -z "$artifact" ] || die "a fetched artifact is committed: $artifact"
 for fetched in Obtainium.apk Obtainium-LICENSE.txt \
     obtainium-emulation-pack.json emulation-pack-LICENSE.txt \
+    Shizuku.apk Shizuku-LICENSE.txt shizuku-libs \
     resolved.pin obtainium-source-offer.txt; do
     [ ! -e "$apps/$fetched" ] || die "$fetched must be resolved, not committed"
 done
@@ -161,6 +187,11 @@ for want in \
     'obtainium-emulation-pack-LICENSE' \
     'obtainium-source-offer' \
     'default-permissions-obtainium' \
+    'moe.shizuku.privileged.api' \
+    'shizuku_libadb' 'shizuku_librish' 'shizuku_libshizuku' \
+    'astraloid-shizuku' 'default-permissions-shizuku' 'privapp-permissions-shizuku' \
+    'Shizuku-LICENSE' 'Shizuku-API-LICENSE' 'Shizuku-NOTICE' \
+    'AstraloidShizukuTile' \
     "\$(call inherit-product, vendor/extra/apps/product.mk)"; do
     has "$frag" "$want" "overlay/apps/product.mk"
 done
@@ -202,7 +233,19 @@ printf 'fixture apk\n' > "$fixtures/Obtainium.apk"
 printf '{"apps":[{"id":"org.example.app"}],"settings":{}}\n' > "$fixtures/pack.json"
 printf 'fixture GPL text\n' > "$fixtures/obtainium-license.txt"
 printf 'fixture Unlicense text\n' > "$fixtures/pack-license.txt"
+printf 'fixture Apache text\n' > "$fixtures/shizuku-license.txt"
+# The Shizuku APK is a zip whose libraries sit under lib/<abi>/, as upstream ships them.
+python3 -I - "$fixtures/Shizuku.apk" <<'PY'
+import sys
+import zipfile
+
+with zipfile.ZipFile(sys.argv[1], "w") as archive:
+    for lib in ("libadb.so", "librish.so", "libshizuku.so"):
+        archive.writestr("lib/arm64-v8a/" + lib, b"\x7fELF fixture " + lib.encode())
+    archive.writestr("classes.dex", b"dex fixture")
+PY
 apk_sha=$(sha256sum "$fixtures/Obtainium.apk" | awk '{print $1}')
+shizuku_sha=$(sha256sum "$fixtures/Shizuku.apk" | awk '{print $1}')
 pack_sha=$(sha256sum "$fixtures/pack.json" | awk '{print $1}')
 printf '%s\n' "$apk_sha" > "$fixtures/apk.sha256"
 
@@ -211,6 +254,8 @@ pack_tag=v8.8.8
 arm_asset=app-arm64-v8a-release.apk
 x86_asset=app-x86_64-release.apk
 pack_asset=obtainium-emulation-pack-$pack_tag.json
+shizuku_tag=v9.9.9-thedjchi
+shizuku_asset=shizuku-$shizuku_tag.apk
 zero_sha=0000000000000000000000000000000000000000000000000000000000000000
 
 write_release() { # <out> <repo> <tag> <asset1> <sha1|-> <asset2> <sha2|-> <checksum|->
@@ -269,10 +314,18 @@ cat > "$tmp/curl" <<'SH'
 set -euo pipefail
 out=/dev/stdout
 url=
+headers_to=
+write_out=
+if_none_match=
+printf '%s\n' "$*" >> "$FIXTURE_DIR/argv.log"
 while [ "$#" -gt 0 ]; do
     case $1 in
         --output|-o) out=$2; shift 2 ;;
-        --proto|--proto-redir|--retry|--retry-delay|--max-time|--header) shift 2 ;;
+        --dump-header) headers_to=$2; shift 2 ;;
+        --write-out) write_out=$2; shift 2 ;;
+        --header) [[ $2 != If-None-Match:* ]] || if_none_match=${2#If-None-Match: }; shift 2 ;;
+        --config) cat -- "$2" >> "$FIXTURE_DIR/config.log"; shift 2 ;;
+        --proto|--proto-redir|--retry|--retry-delay|--max-time) shift 2 ;;
         --tlsv1.2|--fail|--silent|--show-error|--location) shift ;;
         http://*|https://*) url=$1; shift ;;
         *) shift ;;
@@ -284,17 +337,35 @@ bump() {
     [ -f "$file" ] && n=$(cat "$file")
     printf '%s\n' "$((n + 1))" > "$file"
 }
+# An API answer carries the ETag of the fixture, when it has one, and answers 304 to a request
+# that sends that ETag back.
+api_answer() { # <fixture file>
+    local code=200
+    : > "${headers_to:-/dev/null}"
+    if [ -f "$FIXTURE_DIR/etag" ]; then
+        printf 'HTTP/2 200\r\nETag: %s\r\n\r\n' "$(cat "$FIXTURE_DIR/etag")" > "${headers_to:-/dev/null}"
+        [ "$if_none_match" != "$(cat "$FIXTURE_DIR/etag")" ] || code=304
+    fi
+    if [ "$code" = 200 ]; then cp "$1" "$out"; else : > "$out"; bump api304; fi
+    case $write_out in *http_code*) printf '%s' "$code" ;; esac
+}
 case $url in
     https://api.github.com/repos/*/releases/latest)
         bump api
         repo=${url#https://api.github.com/repos/}
         repo=${repo%/releases/latest}
-        cp "$FIXTURE_DIR/release-${repo//\//-}.json" "$out" ;;
+        api_answer "$FIXTURE_DIR/release-${repo//\//-}.json" ;;
     https://api.github.com/repos/*/contents/*)
         bump api
         repo=${url#https://api.github.com/repos/}
         repo=${repo%%/contents/*}
-        cp "$FIXTURE_DIR/contents-${repo//\//-}.json" "$out" ;;
+        api_answer "$FIXTURE_DIR/contents-${repo//\//-}.json" ;;
+    *Shizuku*LICENSE*)
+        bump download
+        cp "$FIXTURE_DIR/shizuku-license.txt" "$out" ;;
+    *shizuku-*.apk)
+        bump download
+        cp "$FIXTURE_DIR/Shizuku.apk" "$out" ;;
     *Obtainium-Emulation-Pack*LICENSE*)
         bump download
         cp "$FIXTURE_DIR/pack-license.txt" "$out" ;;
@@ -321,6 +392,12 @@ exit 7
 SH
 chmod +x "$tmp/curl-fail"
 
+# The API answers and the downloads are cached in a directory of the test, never in the user's.
+# A runner's own token is not sent to the stub: the token tests set theirs.
+cache=$tmp/cache
+export APPS_CACHE_DIR=$cache
+unset GITHUB_TOKEN GH_TOKEN
+
 run_resolver() { # <out> [abi]
     local out=$1 abi=${2-arm64-v8a}
     APPS_SOURCES=$sources CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=$abi \
@@ -328,10 +405,15 @@ run_resolver() { # <out> [abi]
 }
 
 run_fetch() { # <pin> <destination>
-    APPS_PIN=$1 CURL=$tmp/curl FIXTURE_DIR=$fixtures bash "$fetch" "$2"
+    APPS_PIN=$1 CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=arm64-v8a \
+        bash "$fetch" "$2"
 }
 
-reset_counts() { rm -f "$fixtures/api" "$fixtures/download"; }
+# Every scenario starts with no counter, no logged request and an empty cache.
+reset_counts() {
+    rm -rf "$fixtures/api" "$fixtures/api304" "$fixtures/download" "$fixtures/etag" \
+        "$fixtures/argv.log" "$fixtures/config.log" "$cache"
+}
 count() { cat "$fixtures/$1" 2>/dev/null || echo 0; }
 
 write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
@@ -339,6 +421,10 @@ write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
 write_release "$fixtures/release-RJNY-Obtainium-Emulation-Pack.json" \
     RJNY/Obtainium-Emulation-Pack "$pack_tag" "$pack_asset" "$pack_sha" \
     obtainium-emulation-pack-v0.0.0.json "$pack_sha" -
+write_release "$fixtures/release-thedjchi-Shizuku.json" thedjchi/Shizuku \
+    "$shizuku_tag" "$shizuku_asset" "$shizuku_sha" shizuku-debug.apk - -
+write_contents "$fixtures/contents-thedjchi-Shizuku.json" thedjchi/Shizuku \
+    "$shizuku_tag" "$fixtures/shizuku-license.txt" LICENSE
 argosy_tag=v7.7.7
 argosy_asset=argosy-$argosy_tag.apk
 argosy_sha=$(printf 'argosy fixture' | sha256sum | awk '{print $1}')
@@ -366,7 +452,7 @@ source "$tmp/pin"
 [ "$PACK_ASSET" = "$pack_asset" ] || die "wrong pack asset: $PACK_ASSET"
 [ "$PACK_SHA256" = "$pack_sha" ] || die "wrong pack digest: $PACK_SHA256"
 for var in OBTAINIUM_LICENSE_URL OBTAINIUM_LICENSE_SHA256 PACK_LICENSE_URL \
-    PACK_LICENSE_SHA256; do
+    PACK_LICENSE_SHA256 SHIZUKU_LICENSE_URL SHIZUKU_LICENSE_SHA256; do
     [ -n "${!var:-}" ] || die "the resolved pin does not define $var"
 done
 has "$tmp/resolve.log" \
@@ -375,6 +461,16 @@ has "$tmp/resolve.log" \
 has "$tmp/resolve.log" \
     "resolved RJNY/Obtainium-Emulation-Pack $pack_tag: $pack_asset sha256:$pack_sha" \
     "the build log (resolved pack version and digest)"
+# Shizuku: the fork's release, its universal asset name derived from the tag,
+# and the published digest.
+[ "$SHIZUKU_VERSION" = "$shizuku_tag" ] || die "wrong Shizuku tag: $SHIZUKU_VERSION"
+[ "$SHIZUKU_ASSET" = "$shizuku_asset" ] || die "wrong Shizuku asset: $SHIZUKU_ASSET"
+[ "$SHIZUKU_SHA256" = "$shizuku_sha" ] || die "wrong Shizuku digest: $SHIZUKU_SHA256"
+[ "$SHIZUKU_URL" = "https://github.com/thedjchi/Shizuku/releases/download/$shizuku_tag/$shizuku_asset" ] \
+    || die "wrong Shizuku URL: $SHIZUKU_URL"
+has "$tmp/resolve.log" \
+    "resolved thedjchi/Shizuku $shizuku_tag: $shizuku_asset sha256:$shizuku_sha" \
+    "the build log (resolved Shizuku version and digest)"
 # The listed RomM launcher: latest release and published digest, no license, no download.
 [ "$ARGOSY_VERSION" = "$argosy_tag" ] || die "wrong Argosy tag: $ARGOSY_VERSION"
 [ "$ARGOSY_ASSET" = "$argosy_asset" ] || die "wrong Argosy asset: $ARGOSY_ASSET"
@@ -398,16 +494,27 @@ expect_failure "API failure" "cannot resolve the latest release" \
 # Fetch with the resolved pin: four downloads, hashes checked, offer rendered.
 reset_counts
 run_fetch "$tmp/pin" "$tmp/dest" > "$tmp/fetch.log" 2>&1
-[ "$(count download)" = 4 ] || die "expected 4 downloads, got $(count download)"
+[ "$(count download)" = 6 ] || die "expected 6 downloads, got $(count download)"
 for pair in \
     "Obtainium.apk|$apk_sha" \
     "obtainium-emulation-pack.json|$pack_sha" \
     "Obtainium-LICENSE.txt|$(sha256sum "$fixtures/obtainium-license.txt" | awk '{print $1}')" \
-    "emulation-pack-LICENSE.txt|$(sha256sum "$fixtures/pack-license.txt" | awk '{print $1}')"; do
+    "emulation-pack-LICENSE.txt|$(sha256sum "$fixtures/pack-license.txt" | awk '{print $1}')" \
+    "Shizuku.apk|$shizuku_sha" \
+    "Shizuku-LICENSE.txt|$(sha256sum "$fixtures/shizuku-license.txt" | awk '{print $1}')"; do
     IFS='|' read -r name want <<< "$pair"
     got=$(sha256sum "$tmp/dest/$name" | awk '{print $1}')
     [ "$got" = "$want" ] || die "$name: expected $want, got $got"
 done
+# The three server libraries are extracted from the verified APK for the target
+# ABI, with fixed names the init script and the Soong modules rely on.
+for lib in libadb.so librish.so libshizuku.so; do
+    [ -f "$tmp/dest/shizuku-libs/$lib" ] || die "the fetch did not extract $lib"
+done
+[ "$(find "$tmp/dest/shizuku-libs" -type f | wc -l)" = 3 ] \
+    || die "the fetch extracted more than the three server libraries"
+has "$tmp/fetch.log" "resolved: Shizuku $shizuku_tag sha256:$shizuku_sha" \
+    "the fetch log (resolved Shizuku version and digest)"
 [ -f "$tmp/dest/apps/org.example.app.json" ] || die "the fetch did not split the pack per app"
 argosy_entry=$tmp/dest/apps/com.nendo.argosy.json
 [ -f "$argosy_entry" ] || die "the fetch did not list Argosy"
@@ -436,9 +543,72 @@ APPS_SOURCES=$sources CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=arm64-v8a \
 
 # A build from an earlier pin records it for Soong, as a resolving build does.
 APPS_PIN=$tmp/dest-auto/resolved.pin CURL=$tmp/curl FIXTURE_DIR=$fixtures \
-    bash "$fetch" "$tmp/dest-pinned" > /dev/null
+    APPS_ABI=arm64-v8a bash "$fetch" "$tmp/dest-pinned" > /dev/null
 cmp "$tmp/dest-auto/resolved.pin" "$tmp/dest-pinned/resolved.pin" \
     || die "a fetch from APPS_PIN wrote no resolved.pin"
+
+# Rate limit of the API. Without an ETag from the server every call is a full answer.
+reset_counts
+run_resolver "$tmp/pin-r1" > /dev/null
+calls=$(count api)
+[ "$calls" -ge 4 ] || die "the resolver made $calls API calls"
+[ "$(count api304)" = 0 ] || die "a 304 answer without any stored ETag"
+[ ! -e "$fixtures/config.log" ] || die "an Authorization header was sent without a token"
+# With an ETag the stored answer is revalidated: same request, 304, same pin.
+reset_counts
+printf '"etag-v1"' > "$fixtures/etag"
+run_resolver "$tmp/pin-e1" > /dev/null
+[ "$(count api304)" = 0 ] || die "the first run had a stored answer"
+if grep -q 'If-None-Match' "$fixtures/argv.log"; then die "the first run sent If-None-Match"; fi
+run_resolver "$tmp/pin-e2" > "$tmp/resolve-304.log"
+[ "$(count api304)" = "$calls" ] || die "expected $calls 304 answers, got $(count api304)"
+grep -Fq 'not modified (cached)' "$tmp/resolve-304.log" || die "the 304 answer was not logged"
+grep -Fq 'If-None-Match: "etag-v1"' "$fixtures/argv.log" || die "the stored ETag was not sent"
+cmp "$tmp/pin-e1" "$tmp/pin-e2" || die "a 304 answer changed the pin"
+# A new ETag is a full answer again, and the new ETag is stored.
+printf '"etag-v2"' > "$fixtures/etag"
+before=$(count api304)
+run_resolver "$tmp/pin-e3" > /dev/null
+[ "$(count api304)" = "$before" ] || die "a changed ETag was answered 304"
+run_resolver "$tmp/pin-e4" > /dev/null
+grep -Fq 'If-None-Match: "etag-v2"' "$fixtures/argv.log" || die "the new ETag was not stored"
+# A cache entry without its ETag is never used: the call is unconditional.
+rm "$cache"/api/*.etag
+: > "$fixtures/argv.log"
+run_resolver "$tmp/pin-e5" > /dev/null
+if grep -q 'If-None-Match' "$fixtures/argv.log"; then die "If-None-Match sent without a stored ETag"; fi
+# The token reaches curl through a configuration file, never on the command line; GITHUB_TOKEN
+# wins over GH_TOKEN; a token that would break the configuration file is refused.
+reset_counts
+GITHUB_TOKEN=token-from-github run_resolver "$tmp/pin-t1" > /dev/null
+grep -Fqx 'header = "Authorization: Bearer token-from-github"' "$fixtures/config.log" \
+    || die "the token was not sent"
+if grep -Fq token-from "$fixtures/argv.log"; then die "the token is on a command line"; fi
+reset_counts
+GH_TOKEN=token-from-gh run_resolver "$tmp/pin-t2" > /dev/null
+grep -Fq 'Bearer token-from-gh' "$fixtures/config.log" || die "GH_TOKEN was not used"
+reset_counts
+GITHUB_TOKEN=token-from-github GH_TOKEN=token-from-gh run_resolver "$tmp/pin-t3" > /dev/null
+if grep -Fq token-from-gh "$fixtures/config.log"; then die "GH_TOKEN won over GITHUB_TOKEN"; fi
+expect_failure "token with a quote" "the GitHub token holds" \
+    env GITHUB_TOKEN='bad"token' APPS_SOURCES="$sources" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$resolver" "$tmp/pin-t4"
+# Downloads are cached under their digest: an unchanged source is not downloaded again, and
+# a damaged cache entry is not trusted.
+reset_counts
+run_fetch "$tmp/pin" "$tmp/dest-c1" > /dev/null
+[ "$(count download)" = 6 ] || die "the first fetch made $(count download) downloads"
+run_fetch "$tmp/pin" "$tmp/dest-c2" > "$tmp/fetch-cache.log"
+[ "$(count download)" = 6 ] || die "the cache did not stop the downloads: $(count download)"
+grep -Fq 'restored from the download cache' "$tmp/fetch-cache.log" || die "the cache hit was not logged"
+cmp "$tmp/dest-c1/Obtainium.apk" "$tmp/dest-c2/Obtainium.apk" || die "the cached APK differs"
+[ -f "$cache/downloads/$apk_sha" ] || die "the cache is not keyed by the digest"
+printf 'damaged' > "$cache/downloads/$apk_sha"
+run_fetch "$tmp/pin" "$tmp/dest-c3" > /dev/null
+[ "$(count download)" = 7 ] || die "a damaged cache entry was not downloaded again"
+[ "$(sha256sum < "$cache/downloads/$apk_sha" | awk '{print $1}')" = "$apk_sha" ] \
+    || die "the damaged cache entry was not replaced"
+reset_counts
 
 # A checksum mismatch is fatal and leaves no file behind.
 sed "s/^OBTAINIUM_SHA256=.*/OBTAINIUM_SHA256=$zero_sha/" "$tmp/pin" > "$tmp/pin-bad"
@@ -462,7 +632,7 @@ run_resolver "$tmp/pin-checksum" > /dev/null
 [ "$(sed -n 's/^OBTAINIUM_SHA256=//p' "$tmp/pin-checksum")" = "$apk_sha" ] \
     || die "the checksum file was not used"
 run_fetch "$tmp/pin-checksum" "$tmp/dest-checksum" > /dev/null
-[ "$(count download)" = 5 ] || die "expected 5 downloads (checksum file included)"
+[ "$(count download)" = 7 ] || die "expected 7 downloads (checksum file included)"
 
 printf 'not-a-hash\n' > "$fixtures/apk.sha256"
 expect_failure "malformed checksum file" "no SHA-256" \
@@ -474,6 +644,40 @@ run_resolver "$tmp/pin-wrongsum" > /dev/null
 expect_failure "wrong checksum file" "checksum mismatch" \
     env APPS_PIN="$tmp/pin-wrongsum" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
     bash "$fetch" "$tmp/dest-wrongsum"
+
+# A Shizuku APK that carries no library for the target ABI, or misses one of the
+# three the server loads, stops the build instead of shipping a server that
+# cannot start. The fixture is rewritten and its digest written into the pin.
+cp "$fixtures/Shizuku.apk" "$tmp/Shizuku.apk"
+rewrite_shizuku_apk() { # <member>...
+    python3 -I - "$fixtures/Shizuku.apk" "$@" <<'PY'
+import sys
+import zipfile
+
+out, *members = sys.argv[1:]
+with zipfile.ZipFile(out, "w") as archive:
+    for member in members:
+        archive.writestr(member, b"\x7fELF fixture")
+PY
+}
+pin_with_shizuku_sha() { # <out>
+    local sha
+    sha=$(sha256sum "$fixtures/Shizuku.apk" | awk '{print $1}')
+    sed "s/^SHIZUKU_SHA256=.*/SHIZUKU_SHA256=$sha/" "$tmp/pin" > "$1"
+}
+rewrite_shizuku_apk lib/x86_64/libadb.so lib/x86_64/librish.so lib/x86_64/libshizuku.so
+pin_with_shizuku_sha "$tmp/pin-noabi-libs"
+expect_failure "Shizuku libraries for another ABI" \
+    "no native library for ABI arm64-v8a" \
+    env APPS_PIN="$tmp/pin-noabi-libs" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$fetch" "$tmp/dest-noabi-libs"
+rewrite_shizuku_apk lib/arm64-v8a/libadb.so lib/arm64-v8a/librish.so
+pin_with_shizuku_sha "$tmp/pin-missing-lib"
+expect_failure "Shizuku library missing from the APK" \
+    "does not ship libshizuku.so for ABI arm64-v8a" \
+    env APPS_PIN="$tmp/pin-missing-lib" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$fetch" "$tmp/dest-missing-lib"
+cp "$tmp/Shizuku.apk" "$fixtures/Shizuku.apk"
 
 # No digest and no checksum file: the resolver refuses instead of trusting it.
 write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
@@ -506,12 +710,132 @@ for want in 'user media_rw' 'group media_rw ext_data_rw package_info' 'capabilit
     'on property:sys.boot_completed=1 && property:sys.user.0.ce_available=true'; do
     has "$applist/astraloid-applist.rc" "$want" "astraloid-applist.rc"
 done
-te=$root/overlay/sepolicy/astraloid_applist.te
-if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override|app_data_file|mlstrustedsubject'; then
-    die "the app list domain must stay out of app private data"
+[ ! -e "$root/overlay/sepolicy/astraloid_applist.te" ] \
+    || die "the app domain is declared once, by the build patch"
+lacks "$root/overlay/sepolicy/file_contexts" 'astraloid_applist_exec' \
+    "file_contexts (the domain moved to the platform private policy)"
+
+# The neverallow exemption is the one build patch of the app-data route. The
+# type lives in the platform private policy: a system_ext type cannot be named
+# by the platform policy (ROM run 49000728453), and a new public attribute fails
+# se_freeze_test (ROM run 49014954662).
+patch=$apps/sepolicy/domain-applist.patch
+[ -f "$patch" ] || die "the app-data neverallow patch is missing"
+[ "$(grep -c '^+  -astraloid_applist$' "$patch")" = 8 ] \
+    || die "the neverallow patch must exempt astraloid_applist in all eight app-data rules"
+if grep -q '^+  -astraloid_applist_trusted$' "$patch"; then
+    die "the neverallow patch must not add a public attribute"
 fi
-has "$root/overlay/sepolicy/file_contexts" \
-    '/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0' "file_contexts"
+if grep -q '^+  -mlstrustedsubject$' "$patch"; then
+    die "the neverallow patch must not exempt the whole mlstrustedsubject class"
+fi
+has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts/lib.sh"
+has "$root/scripts/lib.sh" 'clean -q -f -- private/astraloid_applist.te' \
+    "scripts/lib.sh (the created policy file is removed)"
+has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
+has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
+
+# The patch is a build input: prove it applies to the upstream policy blocks
+# before the ROM build (CI run 48985349244 failed three hours in on a
+# hand-written patch whose last line had no final newline). The fixtures are the
+# exact upstream excerpts of the synced Lineage tree: private/domain.te lines
+# 1764-1883, private/mlstrustedsubject.te, the end of private/file_contexts, and
+# public/attributes around 'attribute mlstrustedsubject;'. A changed hunk or a
+# truncated file fails here.
+fixture=$root/tests/apps/fixtures/domain-te-neverallows.te
+[ -f "$fixture" ] || die "the neverallow patch fixture is missing"
+fixture_appdata=$root/tests/apps/fixtures/mlstrustedsubject-te-neverallows.te
+[ -f "$fixture_appdata" ] || die "the mlstrustedsubject fixture is missing"
+fixture_contexts=$root/tests/apps/fixtures/private-file-contexts
+[ -f "$fixture_contexts" ] || die "the file_contexts fixture is missing"
+fixture_attributes=$root/tests/apps/fixtures/public-attributes
+[ -f "$fixture_attributes" ] || die "the public attributes fixture is missing"
+sepolicy=$tmp/sepolicy-fixture
+make_sepolicy_fixture() {
+    rm -rf "$sepolicy"
+    mkdir -p "$sepolicy/private" "$sepolicy/public"
+    cp "$fixture" "$sepolicy/private/domain.te"
+    cp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te"
+    cp "$fixture_contexts" "$sepolicy/private/file_contexts"
+    cp "$fixture_attributes" "$sepolicy/public/attributes"
+    git -C "$sepolicy" init -q
+}
+make_sepolicy_fixture
+git -C "$sepolicy" apply "$patch" || die "the neverallow patch does not apply to the upstream fixtures"
+[ "$(grep -c '^  -astraloid_applist$' "$sepolicy/private/domain.te")" = 5 ] \
+    || die "the neverallow patch did not exempt the type in all five domain.te rules"
+[ "$(grep -c '^  -astraloid_applist$' "$sepolicy/private/mlstrustedsubject.te")" = 3 ] \
+    || die "the neverallow patch did not exempt the type in all three mlstrustedsubject.te rules"
+cmp "$fixture_attributes" "$sepolicy/public/attributes" \
+    || die "the neverallow patch must not change the public API"
+has "$sepolicy/private/file_contexts" \
+    '/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0' \
+    "private/file_contexts (app list)"
+has "$sepolicy/private/file_contexts" \
+    '/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0' \
+    "private/file_contexts (prefs helper)"
+te=$sepolicy/private/astraloid_applist.te
+[ -f "$te" ] || die "the neverallow patch did not create private/astraloid_applist.te"
+if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override|astraloid_applist_trusted'; then
+    die "the app domain must not be permissive, bypass DAC or need a public attribute"
+fi
+has "$te" 'type astraloid_applist, domain, coredomain;' "astraloid_applist.te (domain)"
+has "$te" 'type astraloid_applist_exec, exec_type, file_type, system_file_type;' \
+    "astraloid_applist.te (exec type)"
+has "$te" 'typeattribute astraloid_applist mlstrustedsubject;' "astraloid_applist.te (MLS)"
+has "$te" 'allow astraloid_applist self:process setfscreate;' "astraloid_applist.te (creation context)"
+has "$te" 'allow astraloid_applist self:capability { setuid setgid };' "astraloid_applist.te (UID drop)"
+has "$te" 'allow astraloid_applist app_data_file:dir create_dir_perms;' "astraloid_applist.te (app data dir)"
+has "$te" 'allow astraloid_applist app_data_file:file {' "astraloid_applist.te (app data file)"
+lacks "$te" 'relabelto' "astraloid_applist.te (fscreate only, no relabel)"
+# A patch without its final newline is corrupt: the check must refuse it.
+printf '%s' "$(cat "$patch")" > "$tmp/truncated.patch"
+make_sepolicy_fixture
+if git -C "$sepolicy" apply --check "$tmp/truncated.patch" >/dev/null 2>&1; then
+    die "a truncated neverallow patch was accepted"
+fi
+# The synced tree, when this host has one, is the real target of the build.
+tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
+if [ -e "$tree/system/sepolicy/.git" ]; then
+    git -C "$tree/system/sepolicy" apply --check "$patch" \
+        || die "the neverallow patch no longer applies to the synced tree: update overlay/apps/sepolicy/domain-applist.patch"
+fi
+
+# Obtainium preferences: the template, the helper and its boot service.
+prefs=$apps/prefs
+has "$frag" 'obtainium-prefs' "overlay/apps/product.mk"
+has "$frag" 'astraloid-obtainium-prefs' "overlay/apps/product.mk"
+for want in 'user media_rw' 'group media_rw package_info' 'capabilities SETUID SETGID' \
+    '/product/etc/obtainium/obtainium-prefs.xml' 'dev.imranr.obtainium' \
+    'start astraloid-obtainium-prefs'; do
+    has "$prefs/astraloid-obtainium-prefs.rc" "$want" "astraloid-obtainium-prefs.rc"
+done
+for want in 'flutter.categories' 'name="flutter.groupBy">category' \
+    'name="flutter.updateInterval" value="1440"' 'name="flutter.welcomeShown" value="true"' \
+    'name="flutter.firstRun" value="false"' 'name="flutter.googleVerificationWarningShown"'; do
+    has "$prefs/obtainium-prefs.xml" "$want" "obtainium-prefs.xml"
+done
+lacks "$prefs/obtainium-prefs.xml" 'installMethod' "obtainium-prefs.xml (no root installer)"
+lacks "$prefs/obtainium-prefs.xml" 'rootPretendToBeGooglePlay' "obtainium-prefs.xml (no installer identity)"
+has "$prefs/obtainium-prefs.c" 'packages.list' "obtainium-prefs.c (UID from the package list)"
+has "$prefs/obtainium-prefs.c" 'getfilecon' "obtainium-prefs.c (data directory context)"
+has "$prefs/obtainium-prefs.c" 'setfscreatecon' "obtainium-prefs.c (creation context)"
+has "$prefs/obtainium-prefs.c" 'setresuid' "obtainium-prefs.c (UID drop)"
+has "$prefs/obtainium-prefs.c" 'setresgid' "obtainium-prefs.c (GID drop)"
+lacks "$prefs/obtainium-prefs.c" '/data/user/0' "obtainium-prefs.c (data dir from packages.list)"
+lacks "$prefs/obtainium-prefs.c" 'dac_override' "obtainium-prefs.c (no DAC bypass)"
+
+# The merge is the same code on the host and on the device.
+cc=${CC:-cc}
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$prefs" -fsyntax-only \
+    "$prefs/obtainium-prefs.c" || die "the prefs helper does not compile on the host"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -DASTRALOID_ANDROID=1 -fsyntax-only \
+    -I "$prefs" -I "$root/tests/apps/stub" "$prefs/obtainium-prefs.c" \
+    || die "the prefs helper does not compile for the device"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$prefs" \
+    "$prefs/prefs-merge.c" "$root/tests/apps/test_prefs_merge.c" -o "$tmp/test_prefs_merge" \
+    || die "cannot build the prefs merge test"
+"$tmp/test_prefs_merge" || die "the prefs merge test failed"
 fake=$tmp/applist
 mkdir -p "$fake/bin" "$fake/source" "$fake/data"
 # The test user cannot give files away: record the requests instead.
