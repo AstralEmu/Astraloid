@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
-# Boot script filling the Obtainium app list (overlay/apps/applist). It reaches
-# internal storage only: platform neverallows keep app private data (and so
-# Obtainium's preferences) out of reach of any domain like this one.
+# Boot helpers for Obtainium: the app list (overlay/apps/applist) and the
+# private preferences (overlay/apps/prefs).
 
-# coredomain: the script is a system_file_type (system_ext).
+# coredomain: both are system_file_type (system_ext).
 type astraloid_applist, domain, coredomain;
 type astraloid_applist_exec, exec_type, file_type, system_file_type;
 
@@ -27,3 +26,18 @@ allow astraloid_applist media_rw_data_file:file create_file_perms;
 
 # Hand the created entries to Obtainium's UID.
 allow astraloid_applist self:capability chown;
+
+# Obtainium's shared_prefs live in its private data, which the platform
+# neverallows reserve to app domains. The prefs helper runs at Obtainium's UID,
+# so no DAC override is needed, and takes the data directory's SELinux context:
+# the file it creates then carries the app's own MLS categories, without which
+# the app's later SharedPreferences write would be denied by MLS. fscreate is
+# creation only, not a relabel of an existing file.
+typeattribute astraloid_applist mlstrustedsubject;
+allow astraloid_applist self:process setfscreate;
+allow astraloid_applist self:capability { setuid setgid };
+allow astraloid_applist app_data_file:dir create_dir_perms;
+allow astraloid_applist app_data_file:dir getattr;
+allow astraloid_applist app_data_file:file {
+    create open read write getattr setattr rename unlink
+};
