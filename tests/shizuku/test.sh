@@ -159,7 +159,7 @@ if [ -e "$launcher/.git" ]; then
         || die "the launcher patch no longer applies to the synced tree: regenerate overlay/branding/launcher/hide-shizuku.patch"
 fi
 # Every patch of the directory is applied, in sorted order, by the build.
-has "$root/scripts/lib.sh" 'set -- "$patches"/*.patch' "scripts/lib.sh (every launcher patch)"
+has "$root/scripts/lib.sh" "set -- \"\$patches\"/*.patch" "scripts/lib.sh (every launcher patch)"
 has "$root/scripts/lib.sh" 'for patch in "$@"; do' "scripts/lib.sh (sorted application)"
 lacks "$root/scripts/lib.sh" 'launcher/screen-choice.patch"' \
     "scripts/lib.sh (no patch is named one by one)"
