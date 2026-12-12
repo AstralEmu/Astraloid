@@ -14,6 +14,11 @@ android_app {
     resource_dirs: ["res"],
     certificate: "platform",
     privileged: true,
+    // The tile is a platform app: it resolves the Settings action of a system
+    // app. Soong refuses a module with an empty sdk_version when platform_apis
+    // is not true (ROM run 49037190151: "AstraloidShizukuTile variant
+    // android_common: platform_apis: This module has conflicting settings").
+    platform_apis: true,
     system_ext_specific: true,
     min_sdk_version: "31",
     target_sdk_version: "current",

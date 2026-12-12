@@ -103,6 +103,7 @@ lacks "$notice" 'v13' "Shizuku-NOTICE (no version pin)"
 [ -d "$tile" ] || die "overlay/apps/shizuku-tile is missing"
 has "$tile/Android.bp" 'name: "AstraloidShizukuTile"' "tile Android.bp"
 for want in 'certificate: "platform"' 'privileged: true' 'system_ext_specific: true' \
+    'platform_apis: true' \
     'min_sdk_version: "31"' 'java_version: "11"'; do
     has "$tile/Android.bp" "$want" "tile Android.bp"
 done
