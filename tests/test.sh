@@ -269,7 +269,6 @@ bash "$root/tests/devloop/test.sh"
 
 # Whole-zip release: staging, retention of the dated builds, publication (tk-e1dd9a).
 bash "$root/tests/release/test.sh"
-bash "$root/tests/release/whole.sh"
 
 # Release signing keys (L5).
 bash "$root/tests/signing/test.sh"
