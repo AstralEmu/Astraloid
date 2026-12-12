@@ -58,4 +58,7 @@ grep -Fq 'vendor/extra/module-parity/product.mk' "$root/overlay/product.mk" || d
 records=$(python3 "$root/scripts/module-info.py" "$root" astraloid-parity)
 grep -Fq /system_ext/bin/astraloid-parity <<< "$records" || die "module-info: wrong install path"
 
+# Charge limit 75, resume 70: the product keeps bypass off so the 5 % margin applies.
+bash "$root/tests/module-parity/test-charging.sh"
+
 echo "module parity tests passed"

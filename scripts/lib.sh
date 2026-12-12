@@ -164,6 +164,26 @@ open_apps_after_setup() { # <repository> <tree>
         || die "the app list wizard patch no longer applies: update overlay/apps/setupwizard.patch"
 }
 
+# Undo the app-data neverallow exemption, for the same reason as restore_recovery:
+# repo sync refuses to update a project with local changes.
+restore_appdata_neverallows() { # <tree>
+    [ -e "$1/system/sepolicy/.git" ] || return 0
+    git -C "$1/system/sepolicy" checkout -q -- private/domain.te \
+        || die "cannot restore system/sepolicy/private/domain.te"
+}
+
+# Obtainium's preferences live in app_data_file, which the platform neverallows reserve to app
+# domains. The prefs helper runs at Obtainium's UID and creates the file with the data directory's
+# own context, so only those neverallows stand in its way: the patch exempts the mlstrustedsubject
+# class, the compromise docs/apps.md records. A patch that no longer applies stops the build rather
+# than ship a ROM where the helper is denied at runtime.
+patch_appdata_neverallows() { # <repository> <tree>
+    [ -e "$2/system/sepolicy/.git" ] || die "system/sepolicy is missing from $2: the sync did not complete"
+    restore_appdata_neverallows "$2"
+    git -C "$2/system/sepolicy" apply "$1/overlay/apps/sepolicy/domain-applist.patch" \
+        || die "the app-data neverallow patch no longer applies: update overlay/apps/sepolicy/domain-applist.patch"
+}
+
 # Print name, path and revision of every <project> of a manifest, as TSV.
 manifest_projects() { # <manifest.xml>
     python3 - "$1" <<'PY'
