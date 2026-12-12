@@ -54,11 +54,16 @@ check_file_path() { # <path inside the repository>
     esac
 }
 
-for prefix in OBTAINIUM PACK; do
-    for field in REPO ASSET_PATTERN LICENSE_PATH; do
+for prefix in OBTAINIUM PACK ARGOSY; do
+    for field in REPO ASSET_PATTERN; do
         var=${prefix}_${field}
         [ -n "${!var:-}" ] || die "$sources does not define $var"
     done
+done
+# The sources whose files are redistributed also name their license.
+for prefix in OBTAINIUM PACK; do
+    var=${prefix}_LICENSE_PATH
+    [ -n "${!var:-}" ] || die "$sources does not define $var"
 done
 
 mkdir -p -- "$(dirname -- "$out")" || die "cannot create the pin directory"
@@ -78,15 +83,15 @@ curl_to() { # <url> <file>
 }
 
 : > "$work/pin"
-for prefix in OBTAINIUM PACK; do
+for prefix in OBTAINIUM PACK ARGOSY; do
     repo_var=${prefix}_REPO
     repo=${!repo_var}
     pattern_var=${prefix}_ASSET_PATTERN
     pattern=${!pattern_var}
     license_var=${prefix}_LICENSE_PATH
-    license=${!license_var}
+    license=${!license_var:-}
     check_repo "$repo"
-    check_file_path "$license"
+    [ -z "$license" ] || check_file_path "$license"
 
     release_url="https://api.github.com/repos/$repo/releases/latest"
     curl_to "$release_url" "$work/release.json" \
@@ -171,6 +176,16 @@ PY
 ) || die "cannot use the checksum file $checksum"
     fi
 
+    printf 'resolved %s %s: %s sha256:%s\n' "$repo" "$tag" "$asset" "$digest"
+    {
+        printf '%s_VERSION=%s\n' "$prefix" "$tag"
+        printf '%s_ASSET=%s\n' "$prefix" "$asset"
+        printf '%s_SHA256=%s\n' "$prefix" "$digest"
+        printf '%s_URL=%s\n' "$prefix" "$url"
+    } >> "$work/pin"
+    # A source without a license path ships nothing of the repository.
+    [ -n "$license" ] || continue
+
     contents_url="https://api.github.com/repos/$repo/contents/$license?ref=$tag"
     curl_to "$contents_url" "$work/license.json" \
         || die "cannot read $license at $tag in $repo from $contents_url"
@@ -202,15 +217,9 @@ PY
 ) || die "cannot verify $license at $tag in $repo"
     IFS=$'\t' read -r license_sha license_url license_blob <<< "$licence"
 
-    printf 'resolved %s %s: %s sha256:%s\n' "$repo" "$tag" "$asset" "$digest"
     printf 'resolved %s %s: %s git-blob-sha1:%s sha256:%s\n' \
         "$repo" "$tag" "$license" "$license_blob" "$license_sha"
-
     {
-        printf '%s_VERSION=%s\n' "$prefix" "$tag"
-        printf '%s_ASSET=%s\n' "$prefix" "$asset"
-        printf '%s_SHA256=%s\n' "$prefix" "$digest"
-        printf '%s_URL=%s\n' "$prefix" "$url"
         printf '%s_LICENSE_URL=%s\n' "$prefix" "$license_url"
         printf '%s_LICENSE_SHA256=%s\n' "$prefix" "$license_sha"
     } >> "$work/pin"

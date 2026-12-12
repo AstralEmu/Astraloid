@@ -30,6 +30,16 @@ prebuilt_etc {
     product_specific: true,
 }
 
+// Obtainium asks for the notification permission at its first start; the grant is
+// default (revocable), so the system dialog never shows.
+prebuilt_etc {
+    name: "default-permissions-obtainium",
+    src: "default-permissions-obtainium.xml",
+    filename_from_src: true,
+    sub_dir: "default-permissions",
+    product_specific: true,
+}
+
 // The resolved pin of this image: which releases it ships.
 prebuilt_etc {
     name: "obtainium-pack-source",

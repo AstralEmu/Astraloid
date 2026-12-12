@@ -16,6 +16,8 @@ import android.content.pm.ServiceInfo;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Display;
@@ -37,7 +39,7 @@ public class ThorAssistantService extends Service {
     private TaskStackListener  taskListener;
     private final Handler      mainHandler = new Handler(Looper.getMainLooper());
     private BroadcastReceiver  dbgReceiver;
-    private BroadcastReceiver  dreamReceiver;
+    private DreamReceiver      dreamReceiver;
 
     @Override
     public void onCreate() {
@@ -151,6 +153,13 @@ public class ThorAssistantService extends Service {
 
     /** AYN button action: repair cancel, bottom-screen restore, or toggle. */
     private void handleAynButton() {
+        // As the module: during the screensaver the button only wakes the device.
+        if (dreamReceiver.dreaming) {
+            getSystemService(PowerManager.class).wakeUp(
+                SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION,
+                "thor:ayn-button");
+            return;
+        }
         // OLED white repair active → cancel it, same priority as bottom-screen restore.
         if (topOverlay.isWhiteMode() || overlay.isWhiteActive()) {
             topOverlay.hideWhiteMode();
@@ -238,6 +247,7 @@ public class ThorAssistantService extends Service {
         private final ThorOverlay    overlay;
         private final ThorTopOverlay topOverlay;
         private final DreamRestore   restore = new DreamRestore();
+        boolean dreaming;
         DreamReceiver(ThorOverlay o, ThorTopOverlay t) { overlay = o; topOverlay = t; }
 
         @Override
@@ -245,11 +255,13 @@ public class ThorAssistantService extends Service {
             String action = intent.getAction();
             if (Intent.ACTION_DREAMING_STARTED.equals(action)) {
                 // Screensaver starting — pull both overlays off the display.
+                dreaming = true;
                 if (topOverlay.isEditing()) topOverlay.hideEditMode();
                 restore.started(overlay.isAttached());
                 overlay.hide();
             } else if (Intent.ACTION_DREAMING_STOPPED.equals(action)) {
                 // Screensaver ending — restore the panel only if it was open.
+                dreaming = false;
                 if (restore.stopped()) overlay.show();
             }
         }

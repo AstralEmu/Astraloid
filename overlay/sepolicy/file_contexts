@@ -2,3 +2,4 @@
 /system_ext/bin/thor-inputd u:object_r:thor_input_exec:s0
 /system_ext/bin/thor-hardware-permissions u:object_r:thor_hardware_exec:s0
 /system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0
+/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0

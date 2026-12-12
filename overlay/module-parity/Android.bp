@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MPL-2.0
+// Defaults of the old module that only exist as runtime commands, applied once
+// (docs/defaults.md, "Module parity").
+
+sh_binary {
+    name: "astraloid-parity",
+    src: "astraloid-parity.sh",
+    filename: "astraloid-parity",
+    init_rc: ["astraloid-parity.rc"],
+    system_ext_specific: true,
+}
+
+// Recharge margin of LineageOS charging control, on lineageos.platform.
+runtime_resource_overlay {
+    name: "AstraloidChargingOverlay",
+    vendor: true,
+}

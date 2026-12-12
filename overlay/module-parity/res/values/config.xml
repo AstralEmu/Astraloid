@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <!-- Charging resumes this many percent under the limit: the module's ACC
+         config paused at 75 and resumed at 70. -->
+    <integer name="config_chargingControlBatteryRechargeMargin">5</integer>
+</resources>

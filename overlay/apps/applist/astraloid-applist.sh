@@ -11,6 +11,7 @@ package=dev.imranr.obtainium
 source_dir=${APPLIST_SOURCE:-/product/etc/obtainium/apps}
 data_root=${APPLIST_DATA_ROOT:-/data/media/0/Android/data}
 packages=${APPLIST_PACKAGES:-/data/system/packages.list}
+wait_max=${APPLIST_WAIT:-120}
 
 # stderr reaches the kernel log (stdio_to_kmsg in the init service).
 fail() { echo "astraloid-applist: $*" >&2; exit 1; }
@@ -25,7 +26,16 @@ done < "$packages"
 # Obtainium uninstalled by the user: nothing to fill.
 [ -n "$uid" ] || exit 0
 
-[ -d "$data_root" ] || fail "$data_root is missing"
+# vold creates Android/data when it mounts the emulated volume
+# (system/vold/model/EmulatedVolume.cpp doMount -> PrepareAndroidDirs); nothing orders
+# that before the boot_completed + ce_available trigger of the init service, and a
+# oneshot service is never retried. Wait for it, bounded.
+waited=0
+while [ ! -d "$data_root" ]; do
+    [ "$waited" -lt "$wait_max" ] || fail "$data_root is missing after ${wait_max}s"
+    sleep 1
+    waited=$((waited + 1))
+done
 # The group Android gives app directories on this device.
 gid=$(stat -c %g "$data_root")
 

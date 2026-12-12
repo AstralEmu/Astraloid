@@ -170,6 +170,11 @@ python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_couleur.svg" "$tmp/fg.xml"
 python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_gris.svg" "$tmp/mono.xml"
 cmp "$tmp/fg.xml" "$app/res/drawable/ic_launcher_foreground.xml" \
     || die "ic_launcher_foreground.xml is stale: run scripts/svg-to-vector.py"
+cmp "$tmp/fg.xml" "$b/setupwizard/res/drawable/ic_launcher_foreground.xml" \
+    || die "the wizard ic_launcher_foreground.xml is stale: run scripts/svg-to-vector.py"
+for lesson in "$b"/setupwizard/res/raw/lottie_system_nav_*.json; do
+    python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$lesson"
+done
 cmp "$tmp/mono.xml" "$app/res/drawable/ic_launcher_monochrome.xml" \
     || die "ic_launcher_monochrome.xml is stale: run scripts/svg-to-vector.py"
 printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="1" height="1"/></svg>' > "$tmp/bad.svg"
@@ -229,4 +234,82 @@ for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
         [ -s "$b/recovery/res-$density/$name.png" ] || die "missing recovery picture: $density/$name"
     done
 done
+# Launcher screen choice: applied on a git checkout, repeatable, undone before a sync, loud when stale.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    launcher=$tmp/launch/packages/apps/Launcher3
+    patches=$tmp/launchrepo/overlay/branding/launcher
+    mkdir -p "$launcher" "$patches"
+    printf 'tap\n' > "$launcher/menu"
+    git -C "$launcher" init -q
+    git -C "$launcher" add .
+    git -C "$launcher" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-tap\n+choice\n' > "$patches/screen-choice.patch"
+    patch_launcher "$tmp/launchrepo" "$tmp/launch"
+    patch_launcher "$tmp/launchrepo" "$tmp/launch"
+    [ "$(cat "$launcher/menu")" = choice ] || die 'the launcher patch was not applied'
+    restore_launcher "$tmp/launch"
+    [ -z "$(git -C "$launcher" status --porcelain)" ] || die 'restore_launcher left changes behind'
+    printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-other\n+choice\n' > "$patches/screen-choice.patch"
+    if (patch_launcher "$tmp/launchrepo" "$tmp/launch") 2>/dev/null; then die 'a stale launcher patch was accepted'; fi
+    has "$root/scripts/in-container.sh" 'restore_launcher /tree' 'sync restores the launcher'
+    has "$root/scripts/in-container.sh" 'patch_launcher /astraloid /tree' 'build patches the launcher'
+)
+
+# Boot animation refresh: the generated copy of upstream is dropped when ours changed, kept otherwise.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    has "$root/scripts/in-container.sh" 'refresh_bootanimation /astraloid /tree' 'in-container.sh'
+    anim=$tmp/anim
+    gen=$anim/tree/out/soong/.intermediates/vendor/lineage/bootanimation/gen
+    mkdir -p "$anim/repo/overlay/branding" "$gen"
+    printf 'first\n' > "$anim/repo/overlay/branding/bootanimation.zip"
+    printf 'old\n' > "$gen/bootanimation.zip"
+    refresh_bootanimation "$anim/repo" "$anim/tree"
+    [ ! -e "$gen/bootanimation.zip" ] || die 'the generated animation survived a first build'
+    mkdir -p "$gen"
+    printf 'kept\n' > "$gen/bootanimation.zip"
+    refresh_bootanimation "$anim/repo" "$anim/tree"
+    [ "$(cat "$gen/bootanimation.zip")" = kept ] || die 'an unchanged animation was regenerated'
+    printf 'second\n' > "$anim/repo/overlay/branding/bootanimation.zip"
+    refresh_bootanimation "$anim/repo" "$anim/tree"
+    [ ! -e "$gen/bootanimation.zip" ] || die 'a changed animation did not invalidate the generated copy'
+    rm "$anim/repo/overlay/branding/bootanimation.zip"
+    if (refresh_bootanimation "$anim/repo" "$anim/tree") 2>/dev/null; then die 'a missing animation was accepted'; fi
+)
+
+# Wallpaper offset: centred on a secondary display, applied on a git checkout, repeatable,
+# undone before a sync, loud when stale.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    wm=services/core/java/com/android/server/wm
+    base=$tmp/wallpaper/frameworks/base
+    patches=$tmp/wallpaperrepo/overlay/branding/framework
+    mkdir -p "$base/$wm" "$patches"
+    printf 'left\n' > "$base/$wm/WallpaperController.java"
+    git -C "$base" init -q
+    git -C "$base" add .
+    git -C "$base" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    printf -- '--- a/%s/WallpaperController.java\n+++ b/%s/WallpaperController.java\n@@ -1 +1 @@\n-left\n+centre\n' "$wm" "$wm" \
+        > "$patches/wallpaper-offset.patch"
+    patch_wallpaper_offset "$tmp/wallpaperrepo" "$tmp/wallpaper"
+    patch_wallpaper_offset "$tmp/wallpaperrepo" "$tmp/wallpaper"
+    [ "$(cat "$base/$wm/WallpaperController.java")" = centre ] || die 'the wallpaper offset patch was not applied'
+    restore_wallpaper_offset "$tmp/wallpaper"
+    [ -z "$(git -C "$base" status --porcelain)" ] || die 'restore_wallpaper_offset left changes behind'
+    printf -- '--- a/%s/WallpaperController.java\n+++ b/%s/WallpaperController.java\n@@ -1 +1 @@\n-other\n+centre\n' "$wm" "$wm" \
+        > "$patches/wallpaper-offset.patch"
+    if (patch_wallpaper_offset "$tmp/wallpaperrepo" "$tmp/wallpaper") 2>/dev/null; then die 'a stale wallpaper offset patch was accepted'; fi
+    has "$root/scripts/in-container.sh" 'restore_wallpaper_offset /tree' 'sync restores the wallpaper controller'
+    has "$root/scripts/in-container.sh" 'patch_wallpaper_offset /astraloid /tree' 'build patches the wallpaper controller'
+    has "$b/framework/wallpaper-offset.patch" '!mDisplayContent.isDefaultDisplay ? 0.5f' 'centred on a secondary display'
+)
+for id in launch_on_top_screen launch_on_bottom_screen; do
+    grep -q "^+.*<string name=\"$id\">" "$b/launcher/screen-choice.patch" || die "missing launcher label: $id"
+done
+# The tap path decides the screen of a plain launch: the patch must not touch it.
+! grep -q 'views/ActivityContext' "$b/launcher/screen-choice.patch" || die 'the launcher patch must not force launch targets'
 printf 'branding: ok\n'

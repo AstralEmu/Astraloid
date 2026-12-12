@@ -1,0 +1,17 @@
+diff --git a/services/core/java/com/android/server/wm/WallpaperController.java b/services/core/java/com/android/server/wm/WallpaperController.java
+index c00c91d..ab715f9 100644
+--- a/services/core/java/com/android/server/wm/WallpaperController.java
++++ b/services/core/java/com/android/server/wm/WallpaperController.java
+@@ -336,8 +336,10 @@ class WallpaperController {
+ 
+         boolean rawChanged = false;
+         // Set the default wallpaper x-offset to either edge of the screen (depending on RTL), to
+-        // match the behavior of most Launchers
+-        float defaultWallpaperX = wallpaperWin.isRtl() ? 1f : 0f;
++        // match the behavior of most Launchers. A secondary display has no launcher that scrolls
++        // the wallpaper, so it is centred there.
++        float defaultWallpaperX = !mDisplayContent.isDefaultDisplay ? 0.5f
++                : wallpaperWin.isRtl() ? 1f : 0f;
+         // "Wallpaper X" is the previous x-offset of the wallpaper (in a 0 to 1 scale).
+         // The 0 to 1 scale is because the "length" varies depending on how many home screens you
+         // have, so 0 is the left of the first home screen, and 1 is the right of the last one (for

@@ -34,7 +34,8 @@ expect_failure() { # <label> <expected message> <command...>
 sources=$apps/apps.sources
 [ -f "$sources" ] || die "apps.sources is missing"
 for var in OBTAINIUM_REPO OBTAINIUM_ASSET_PATTERN OBTAINIUM_LICENSE_PATH \
-    PACK_REPO PACK_ASSET_PATTERN PACK_LICENSE_PATH; do
+    PACK_REPO PACK_ASSET_PATTERN PACK_LICENSE_PATH \
+    ARGOSY_REPO ARGOSY_ASSET_PATTERN ARGOSY_APP_ID; do
     has "$sources" "$var=" "apps.sources"
 done
 for absent in '_VERSION=' '_SHA256=' '_ASSET=' 'v1.7.5' 'v8.2.0'; do
@@ -115,6 +116,9 @@ for want in \
     'name: "obtainium-emulation-pack-LICENSE"' \
     'name: "obtainium-source-offer"' \
     'src: "obtainium-source-offer.txt"' \
+    'name: "default-permissions-obtainium"' \
+    'src: "default-permissions-obtainium.xml"' \
+    'sub_dir: "default-permissions"' \
     'name: "obtainium-pack-source"' \
     'src: "resolved.pin"' \
     'filename: "obtainium.pin"'; do
@@ -156,6 +160,7 @@ for want in \
     'Obtainium-LICENSE' \
     'obtainium-emulation-pack-LICENSE' \
     'obtainium-source-offer' \
+    'default-permissions-obtainium' \
     "\$(call inherit-product, vendor/extra/apps/product.mk)"; do
     has "$frag" "$want" "overlay/apps/product.mk"
 done
@@ -334,6 +339,11 @@ write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
 write_release "$fixtures/release-RJNY-Obtainium-Emulation-Pack.json" \
     RJNY/Obtainium-Emulation-Pack "$pack_tag" "$pack_asset" "$pack_sha" \
     obtainium-emulation-pack-v0.0.0.json "$pack_sha" -
+argosy_tag=v7.7.7
+argosy_asset=argosy-$argosy_tag.apk
+argosy_sha=$(printf 'argosy fixture' | sha256sum | awk '{print $1}')
+write_release "$fixtures/release-rommapp-argosy-launcher.json" rommapp/argosy-launcher \
+    "$argosy_tag" "$argosy_asset" "$argosy_sha" "argosy-$argosy_tag-arm64.apk" "$argosy_sha" -
 write_contents "$fixtures/contents-ImranR98-Obtainium.json" ImranR98/Obtainium \
     "$tag" "$fixtures/obtainium-license.txt" LICENSE.txt
 write_contents "$fixtures/contents-RJNY-Obtainium-Emulation-Pack.json" \
@@ -365,6 +375,14 @@ has "$tmp/resolve.log" \
 has "$tmp/resolve.log" \
     "resolved RJNY/Obtainium-Emulation-Pack $pack_tag: $pack_asset sha256:$pack_sha" \
     "the build log (resolved pack version and digest)"
+# The listed RomM launcher: latest release and published digest, no license, no download.
+[ "$ARGOSY_VERSION" = "$argosy_tag" ] || die "wrong Argosy tag: $ARGOSY_VERSION"
+[ "$ARGOSY_ASSET" = "$argosy_asset" ] || die "wrong Argosy asset: $ARGOSY_ASSET"
+[ "$ARGOSY_SHA256" = "$argosy_sha" ] || die "wrong Argosy digest: $ARGOSY_SHA256"
+[ -z "${ARGOSY_LICENSE_URL:-}" ] || die "Argosy is not redistributed: no license is resolved"
+has "$tmp/resolve.log" \
+    "resolved rommapp/argosy-launcher $argosy_tag: $argosy_asset sha256:$argosy_sha" \
+    "the build log (resolved Argosy version and digest)"
 
 # The ABI is an input of the build, never a name written in the repository.
 run_resolver "$tmp/pin-x86" x86_64 > /dev/null
@@ -391,6 +409,10 @@ for pair in \
     [ "$got" = "$want" ] || die "$name: expected $want, got $got"
 done
 [ -f "$tmp/dest/apps/org.example.app.json" ] || die "the fetch did not split the pack per app"
+argosy_entry=$tmp/dest/apps/com.nendo.argosy.json
+[ -f "$argosy_entry" ] || die "the fetch did not list Argosy"
+has "$argosy_entry" '"url": "https://github.com/rommapp/argosy-launcher"' "the Argosy entry"
+has "$argosy_entry" '"categories": ["Frontend"]' "the Argosy entry"
 offer=$tmp/dest/obtainium-source-offer.txt
 [ -s "$offer" ] || die "the source offer was not generated"
 for want in "$tag" "https://github.com/ImranR98/Obtainium/tree/$tag" \
@@ -469,29 +491,9 @@ expect_failure "license blob mismatch" "license blob mismatch" \
     env APPS_SOURCES="$sources" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
     APPS_ABI=arm64-v8a bash "$resolver" "$tmp/pin-badlicense"
 
-# App list: hands the pack to Obtainium as an ordinary app.
-importer=$apps/importer
-src=$importer/src/org/astraloid/applist
-command -v javac >/dev/null || die "a JDK (javac) is required for the app list tests"
-javac -d "$tmp/classes" "$src/Plan.java" "$root/tests/apps/PlanTest.java"
-java -cp "$tmp/classes" org.astraloid.applist.PlanTest "$tmp/pin"
-
+# The helper app that once imported the pack is gone: the boot script replaces it.
 lacks "$frag" 'AstraloidAppList' "overlay/apps/product.mk (replaced by astraloid-applist)"
-for unwanted in 'certificate:' 'privileged: true' 'platform_apis: true'; do
-    lacks "$importer/Android.bp" "$unwanted" "app list Android.bp (ordinary app)"
-done
-permissions=$(sed -n 's/.*<uses-permission android:name="android\.permission\.\([A-Z_]*\)".*/\1/p' \
-    "$importer/AndroidManifest.xml" | sort | tr '\n' ' ')
-[ "$permissions" = 'ACCESS_NETWORK_STATE INTERNET POST_NOTIFICATIONS RECEIVE_BOOT_COMPLETED ' ] \
-    || die "unexpected app list permissions: $permissions"
-lacks "$importer/AndroidManifest.xml" 'sharedUserId' "app list manifest"
-if grep -RInwE 'su|installMethod|installRoot|rootPretend' "$importer"; then
-    die "the app list must use no root and set no Obtainium preference"
-fi
-for module in AstraloidAppList default-permissions-astraloid-applist; do
-    records=$(python3 -I "$root/scripts/module-info.py" "$root" "$module")
-    if grep -q '^INSTALL' <<< "$records"; then die "$module must not be installed"; fi
-done
+[ ! -e "$apps/importer" ] || die "overlay/apps/importer must not exist"
 records=$(python3 -I "$root/scripts/module-info.py" "$root" obtainium-emulation-pack)
 grep -Fq '/product/' <<< "$records" || die "obtainium-emulation-pack is not installed on product"
 
@@ -505,11 +507,65 @@ for want in 'user media_rw' 'group media_rw ext_data_rw package_info' 'capabilit
     has "$applist/astraloid-applist.rc" "$want" "astraloid-applist.rc"
 done
 te=$root/overlay/sepolicy/astraloid_applist.te
-if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override|app_data_file|mlstrustedsubject'; then
-    die "the app list domain must stay out of app private data"
+if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override'; then
+    die "the app domain must not be permissive or bypass DAC"
 fi
+has "$te" 'typeattribute astraloid_applist mlstrustedsubject;' "astraloid_applist.te (MLS)"
+has "$te" 'allow astraloid_applist self:process setfscreate;' "astraloid_applist.te (creation context)"
+has "$te" 'allow astraloid_applist self:capability { setuid setgid };' "astraloid_applist.te (UID drop)"
+has "$te" 'allow astraloid_applist app_data_file:dir create_dir_perms;' "astraloid_applist.te (app data dir)"
+has "$te" 'allow astraloid_applist app_data_file:file {' "astraloid_applist.te (app data file)"
+lacks "$te" 'relabelto' "astraloid_applist.te (fscreate only, no relabel)"
 has "$root/overlay/sepolicy/file_contexts" \
     '/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0' "file_contexts"
+has "$root/overlay/sepolicy/file_contexts" \
+    '/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0' \
+    "file_contexts (prefs helper)"
+
+# The neverallow exemption is the one build patch of the app-data route.
+patch=$apps/sepolicy/domain-applist.patch
+[ -f "$patch" ] || die "the app-data neverallow patch is missing"
+[ "$(grep -c '^+  -mlstrustedsubject$' "$patch")" = 5 ] \
+    || die "the neverallow patch must exempt the class in all five app-data rules"
+has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts/lib.sh"
+has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
+has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
+
+# Obtainium preferences: the template, the helper and its boot service.
+prefs=$apps/prefs
+has "$frag" 'obtainium-prefs' "overlay/apps/product.mk"
+has "$frag" 'astraloid-obtainium-prefs' "overlay/apps/product.mk"
+for want in 'user media_rw' 'group media_rw package_info' 'capabilities SETUID SETGID' \
+    '/product/etc/obtainium/obtainium-prefs.xml' 'dev.imranr.obtainium' \
+    'start astraloid-obtainium-prefs'; do
+    has "$prefs/astraloid-obtainium-prefs.rc" "$want" "astraloid-obtainium-prefs.rc"
+done
+for want in 'flutter.categories' 'name="flutter.groupBy">category' \
+    'name="flutter.updateInterval" value="1440"' 'name="flutter.welcomeShown" value="true"' \
+    'name="flutter.firstRun" value="false"' 'name="flutter.googleVerificationWarningShown"'; do
+    has "$prefs/obtainium-prefs.xml" "$want" "obtainium-prefs.xml"
+done
+lacks "$prefs/obtainium-prefs.xml" 'installMethod' "obtainium-prefs.xml (no root installer)"
+lacks "$prefs/obtainium-prefs.xml" 'rootPretendToBeGooglePlay' "obtainium-prefs.xml (no installer identity)"
+has "$prefs/obtainium-prefs.c" 'packages.list' "obtainium-prefs.c (UID from the package list)"
+has "$prefs/obtainium-prefs.c" 'getfilecon' "obtainium-prefs.c (data directory context)"
+has "$prefs/obtainium-prefs.c" 'setfscreatecon' "obtainium-prefs.c (creation context)"
+has "$prefs/obtainium-prefs.c" 'setresuid' "obtainium-prefs.c (UID drop)"
+has "$prefs/obtainium-prefs.c" 'setresgid' "obtainium-prefs.c (GID drop)"
+lacks "$prefs/obtainium-prefs.c" '/data/user/0' "obtainium-prefs.c (data dir from packages.list)"
+lacks "$prefs/obtainium-prefs.c" 'dac_override' "obtainium-prefs.c (no DAC bypass)"
+
+# The merge is the same code on the host and on the device.
+cc=${CC:-cc}
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$prefs" -fsyntax-only \
+    "$prefs/obtainium-prefs.c" || die "the prefs helper does not compile on the host"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -DASTRALOID_ANDROID=1 -fsyntax-only \
+    -I "$prefs" -I "$root/tests/apps/stub" "$prefs/obtainium-prefs.c" \
+    || die "the prefs helper does not compile for the device"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$prefs" \
+    "$prefs/prefs-merge.c" "$root/tests/apps/test_prefs_merge.c" -o "$tmp/test_prefs_merge" \
+    || die "cannot build the prefs merge test"
+"$tmp/test_prefs_merge" || die "the prefs merge test failed"
 fake=$tmp/applist
 mkdir -p "$fake/bin" "$fake/source" "$fake/data"
 # The test user cannot give files away: record the requests instead.
@@ -543,5 +599,20 @@ run_applist
 printf 'dev.imranr.obtainium 10123 0\n' > "$fake/packages.list"
 rm "$fake/source/"*.json
 expect_failure "no app entry" "no app entry" run_applist
+
+# Android/data appears late (vold mounts the emulated volume after the trigger):
+# the script waits for it; a stub sleep creates it, so the test sleeps for nothing.
+printf '{"id":"a"}\n' > "$fake/source/a.json"
+rm -r "$fake/data"
+printf '#!/bin/sh\nmkdir -p "%s"\n' "$fake/data" > "$fake/bin/sleep"
+chmod +x "$fake/bin/sleep"
+run_applist
+[ -f "$list/a.json" ] || die "the script did not wait for Android/data"
+rm -r "$fake/data" "$fake/bin/sleep"
+printf '#!/bin/sh\n:\n' > "$fake/bin/sleep"
+chmod +x "$fake/bin/sleep"
+expect_failure "storage never mounted" "is missing after 2s" env APPLIST_WAIT=2 \
+    PATH="$fake/bin:$PATH" APPLIST_SOURCE="$fake/source" APPLIST_DATA_ROOT="$fake/data" \
+    APPLIST_PACKAGES="$fake/packages.list" sh "$applist/astraloid-applist.sh"
 
 echo "apps tests passed"

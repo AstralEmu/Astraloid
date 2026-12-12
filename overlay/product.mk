@@ -32,5 +32,14 @@ $(call inherit-product, vendor/extra/performance/product.mk)
 # Pixel shift of the OLED panels.
 $(call inherit-product, vendor/extra/pixel-shift/product.mk)
 
+# First-boot defaults of the old module.
+$(call inherit-product, vendor/extra/module-parity/product.mk)
+
 PRODUCT_PRODUCT_PROPERTIES += \
-    ro.astraloid.version=$(ASTRALOID_VERSION)
+    ro.astraloid.version=$(ASTRALOID_VERSION) \
+    lineage.updater.uri=https://astralemu.github.io/Astraloid/api/v2/devices/{device}/builds
+
+# The Updater (packages/apps/Updater, DeviceInfoUtils.PROP_UPDATER_URI) replaces
+# {device} with ro.lineage.device. scripts/ota-feed.sh writes that path from the
+# zip itself and the release workflow deploys it to GitHub Pages; before the first
+# release the Updater reports that the check failed.

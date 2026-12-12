@@ -52,7 +52,10 @@ repo_sync() {
     remove_broken_project_gits /tree
     remove_stale_locks /tree
     restore_recovery /tree
+    restore_launcher /tree
     restore_diagnostics /tree
+    restore_wallpaper_offset /tree
+    restore_appdata_neverallows /tree
     repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
         --retry-fetches=3 --force-sync -j"$ASTRALOID_SYNC_JOBS"
 }
@@ -83,6 +86,15 @@ fetch_prebuilt_apps() {
         || die "cannot fetch the preinstalled apps"
 }
 
+# A module deployed on a console must carry the same signature as its ROM, so module
+# builds follow the same signing mode.
+check_signing() {
+    local certificate
+    certificate=$(get_build_var DEFAULT_SYSTEM_DEV_CERTIFICATE) \
+        || die "cannot read DEFAULT_SYSTEM_DEV_CERTIFICATE"
+    verify_signing "${ASTRALOID_SIGNING:?}" "$certificate"
+}
+
 do_build() {
     [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
     apply_overlay /astraloid /tree
@@ -92,8 +104,12 @@ do_build() {
         || write_synced_manifest /tree /tree/.repo/astraloid-synced.xml
     verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
     brand_recovery /astraloid /tree
+    refresh_bootanimation /astraloid /tree
+    patch_launcher /astraloid /tree
     remove_diagnostics /astraloid /tree
+    patch_wallpaper_offset /astraloid /tree
     open_apps_after_setup /astraloid /tree
+    patch_appdata_neverallows /astraloid /tree
     build_ui
     setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
@@ -103,6 +119,7 @@ do_build() {
     source build/envsetup.sh
     breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
     set -e
+    check_signing
     # apply_overlay deleted the fetched apps; the target ABI selects the asset.
     fetch_prebuilt_apps
     # The overlay only matters if the product configuration consumed it.
@@ -143,6 +160,7 @@ do_module() {
     source build/envsetup.sh
     breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
     set -e
+    check_signing
     # apply_overlay removed every downloaded prebuilt, and Soong reads the whole
     # overlay whatever the module: all of them are fetched again, once the target
     # ABI is known.

@@ -58,6 +58,23 @@ apply_overlay() { # <repository> <tree>
     rsync -a --delete "$1/overlay/" "$2/vendor/extra/"
 }
 
+# The generator of the upstream boot animation copies TARGET_BOOTANIMATION through its command
+# line only: the file is no input of the build rule, so an incremental build never regenerates the
+# animation when only its content changed (run 48912463576 shipped the previous one). The
+# generated copy is removed when the content of ours differs from the one built last time.
+refresh_bootanimation() { # <repository> <tree>
+    local source=$1/overlay/branding/bootanimation.zip stamp=$2/out/.astraloid-bootanimation.sha256 sum
+    [ -f "$source" ] || die "overlay/branding/bootanimation.zip is missing from $1"
+    sum=$(sha256sum -- "$source" | cut -d' ' -f1) || die "cannot hash $source"
+    if [ -f "$stamp" ] && [ "$(cat -- "$stamp")" = "$sum" ]; then
+        return 0
+    fi
+    rm -rf -- "$2/out/soong/.intermediates/vendor/lineage/bootanimation" \
+        || die "cannot remove the generated boot animation of $2"
+    mkdir -p "$2/out" || die "cannot create $2/out"
+    printf '%s\n' "$sum" > "$stamp" || die "cannot write $stamp"
+}
+
 # Undo the recovery branding: repo sync refuses to update a project with local changes.
 restore_recovery() { # <tree>
     if [ -e "$1/hardware/ayn/.git" ]; then
@@ -79,6 +96,24 @@ brand_recovery() { # <repository> <tree>
     git -C "$2/hardware/ayn" apply "$art/led.patch" \
         || die "the recovery LED patch no longer applies: update overlay/branding/recovery/led.patch"
     python3 "$1/scripts/recovery-images.py" "$art" "$rec" || die "cannot brand the recovery pictures"
+}
+
+# Undo the launcher patch, for the same reason as restore_recovery.
+restore_launcher() { # <tree>
+    [ -e "$1/packages/apps/Launcher3/.git" ] || return 0
+    git -C "$1/packages/apps/Launcher3" checkout -q -- . \
+        || die "cannot restore packages/apps/Launcher3"
+}
+
+# Long press on an app icon offers the top or the bottom screen: the launcher has no hook to
+# add a menu entry from outside, so its sources are patched. A tap is left untouched and
+# launches on the touched screen.
+patch_launcher() { # <repository> <tree>
+    local launcher=$2/packages/apps/Launcher3
+    [ -e "$launcher/.git" ] || die "packages/apps/Launcher3 is missing from $2: the sync did not complete"
+    restore_launcher "$2"
+    git -C "$launcher" apply "$1/overlay/branding/launcher/screen-choice.patch" \
+        || die "the launcher patch no longer applies: update overlay/branding/launcher/screen-choice.patch"
 }
 
 # Undo the diagnostics removal, for the same reason as restore_recovery.
@@ -104,11 +139,49 @@ remove_diagnostics() { # <repository> <tree>
         || die "the diagnostics default patch no longer applies: update overlay/branding/diagnostics/vendor-lineage.patch"
 }
 
+# Undo the wallpaper offset patch, for the same reason as restore_recovery.
+restore_wallpaper_offset() { # <tree>
+    [ -e "$1/frameworks/base/.git" ] || return 0
+    git -C "$1/frameworks/base" checkout -q -- services/core/java/com/android/server/wm/WallpaperController.java \
+        || die "cannot restore frameworks/base WallpaperController.java"
+}
+
+# The wallpaper is centred on a secondary display: the window manager defaults the horizontal
+# offset to the left edge when no launcher scrolls the wallpaper, which is the case of the
+# secondary launcher, and the bottom panel is narrower than the picture. A patch that no longer
+# applies stops the build rather than ship an off-centre wallpaper.
+patch_wallpaper_offset() { # <repository> <tree>
+    [ -e "$2/frameworks/base/.git" ] || die "frameworks/base is missing from $2: the sync did not complete"
+    restore_wallpaper_offset "$2"
+    git -C "$2/frameworks/base" apply "$1/overlay/branding/framework/wallpaper-offset.patch" \
+        || die "the wallpaper offset patch no longer applies: update overlay/branding/framework/wallpaper-offset.patch"
+}
+
 # Open Obtainium when the first-boot wizard ends. Call after remove_diagnostics, which resets the
 # wizard sources first.
 open_apps_after_setup() { # <repository> <tree>
     git -C "$2/packages/apps/SetupWizard" apply "$1/overlay/apps/setupwizard.patch" \
         || die "the app list wizard patch no longer applies: update overlay/apps/setupwizard.patch"
+}
+
+# Undo the app-data neverallow exemption, for the same reason as restore_recovery:
+# repo sync refuses to update a project with local changes.
+restore_appdata_neverallows() { # <tree>
+    [ -e "$1/system/sepolicy/.git" ] || return 0
+    git -C "$1/system/sepolicy" checkout -q -- private/domain.te \
+        || die "cannot restore system/sepolicy/private/domain.te"
+}
+
+# Obtainium's preferences live in app_data_file, which the platform neverallows reserve to app
+# domains. The prefs helper runs at Obtainium's UID and creates the file with the data directory's
+# own context, so only those neverallows stand in its way: the patch exempts the mlstrustedsubject
+# class, the compromise docs/apps.md records. A patch that no longer applies stops the build rather
+# than ship a ROM where the helper is denied at runtime.
+patch_appdata_neverallows() { # <repository> <tree>
+    [ -e "$2/system/sepolicy/.git" ] || die "system/sepolicy is missing from $2: the sync did not complete"
+    restore_appdata_neverallows "$2"
+    git -C "$2/system/sepolicy" apply "$1/overlay/apps/sepolicy/domain-applist.patch" \
+        || die "the app-data neverallow patch no longer applies: update overlay/apps/sepolicy/domain-applist.patch"
 }
 
 # Print name, path and revision of every <project> of a manifest, as TSV.
@@ -239,6 +312,56 @@ docs_mount_args() { # <repository>
         *) mount=$(realpath -m "/$text") || die "cannot resolve the container path of $1/docs" ;;
     esac
     printf '%s\n' -v "$target:$mount:ro"
+}
+
+# Signing (L5). A release build signs with the private keys of one directory outside the
+# repository (ASTRALOID_KEYS_DIR, default $HOME/.android-certs: a lineage-priv keys directory
+# with its keys.mk). It is mounted read-only on vendor/lineage-priv/keys, which
+# vendor/lineage/config/common.mk includes when present: the keys are never copied. Without
+# them the build stops; a build signed with the public AOSP test keys is asked for with
+# ASTRALOID_SIGNING=test.
+signing_mode() {
+    case ${ASTRALOID_SIGNING:-release} in
+        release|test) printf '%s\n' "${ASTRALOID_SIGNING:-release}" ;;
+        *) die "ASTRALOID_SIGNING must be release or test: $ASTRALOID_SIGNING" ;;
+    esac
+}
+
+# Print the container arguments of the signing mode, one per line.
+signing_args() { # <repository> <tree>
+    local mode dir repo file
+    mode=$(signing_mode) || exit 1
+    if [ "$mode" = test ]; then
+        printf '%s\n' -e ASTRALOID_SIGNING=test
+        return 0
+    fi
+    dir=${ASTRALOID_KEYS_DIR:-$HOME/.android-certs}
+    [[ $dir = /* ]] || die "ASTRALOID_KEYS_DIR must be an absolute path: $dir"
+    [ -d "$dir" ] \
+        || die "no signing keys at $dir: set ASTRALOID_KEYS_DIR, or ASTRALOID_SIGNING=test for a development build"
+    dir=$(realpath -- "$dir") || die "cannot resolve the signing keys directory"
+    repo=$(realpath -- "$1") || die "cannot resolve $1"
+    [[ $dir/ != "$repo"/* ]] || die "the signing keys must stay outside the repository: $dir"
+    [[ $dir != *:* ]] || die "the signing keys path cannot hold a colon: $dir"
+    for file in keys.mk releasekey.pk8 releasekey.x509.pem; do
+        [ -s "$dir/$file" ] \
+            || die "incomplete signing keys: $file is missing or empty in $dir (ASTRALOID_SIGNING=test builds without them)"
+    done
+    # Created by this user, so the engine does not create the mount point as another one.
+    mkdir -p "$2/vendor/lineage-priv/keys" || die "cannot create the keys mount point in $2"
+    printf '%s\n' -v "$dir:/tree/vendor/lineage-priv/keys:ro" -e ASTRALOID_SIGNING=release
+}
+
+# The product configuration has the last word on the certificate: stop when it does not
+# match the mode asked for (keys.mk not included, or keys left in the tree).
+verify_signing() { # <mode> <DEFAULT_SYSTEM_DEV_CERTIFICATE>
+    case $1:$2 in
+        release:vendor/lineage-priv/keys/*) ;;
+        release:*) die "release build, but the product signs with '$2' instead of the keys of vendor/lineage-priv/keys" ;;
+        test:build/make/target/product/security/testkey) ;;
+        test:*) die "test build, but the product signs with '$2' instead of the AOSP test key" ;;
+        *) die "unknown signing mode: $1" ;;
+    esac
 }
 
 # The Thor product. The build entry point and the deploy helper share this
