@@ -55,6 +55,7 @@ repo_sync() {
     restore_launcher /tree
     restore_diagnostics /tree
     restore_wallpaper_offset /tree
+    restore_appdata_neverallows /tree
     repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
         --retry-fetches=3 --force-sync -j"$ASTRALOID_SYNC_JOBS"
 }
@@ -108,6 +109,7 @@ do_build() {
     remove_diagnostics /astraloid /tree
     patch_wallpaper_offset /astraloid /tree
     open_apps_after_setup /astraloid /tree
+    patch_appdata_neverallows /astraloid /tree
     build_ui
     setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}

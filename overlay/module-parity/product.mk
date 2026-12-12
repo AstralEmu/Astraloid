@@ -3,5 +3,5 @@
 # overlay/product.mk with:
 #   $(call inherit-product, vendor/extra/module-parity/product.mk)
 PRODUCT_PACKAGES += \
-    astraloid-parity \
-    AstraloidChargingOverlay
+    astraloid-parity
+

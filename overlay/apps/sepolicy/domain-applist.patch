@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: MPL-2.0
+# Build-time patch of system/sepolicy/private/domain.te, applied by
+# patch_appdata_neverallows (scripts/lib.sh) during do_build and reverted before
+# every repo sync. It lets the Obtainium prefs helper create a file in the app's
+# private data: the helper runs at the app's UID and takes the data directory's
+# own context, but the platform neverallows below reserve app_data_file to app
+# domains. The exemption is the mlstrustedsubject class, the narrowest public
+# subject class that covers the helper; docs/apps.md records the compromise
+# (any future domain marked mlstrustedsubject could add such allows without a
+# checkpolicy failure). The relabel rules are left untouched: the helper only
+# sets a creation context, it never relabels an existing file.
+diff --git a/private/domain.te b/private/domain.te
+index 7d5869e..c9b34ae 100644
+--- a/private/domain.te
++++ b/private/domain.te
+@@ -1768,6 +1768,7 @@ neverallow {
+   -appdomain
+   -artd # compile secondary dex files
+   -installd # creation of sandbox
++  -mlstrustedsubject
+ } {
+   privapp_data_file
+   app_data_file
+@@ -1799,6 +1800,7 @@ neverallow {
+   -system_server
+   -zygote
+   -zygote_next
++  -mlstrustedsubject
+ } {
+   privapp_data_file
+   app_data_file
+@@ -1841,6 +1843,7 @@ neverallow {
+   -artd # compile secondary dex files
+   -installd
+   -rs # spawned by appdomain, so carryover the exception above
++  -mlstrustedsubject
+ } {
+   privapp_data_file
+   app_data_file
+@@ -1865,6 +1868,7 @@ neverallow {
+   -artd # compile secondary dex files
+   -installd
+   -rs # spawned by appdomain, so carryover the exception above
++  -mlstrustedsubject
+ } {
+   privapp_data_file
+   app_data_file
+@@ -1876,6 +1880,7 @@ neverallow {
+   -appdomain
+   -artd # compile secondary dex files
+   -installd # creation of sandbox
++  -mlstrustedsubject
+ } {
+   privapp_data_file
+   app_data_file

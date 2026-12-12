@@ -507,11 +507,92 @@ for want in 'user media_rw' 'group media_rw ext_data_rw package_info' 'capabilit
     has "$applist/astraloid-applist.rc" "$want" "astraloid-applist.rc"
 done
 te=$root/overlay/sepolicy/astraloid_applist.te
-if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override|app_data_file|mlstrustedsubject'; then
-    die "the app list domain must stay out of app private data"
+if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override'; then
+    die "the app domain must not be permissive or bypass DAC"
 fi
+has "$te" 'typeattribute astraloid_applist mlstrustedsubject;' "astraloid_applist.te (MLS)"
+has "$te" 'allow astraloid_applist self:process setfscreate;' "astraloid_applist.te (creation context)"
+has "$te" 'allow astraloid_applist self:capability { setuid setgid };' "astraloid_applist.te (UID drop)"
+has "$te" 'allow astraloid_applist app_data_file:dir create_dir_perms;' "astraloid_applist.te (app data dir)"
+has "$te" 'allow astraloid_applist app_data_file:file {' "astraloid_applist.te (app data file)"
+lacks "$te" 'relabelto' "astraloid_applist.te (fscreate only, no relabel)"
 has "$root/overlay/sepolicy/file_contexts" \
     '/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0' "file_contexts"
+has "$root/overlay/sepolicy/file_contexts" \
+    '/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0' \
+    "file_contexts (prefs helper)"
+
+# The neverallow exemption is the one build patch of the app-data route.
+patch=$apps/sepolicy/domain-applist.patch
+[ -f "$patch" ] || die "the app-data neverallow patch is missing"
+[ "$(grep -c '^+  -mlstrustedsubject$' "$patch")" = 5 ] \
+    || die "the neverallow patch must exempt the class in all five app-data rules"
+has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts/lib.sh"
+has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
+has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
+
+# The patch is a build input: prove it applies to the upstream neverallow blocks
+# before the ROM build (CI run 48985349244 failed three hours in on a
+# hand-written patch whose last line had no final newline). The fixture is the
+# exact upstream excerpt of system/sepolicy/private/domain.te lines 1764-1883
+# of the synced Lineage tree; a changed hunk or a truncated file fails here.
+fixture=$root/tests/apps/fixtures/domain-te-neverallows.te
+[ -f "$fixture" ] || die "the neverallow patch fixture is missing"
+sepolicy=$tmp/sepolicy-fixture
+mkdir -p "$sepolicy/private"
+cp "$fixture" "$sepolicy/private/domain.te"
+git -C "$sepolicy" init -q
+git -C "$sepolicy" apply "$patch" || die "the neverallow patch does not apply to the upstream fixture"
+[ "$(grep -c '^  -mlstrustedsubject$' "$sepolicy/private/domain.te")" = 5 ] \
+    || die "the neverallow patch did not exempt the class in all five rules"
+# A patch without its final newline is corrupt: the check must refuse it.
+printf '%s' "$(cat "$patch")" > "$tmp/truncated.patch"
+cp "$fixture" "$sepolicy/private/domain.te"
+if git -C "$sepolicy" apply --check "$tmp/truncated.patch" >/dev/null 2>&1; then
+    die "a truncated neverallow patch was accepted"
+fi
+# The synced tree, when this host has one, is the real target of the build.
+tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
+if [ -e "$tree/system/sepolicy/.git" ]; then
+    git -C "$tree/system/sepolicy" apply --check "$patch" \
+        || die "the neverallow patch no longer applies to the synced tree: update overlay/apps/sepolicy/domain-applist.patch"
+fi
+
+# Obtainium preferences: the template, the helper and its boot service.
+prefs=$apps/prefs
+has "$frag" 'obtainium-prefs' "overlay/apps/product.mk"
+has "$frag" 'astraloid-obtainium-prefs' "overlay/apps/product.mk"
+for want in 'user media_rw' 'group media_rw package_info' 'capabilities SETUID SETGID' \
+    '/product/etc/obtainium/obtainium-prefs.xml' 'dev.imranr.obtainium' \
+    'start astraloid-obtainium-prefs'; do
+    has "$prefs/astraloid-obtainium-prefs.rc" "$want" "astraloid-obtainium-prefs.rc"
+done
+for want in 'flutter.categories' 'name="flutter.groupBy">category' \
+    'name="flutter.updateInterval" value="1440"' 'name="flutter.welcomeShown" value="true"' \
+    'name="flutter.firstRun" value="false"' 'name="flutter.googleVerificationWarningShown"'; do
+    has "$prefs/obtainium-prefs.xml" "$want" "obtainium-prefs.xml"
+done
+lacks "$prefs/obtainium-prefs.xml" 'installMethod' "obtainium-prefs.xml (no root installer)"
+lacks "$prefs/obtainium-prefs.xml" 'rootPretendToBeGooglePlay' "obtainium-prefs.xml (no installer identity)"
+has "$prefs/obtainium-prefs.c" 'packages.list' "obtainium-prefs.c (UID from the package list)"
+has "$prefs/obtainium-prefs.c" 'getfilecon' "obtainium-prefs.c (data directory context)"
+has "$prefs/obtainium-prefs.c" 'setfscreatecon' "obtainium-prefs.c (creation context)"
+has "$prefs/obtainium-prefs.c" 'setresuid' "obtainium-prefs.c (UID drop)"
+has "$prefs/obtainium-prefs.c" 'setresgid' "obtainium-prefs.c (GID drop)"
+lacks "$prefs/obtainium-prefs.c" '/data/user/0' "obtainium-prefs.c (data dir from packages.list)"
+lacks "$prefs/obtainium-prefs.c" 'dac_override' "obtainium-prefs.c (no DAC bypass)"
+
+# The merge is the same code on the host and on the device.
+cc=${CC:-cc}
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$prefs" -fsyntax-only \
+    "$prefs/obtainium-prefs.c" || die "the prefs helper does not compile on the host"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -DASTRALOID_ANDROID=1 -fsyntax-only \
+    -I "$prefs" -I "$root/tests/apps/stub" "$prefs/obtainium-prefs.c" \
+    || die "the prefs helper does not compile for the device"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$prefs" \
+    "$prefs/prefs-merge.c" "$root/tests/apps/test_prefs_merge.c" -o "$tmp/test_prefs_merge" \
+    || die "cannot build the prefs merge test"
+"$tmp/test_prefs_merge" || die "the prefs merge test failed"
 fake=$tmp/applist
 mkdir -p "$fake/bin" "$fake/source" "$fake/data"
 # The test user cannot give files away: record the requests instead.
