@@ -269,10 +269,18 @@ cat > "$tmp/curl" <<'SH'
 set -euo pipefail
 out=/dev/stdout
 url=
+headers_to=
+write_out=
+if_none_match=
+printf '%s\n' "$*" >> "$FIXTURE_DIR/argv.log"
 while [ "$#" -gt 0 ]; do
     case $1 in
         --output|-o) out=$2; shift 2 ;;
-        --proto|--proto-redir|--retry|--retry-delay|--max-time|--header) shift 2 ;;
+        --dump-header) headers_to=$2; shift 2 ;;
+        --write-out) write_out=$2; shift 2 ;;
+        --header) [[ $2 != If-None-Match:* ]] || if_none_match=${2#If-None-Match: }; shift 2 ;;
+        --config) cat -- "$2" >> "$FIXTURE_DIR/config.log"; shift 2 ;;
+        --proto|--proto-redir|--retry|--retry-delay|--max-time) shift 2 ;;
         --tlsv1.2|--fail|--silent|--show-error|--location) shift ;;
         http://*|https://*) url=$1; shift ;;
         *) shift ;;
@@ -284,17 +292,29 @@ bump() {
     [ -f "$file" ] && n=$(cat "$file")
     printf '%s\n' "$((n + 1))" > "$file"
 }
+# An API answer carries the ETag of the fixture, when it has one, and answers 304 to a request
+# that sends that ETag back.
+api_answer() { # <fixture file>
+    local code=200
+    : > "${headers_to:-/dev/null}"
+    if [ -f "$FIXTURE_DIR/etag" ]; then
+        printf 'HTTP/2 200\r\nETag: %s\r\n\r\n' "$(cat "$FIXTURE_DIR/etag")" > "${headers_to:-/dev/null}"
+        [ "$if_none_match" != "$(cat "$FIXTURE_DIR/etag")" ] || code=304
+    fi
+    if [ "$code" = 200 ]; then cp "$1" "$out"; else : > "$out"; bump api304; fi
+    case $write_out in *http_code*) printf '%s' "$code" ;; esac
+}
 case $url in
     https://api.github.com/repos/*/releases/latest)
         bump api
         repo=${url#https://api.github.com/repos/}
         repo=${repo%/releases/latest}
-        cp "$FIXTURE_DIR/release-${repo//\//-}.json" "$out" ;;
+        api_answer "$FIXTURE_DIR/release-${repo//\//-}.json" ;;
     https://api.github.com/repos/*/contents/*)
         bump api
         repo=${url#https://api.github.com/repos/}
         repo=${repo%%/contents/*}
-        cp "$FIXTURE_DIR/contents-${repo//\//-}.json" "$out" ;;
+        api_answer "$FIXTURE_DIR/contents-${repo//\//-}.json" ;;
     *Obtainium-Emulation-Pack*LICENSE*)
         bump download
         cp "$FIXTURE_DIR/pack-license.txt" "$out" ;;
@@ -321,6 +341,12 @@ exit 7
 SH
 chmod +x "$tmp/curl-fail"
 
+# The API answers and the downloads are cached in a directory of the test, never in the user's.
+# A runner's own token is not sent to the stub: the token tests set theirs.
+cache=$tmp/cache
+export APPS_CACHE_DIR=$cache
+unset GITHUB_TOKEN GH_TOKEN
+
 run_resolver() { # <out> [abi]
     local out=$1 abi=${2-arm64-v8a}
     APPS_SOURCES=$sources CURL=$tmp/curl FIXTURE_DIR=$fixtures APPS_ABI=$abi \
@@ -331,7 +357,11 @@ run_fetch() { # <pin> <destination>
     APPS_PIN=$1 CURL=$tmp/curl FIXTURE_DIR=$fixtures bash "$fetch" "$2"
 }
 
-reset_counts() { rm -f "$fixtures/api" "$fixtures/download"; }
+# Every scenario starts with no counter, no logged request and an empty cache.
+reset_counts() {
+    rm -rf "$fixtures/api" "$fixtures/api304" "$fixtures/download" "$fixtures/etag" \
+        "$fixtures/argv.log" "$fixtures/config.log" "$cache"
+}
 count() { cat "$fixtures/$1" 2>/dev/null || echo 0; }
 
 write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
@@ -439,6 +469,69 @@ APPS_PIN=$tmp/dest-auto/resolved.pin CURL=$tmp/curl FIXTURE_DIR=$fixtures \
     bash "$fetch" "$tmp/dest-pinned" > /dev/null
 cmp "$tmp/dest-auto/resolved.pin" "$tmp/dest-pinned/resolved.pin" \
     || die "a fetch from APPS_PIN wrote no resolved.pin"
+
+# Rate limit of the API. Without an ETag from the server every call is a full answer.
+reset_counts
+run_resolver "$tmp/pin-r1" > /dev/null
+calls=$(count api)
+[ "$calls" -ge 4 ] || die "the resolver made $calls API calls"
+[ "$(count api304)" = 0 ] || die "a 304 answer without any stored ETag"
+[ ! -e "$fixtures/config.log" ] || die "an Authorization header was sent without a token"
+# With an ETag the stored answer is revalidated: same request, 304, same pin.
+reset_counts
+printf '"etag-v1"' > "$fixtures/etag"
+run_resolver "$tmp/pin-e1" > /dev/null
+[ "$(count api304)" = 0 ] || die "the first run had a stored answer"
+if grep -q 'If-None-Match' "$fixtures/argv.log"; then die "the first run sent If-None-Match"; fi
+run_resolver "$tmp/pin-e2" > "$tmp/resolve-304.log"
+[ "$(count api304)" = "$calls" ] || die "expected $calls 304 answers, got $(count api304)"
+grep -Fq 'not modified (cached)' "$tmp/resolve-304.log" || die "the 304 answer was not logged"
+grep -Fq 'If-None-Match: "etag-v1"' "$fixtures/argv.log" || die "the stored ETag was not sent"
+cmp "$tmp/pin-e1" "$tmp/pin-e2" || die "a 304 answer changed the pin"
+# A new ETag is a full answer again, and the new ETag is stored.
+printf '"etag-v2"' > "$fixtures/etag"
+before=$(count api304)
+run_resolver "$tmp/pin-e3" > /dev/null
+[ "$(count api304)" = "$before" ] || die "a changed ETag was answered 304"
+run_resolver "$tmp/pin-e4" > /dev/null
+grep -Fq 'If-None-Match: "etag-v2"' "$fixtures/argv.log" || die "the new ETag was not stored"
+# A cache entry without its ETag is never used: the call is unconditional.
+rm "$cache"/api/*.etag
+: > "$fixtures/argv.log"
+run_resolver "$tmp/pin-e5" > /dev/null
+if grep -q 'If-None-Match' "$fixtures/argv.log"; then die "If-None-Match sent without a stored ETag"; fi
+# The token reaches curl through a configuration file, never on the command line; GITHUB_TOKEN
+# wins over GH_TOKEN; a token that would break the configuration file is refused.
+reset_counts
+GITHUB_TOKEN=token-from-github run_resolver "$tmp/pin-t1" > /dev/null
+grep -Fqx 'header = "Authorization: Bearer token-from-github"' "$fixtures/config.log" \
+    || die "the token was not sent"
+if grep -Fq token-from "$fixtures/argv.log"; then die "the token is on a command line"; fi
+reset_counts
+GH_TOKEN=token-from-gh run_resolver "$tmp/pin-t2" > /dev/null
+grep -Fq 'Bearer token-from-gh' "$fixtures/config.log" || die "GH_TOKEN was not used"
+reset_counts
+GITHUB_TOKEN=token-from-github GH_TOKEN=token-from-gh run_resolver "$tmp/pin-t3" > /dev/null
+if grep -Fq token-from-gh "$fixtures/config.log"; then die "GH_TOKEN won over GITHUB_TOKEN"; fi
+expect_failure "token with a quote" "the GitHub token holds" \
+    env GITHUB_TOKEN='bad"token' APPS_SOURCES="$sources" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    APPS_ABI=arm64-v8a bash "$resolver" "$tmp/pin-t4"
+# Downloads are cached under their digest: an unchanged source is not downloaded again, and
+# a damaged cache entry is not trusted.
+reset_counts
+run_fetch "$tmp/pin" "$tmp/dest-c1" > /dev/null
+[ "$(count download)" = 4 ] || die "the first fetch made $(count download) downloads"
+run_fetch "$tmp/pin" "$tmp/dest-c2" > "$tmp/fetch-cache.log"
+[ "$(count download)" = 4 ] || die "the cache did not stop the downloads: $(count download)"
+grep -Fq 'restored from the download cache' "$tmp/fetch-cache.log" || die "the cache hit was not logged"
+cmp "$tmp/dest-c1/Obtainium.apk" "$tmp/dest-c2/Obtainium.apk" || die "the cached APK differs"
+[ -f "$cache/downloads/$apk_sha" ] || die "the cache is not keyed by the digest"
+printf 'damaged' > "$cache/downloads/$apk_sha"
+run_fetch "$tmp/pin" "$tmp/dest-c3" > /dev/null
+[ "$(count download)" = 5 ] || die "a damaged cache entry was not downloaded again"
+[ "$(sha256sum < "$cache/downloads/$apk_sha" | awk '{print $1}')" = "$apk_sha" ] \
+    || die "the damaged cache entry was not replaced"
+reset_counts
 
 # A checksum mismatch is fatal and leaves no file behind.
 sed "s/^OBTAINIUM_SHA256=.*/OBTAINIUM_SHA256=$zero_sha/" "$tmp/pin" > "$tmp/pin-bad"
