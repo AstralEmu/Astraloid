@@ -175,6 +175,30 @@ has "$disp" 'display.getMode()' 'ThorDisplays'
 has "$ov" 'ThorDisplays.secondary(context)' 'ThorOverlay'
 lacks "$ov" 'getDisplay4' 'ThorOverlay'
 has "$ov" 'Log.w(TAG, "no secondary display' 'ThorOverlay'
+
+# hide() must destroy the WebView, not only removeView it: a re-added WebView
+# paints nothing because its Chromium renderer dies with the detached view, so
+# after a dream cycle the window is back in dumpsys and the panel shows the app
+# behind it (console 156ea02, ROM c02e22c, tk-bfe1ef). show() must therefore
+# build a fresh view, exactly as ThorTopOverlay does for its edit window.
+python3 - "$ov" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+start = src.find('public void hide()')
+end = src.find('public void toggle()')
+assert start >= 0 and end > start, 'ThorOverlay.hide() is missing'
+hide = src[start:end]
+for pat in (r'removeView\(',
+            r'webView\.destroy\(\)',
+            r'webView\s*=\s*null',
+            r'windowManager\s*=\s*null',
+            r'windowContext\s*=\s*null',
+            r'initialized\s*=\s*false',
+            r'pageLoaded\s*=\s*false'):
+    assert re.search(pat, hide), 'ThorOverlay.hide(): %s is missing' % pat
+show = src[src.find('public void show()'):start]
+assert 'init();' in show, 'ThorOverlay.show() does not rebuild a hidden overlay'
+PY
 has "$top" 'ThorDisplays.primary(context)' 'ThorTopOverlay'
 lacks "$top" 'getDisplay0' 'ThorTopOverlay'
 if grep -Eq 'getDisplayId[[:space:]]*\(\)[[:space:]]*==[[:space:]]*[0-9]' \
