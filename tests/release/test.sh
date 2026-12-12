@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Release assets: a file above the part size is split, reassembled byte for byte, and tampering fails.
+# Release of a dated build: the ROM zip is published whole into the latest release, the original
+# assets stay, the 4 newest dated builds are kept. gh is a stub that keeps the asset list of a fake release.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}

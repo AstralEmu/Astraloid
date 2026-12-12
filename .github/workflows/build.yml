@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Tag to publish when ASTRALOID_RELEASE_PUBLISH is true
+        description: Existing release to add the build to (default is the latest release); used when ASTRALOID_RELEASE_PUBLISH is true
         required: false
         type: string
       signing:
@@ -19,7 +19,7 @@ on:
         options: [release, test]
         default: release
   schedule:
-    - cron: "0 3 * * 6"
+    - cron: "0 3 1 * *"
   push:
     branches: [main, 'feature/**', 'fix/**', 'chore/**', 'refactor/**', 'docs/**', 'infra/**']
 
@@ -104,6 +104,9 @@ jobs:
       - name: Remove a leftover build container
         run: ./astraloid stop
       - name: Sync, build and package
+        env:
+          # Authenticates the app resolver's GitHub API calls (read-only token of the job).
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./astraloid all
       - name: Stop the build container of a cancelled job
         if: cancelled()
@@ -156,17 +159,19 @@ jobs:
 
   release:
     # Disabled until the ASTRALOID_RELEASE_PUBLISH repository variable is true. Then every
-    # scheduled build publishes on its own, and a manual dispatch publishes when it names a
-    # release_tag. A test-signed build is never published.
+    # monthly build adds itself, whole, to the latest release, and so does a manual dispatch with
+    # release signing. A test-signed build is never published. No release is created here: the
+    # original assets of the human release stay, and the 4 newest dated builds are kept.
     needs: rom
     if: >-
       ${{ vars.ASTRALOID_RELEASE_PUBLISH == 'true' && (github.event_name == 'schedule' ||
-      (github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && inputs.signing == 'release')) }}
+      (github.event_name == 'workflow_dispatch' && inputs.signing == 'release')) }}
     runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
     permissions:
       contents: write
     env:
-      TAG: ${{ inputs.release_tag || format('ota-{0}-{1}', github.run_number, github.run_attempt) }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -179,22 +184,27 @@ jobs:
         run: |
           (cd dist && sha256sum --check --strict SHA256SUMS)
           grep -qx 'signing=release' dist/build-info.txt
-      - name: Split the assets below the 2 GiB release asset limit
-        # Writes the parts, SHA256SUMS and SHA256SUMS.whole; scripts/reassemble.sh rebuilds the ROM.
-        run: scripts/split-release.sh dist release-assets
+      - name: Find the release to extend
+        env:
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          tag=$REQUESTED_TAG
+          if [ -z "$tag" ]; then
+              tag=$(gh release view --json tagName --jq .tagName)
+          fi
+          [ -n "$tag" ] || { echo "::error::no release to extend"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Stage the dated build
+        # The ROM zip is published whole (it is below the 2 GiB asset limit, and the job fails
+        # above it); the other files carry the build date.
+        run: scripts/release-stage.sh dist release-assets
       - name: Build the OTA feed
-        # Built from the assets about to be published, before publishing them: the Updater
-        # downloads one file, so a ROM zip that had to be split stops the job here.
+        # Built from the assets about to be published, before publishing them.
         env:
           BASE: https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/
         run: scripts/ota-feed.sh release-assets "$BASE" feed
-      - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: >-
-          gh release create "$TAG" release-assets/* --target "$GITHUB_SHA" --title "$TAG"
-          --notes-file release-assets/build-info.txt
+      - name: Add the build to the release and apply the retention
+        run: scripts/release-publish.sh release-assets "$TAG"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: feed
