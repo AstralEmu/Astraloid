@@ -272,12 +272,12 @@ jobs:
   auto-merge:
     name: "auto-merge (PR into flow when green)"
     needs: [rules, lint, test, audit, e2e]
-    # Off unless the repository variable TK_AUTO_MERGE is "true". tk opens the pull
-    # request; the next step merges it on the owner's order (auto-merge on every
-    # green branch), the job token allowed to open and merge pull requests. The
-    # merge is pinned to the tested commit: a branch that moved is refused.
+    # On by default (owner order: a green branch merges itself); the repository
+    # variable TK_AUTO_MERGE set to "false" is the off switch. tk opens the pull
+    # request, the next step merges it, and the merge is pinned to the tested
+    # commit: a branch that moved is refused and the job fails.
     if: >-
-      vars.TK_AUTO_MERGE == 'true' && github.event_name == 'push' && (
+      vars.TK_AUTO_MERGE != 'false' && github.event_name == 'push' && (
       startsWith(github.ref_name, 'feature/') ||
       startsWith(github.ref_name, 'fix/') ||
       startsWith(github.ref_name, 'chore/') ||
