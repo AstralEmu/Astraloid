@@ -139,7 +139,7 @@ index 0000000000000000000000000000000000000000..3dea72194371edc80c3a491d60b7fad9
 +
 +#endif
 diff --git a/fs/Ntfs.cpp b/fs/Ntfs.cpp
-index 6be65bccf4186c28e2890572e53932a80492d1d3..195cd78b9d7bcf4b8013d2914972eef43343956f 100644
+index 6be65bccf4186c28e2890572e53932a80492d1d3..29c390abd2f39f84fe19f27bd415558ece1317b6 100644
 --- a/fs/Ntfs.cpp
 +++ b/fs/Ntfs.cpp
 @@ -32,13 +32,11 @@ namespace ntfs {
@@ -178,11 +178,11 @@ index 6be65bccf4186c28e2890572e53932a80492d1d3..195cd78b9d7bcf4b8013d2914972eef4
 +    // /system/bin/mount.ntfs. It maps every inode to one owner and applies one umask,
 +    // so the helper's fmask/dmask pair becomes umask. "force" is deliberately not
 +    // passed: a volume left dirty by Windows is refused instead of written through an
-+    // unreplayed log. The label is the portable-storage one ext4 gets (fs/Ext4.cpp).
++    // unreplayed log. The volume is labelled by its genfscon entry, as vfat and
++    // exfat are (overlay/sepolicy/genfs_contexts).
 +    int mountFlags = MS_NOATIME | MS_NODEV | MS_NOSUID | MS_DIRSYNC | MS_NOEXEC;
-+    auto mountData = android::base::StringPrintf(
-+            "iocharset=utf8,uid=%d,gid=%d,umask=%04o,context=u:object_r:sdcard_posix:s0",
-+            ownerUid, ownerGid, permMask);
++    auto mountData = android::base::StringPrintf("iocharset=utf8,uid=%d,gid=%d,umask=%04o",
++                                                  ownerUid, ownerGid, permMask);
 +
 +    if (mount(source.c_str(), target.c_str(), "ntfs3", mountFlags, mountData.c_str()) == 0) {
          LOG(INFO) << "Mount OK";
