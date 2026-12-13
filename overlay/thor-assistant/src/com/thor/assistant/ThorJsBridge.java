@@ -542,6 +542,13 @@ public class ThorJsBridge {
         return mappingEngine.saveLayoutFile(pkg, json);
     }
 
+    /** Record the mapping profile a game applies (tk-c1fb85). */
+    @JavascriptInterface
+    public boolean setActiveLayout(String pkg, String slot) {
+        if (mappingEngine == null || pkg == null || slot == null) return false;
+        return mappingEngine.saveActiveSlot(pkg, slot);
+    }
+
     /** Remove the layout for pkg; returns true if it existed. */
     @JavascriptInterface
     public boolean deleteLayout(String pkg) {

@@ -235,6 +235,15 @@ lacks "$eng" 'RAW_H' 'ThorMappingEngine'
 has "$eng" 'LayoutMerge.merge(perApp, ctrlStyleEntries)' 'ThorMappingEngine'
 lacks "$eng" 'loadLayout(ctrlStyleEntries, true);' 'ThorMappingEngine'
 has "$app/src/com/thor/assistant/LayoutMerge.java" 'public static List<MappingEntry> merge' 'LayoutMerge'
+# Mapping profiles are independent (tk-c1fb85): saving a slot no longer copies
+# itself into pkg.json, which is the default profile's own file, and the engine
+# applies the profile the user picked.
+lacks "$app/ui/src/App.tsx" 'saveLayout(pkg, json)' 'App.tsx (a slot save must not overwrite the default profile)'
+has "$app/ui/src/App.tsx" 'bridge()?.setActiveLayout(pkg, currentSlot)' 'App.tsx (the saved slot becomes the game profile)'
+has "$app/ui/src/App.tsx" 'bridge()?.setActiveLayout(pkg, slot)' 'App.tsx (the picked slot becomes the game profile)'
+has "$js" 'public boolean setActiveLayout(String pkg, String slot)' 'ThorJsBridge'
+has "$eng" 'readProfileFile(currentPkg)' 'ThorMappingEngine (the active profile is loaded)'
+has "$eng" 'pkg + ".slot"' 'ThorMappingEngine (profile pointer file)'
 lacks "$eng" '1080' 'ThorMappingEngine'
 lacks "$eng" '1920' 'ThorMappingEngine'
 has "$js" 'public int getDisplayWidth()' 'ThorJsBridge'
