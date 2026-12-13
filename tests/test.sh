@@ -244,7 +244,7 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/assistant/*.sh "$root"/tests/input/*.sh \
         "$root"/tests/media/*.sh "$root"/tests/defaults/*.sh \
         "$root"/tests/devloop/*.sh "$root"/tests/release/*.sh "$root"/tests/image/*.sh \
-        "$root"/tests/docs/*.sh "$root"/tests/kernel/*.sh \
+        "$root"/tests/docs/*.sh "$root"/tests/kernel/*.sh "$root"/tests/vold/*.sh \
         "$root"/tests/backup/*.sh \
         "$root"/tests/branding/*.sh "$root"/tests/performance/*.sh \
         "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh \
@@ -256,6 +256,9 @@ bash "$root/tests/input/run.sh"
 
 # Filesystems added to the Thor kernel (tk-b611d1).
 bash "$root/tests/kernel/test.sh"
+
+# vold mounting of btrfs and ntfs3 volumes (tk-dd0d7d).
+bash "$root/tests/vold/test.sh"
 
 # Thor Assistant system app (L11).
 bash "$root/tests/assistant/test.sh"
