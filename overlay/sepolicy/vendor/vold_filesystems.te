@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# Filesystems of removable volumes that vold mounts with mount(2) itself
+# (tk-dd0d7d). The type below carries the sdcard_type attribute of vfat and
+# exfat: a public volume is served to apps through the FUSE layer, and app.te
+# grants that attribute to appdomain.
+
+type ntfs3, sdcard_type, fs_type, mlstrustedobject;
+
+# btrfs needs no rule of its own: platform policy already declares it as an
+# xattr filesystem mapped to labeledfs (system/sepolicy/private/fs_use:8), and
+# vold mounts it with context=u:object_r:sdcard_posix:s0, the label a portable
+# ext4 volume takes (fs/Ext4.cpp). That option is a relabel from labeledfs to
+# sdcard_posix, exempted from the relabel neverallow by
+# sdcard_posix_contextmount_type (private/domain.te:818); LineageOS's
+# device/lineage/sepolicy/common/private/vold.te already grants both, and the
+# mount is allowed on sdcard_type (private/vold.te:175).
+
+# ntfs3 has neither an fs_use entry nor a genfscon, so its superblock starts
+# unlabeled and the relabel above would be denied. genfs_contexts gives it a
+# type the superblock takes, and vold relabels the volume to the
+# portable-storage label as for btrfs.
+allow vold ntfs3:filesystem relabelfrom;

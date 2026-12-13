@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+# ntfs3 registers no SELinux xattr handler and has no fs_use entry, so this
+# label is what its superblock takes, as vfat and exfat do
+# (system/sepolicy/private/genfs_contexts). vold then mounts the volume with
+# context=u:object_r:sdcard_posix:s0, which relabels its inodes.
+genfscon ntfs3 / u:object_r:ntfs3:s0

@@ -35,12 +35,22 @@ has "$patch" 'supported.append("ntfs\n")' 'patch (ntfs3 answers the ntfs type)'
 has "$patch" '"fs/Btrfs.cpp",' 'patch (Android.bp)'
 has "$patch" '-static const char* kMountPath' 'patch (the fuse ntfs helper is no longer a mounter)'
 
-# No new SELinux type: both mounts take the portable-storage label a portable ext4
-# volume already takes (fs/Ext4.cpp), whose type and vold relabel allows are in the
-# tree's device policy (device/lineage/sepolicy/common/private/{file.te,vold.te}).
+# Both mounts take the portable-storage label a portable ext4 volume already takes
+# (fs/Ext4.cpp). btrfs needs no rule: platform policy maps it to labeledfs and
+# LineageOS's device/lineage/sepolicy/common/private/vold.te grants vold the
+# relabels. ntfs3 has no fs_use entry, so its superblock would stay unlabeled and
+# the relabel would be denied; the vendor policy gives it a type and that relabel.
 [ "$(grep -c 'context=u:object_r:sdcard_posix:s0' "$patch")" = 2 ] \
     || die "both mounts must carry the sdcard_posix label and nothing else"
 lacks "$patch" 'defcontext=' 'patch (no policy type of its own)'
+
+te=$root/overlay/sepolicy/vendor/vold_filesystems.te
+has "$te" 'type ntfs3, sdcard_type, fs_type, mlstrustedobject;' 'vold_filesystems.te (ntfs3 type)'
+has "$te" 'allow vold ntfs3:filesystem relabelfrom;' 'vold_filesystems.te (ntfs3 relabel)'
+has "$root/overlay/sepolicy/vendor/genfs_contexts" 'genfscon ntfs3 / u:object_r:ntfs3:s0' \
+    'genfs_contexts (ntfs3 label)'
+has "$root/overlay/BoardConfigExtra.mk" 'BOARD_VENDOR_SEPOLICY_DIRS += vendor/extra/sepolicy/vendor' \
+    'BoardConfigExtra.mk (vendor policy included)'
 
 # The build applies it before m and undoes it before a sync, like every other patch.
 has "$root/scripts/in-container.sh" 'patch_vold /astraloid /tree' 'in-container.sh (build)'
