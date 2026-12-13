@@ -25,6 +25,8 @@
          system's "displaying over other apps" notification away, which the
          module silenced with a global setting. -->
     <uses-permission android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
+    <!-- Long press on the AYN button opens recents: APP_SWITCH is injected. -->
+    <uses-permission android:name="android.permission.INJECT_EVENTS" />
     <!-- Focus lock: binds the gamepads to one panel. -->
     <uses-permission android:name="android.permission.ASSOCIATE_INPUT_DEVICE_TO_DISPLAY" />
     <!-- Brightness of each panel. -->
