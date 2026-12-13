@@ -3,5 +3,6 @@
 <resources>
     <string name="app_name">Shizuku</string>
     <string name="tile_title">Shizuku</string>
+    <string name="tile_summary">Grant ADB-level access to apps</string>
     <string name="manager_missing">The Shizuku app is not installed.</string>
 </resources>
