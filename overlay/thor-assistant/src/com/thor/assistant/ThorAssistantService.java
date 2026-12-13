@@ -45,7 +45,7 @@ public class ThorAssistantService extends Service {
     public void onCreate() {
         super.onCreate();
         // Must run before any WebView is instantiated in this process, whichever
-        // overlay (top white/edit or bottom stats) is created first.
+        // overlay (top edit or bottom stats) is created first.
         android.webkit.WebView.setDataDirectorySuffix("thor_assistant");
         createNotificationChannel();
         startForeground(NOTIF_ID, buildNotification(),
@@ -58,7 +58,6 @@ public class ThorAssistantService extends Service {
         topOverlay    = new ThorTopOverlay(this, overlay.getBridge());
         overlay.getBridge().setMappingEngine(mappingEngine);
         overlay.getBridge().setTopOverlay(topOverlay);
-        overlay.getBridge().setThorOverlay(overlay);
         deviceServices = new ThorDeviceServices(this);
         deviceServices.start();
 
@@ -71,7 +70,7 @@ public class ThorAssistantService extends Service {
             Log.w("ThorAssistantService", "cannot observe the task stack", e);
         }
 
-        dbgReceiver = new DebugReceiver(mappingEngine, topOverlay, overlay.getBridge(), overlay);
+        dbgReceiver = new DebugReceiver(mappingEngine, overlay.getBridge());
         // The debug receiver evaluates JavaScript and drives the overlays: restrict it
         // to ADB shell (DUMP) so no third-party app can reach it. The app targets the
         // current SDK, so the export state is mandatory for a non-system action
@@ -151,7 +150,7 @@ public class ThorAssistantService extends Service {
         }
     }
 
-    /** AYN button action: repair cancel, bottom-screen restore, or toggle. */
+    /** AYN button action: bottom-screen restore, or toggle. */
     private void handleAynButton() {
         // As the module: during the screensaver the button only wakes the device.
         if (dreamReceiver.dreaming) {
@@ -160,13 +159,7 @@ public class ThorAssistantService extends Service {
                 "thor:ayn-button");
             return;
         }
-        // OLED white repair active → cancel it, same priority as bottom-screen restore.
-        if (topOverlay.isWhiteMode() || overlay.isWhiteActive()) {
-            topOverlay.hideWhiteMode();
-            overlay.stopWhiteMode();
-            ThorJsBridge b = overlay.getBridge();
-            if (b != null) b.cancelOledPoweroff();
-        } else if (overlay.getBridge().isBottomScreenOff()) {
+        if (overlay.getBridge().isBottomScreenOff()) {
             // As the module: the button first brings the dark panel back.
             overlay.getBridge().setDisplayMode(ControlValues.DISPLAY_DUAL);
             overlay.show();
@@ -205,11 +198,9 @@ public class ThorAssistantService extends Service {
      *  The eval result is logged under ThorDebug. */
     static class DebugReceiver extends BroadcastReceiver {
         private final ThorMappingEngine engine;
-        private final ThorTopOverlay    topOverlay;
         private final ThorJsBridge      bridge;
-        private final ThorOverlay       overlay;
-        DebugReceiver(ThorMappingEngine e, ThorTopOverlay t, ThorJsBridge b, ThorOverlay o) {
-            engine = e; topOverlay = t; bridge = b; overlay = o;
+        DebugReceiver(ThorMappingEngine e, ThorJsBridge b) {
+            engine = e; bridge = b;
         }
         @Override
         public void onReceive(Context ctx, Intent intent) {
@@ -224,21 +215,6 @@ public class ThorAssistantService extends Service {
                 case "hide":    bridge.hideTopOverlay(); break;
                 case "eval":    { String js = intent.getStringExtra("js");
                                   if (js != null) bridge.evalInTopOverlay(js); } break;
-                case "white":
-                    // Debug: enter white mode on both screens, no poweroff.
-                    if (!topOverlay.isEditing()) topOverlay.showWhiteMode();
-                    overlay.setWhiteActive(true);
-                    overlay.navigateTo("file:///android_asset/white.html");
-                    break;
-                case "restore":
-                    topOverlay.hideWhiteMode();
-                    overlay.stopWhiteMode();
-                    bridge.cancelOledPoweroff();
-                    break;
-                case "repair":
-                    // Debug: real OLED repair flow including scheduled poweroff.
-                    bridge.startOledRepair(intent.getIntExtra("mins", 1));
-                    break;
             }
         }
     }

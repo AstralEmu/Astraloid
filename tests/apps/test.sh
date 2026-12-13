@@ -732,6 +732,19 @@ fi
 has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts/lib.sh"
 has "$root/scripts/lib.sh" 'clean -q -f -- private/astraloid_applist.te' \
     "scripts/lib.sh (the created policy file is removed)"
+# plat_file_contexts_data_test runs checkfc -t over private/file_contexts and
+# contexts/file_contexts_test_data: each file_contexts line needs its test entry,
+# or the ROM build fails (ROM run 49040989135). The two executables therefore
+# have their lines in both files, and the sync restore covers the test data file.
+for exe in astraloid-applist astraloid-obtainium-prefs; do
+    [ "$(grep -c "^+/system_ext/bin/$exe u:object_r:astraloid_applist_exec:s0\$" "$patch")" = 1 ] \
+        || die "the neverallow patch must label /system_ext/bin/$exe in private/file_contexts"
+    [ "$(grep -c "^+/system_ext/bin/$exe *astraloid_applist_exec\$" "$patch")" = 1 ] \
+        || die "the neverallow patch must add /system_ext/bin/$exe to contexts/file_contexts_test_data"
+done
+awk '/checkout -q -- private\/domain\.te/{p=1} p{print} /contexts\/file_contexts_test_data/{if(p) exit}' \
+    "$root/scripts/lib.sh" | grep -q 'contexts/file_contexts_test_data' \
+    || die "scripts/lib.sh must restore contexts/file_contexts_test_data"
 # A build that ran an older revision of the patch left public/attributes modified in
 # the persistent runner tree; ROM run 49026611165 then failed se_freeze_test on that
 # leftover alone. The restore must put the public API back too, on a real repository.
@@ -739,8 +752,10 @@ awk '/checkout -q -- private\/domain\.te/{p=1} p{print} /public\/attributes/{if(
     "$root/scripts/lib.sh" | grep -q 'public/attributes' \
     || die "scripts/lib.sh must restore public/attributes (leftover of an older patch)"
 restored=$tmp/restore-sepolicy
-mkdir -p "$restored/system/sepolicy/private" "$restored/system/sepolicy/public"
-for f in private/domain.te private/mlstrustedsubject.te private/file_contexts; do
+mkdir -p "$restored/system/sepolicy/private" "$restored/system/sepolicy/public" \
+    "$restored/system/sepolicy/contexts"
+for f in private/domain.te private/mlstrustedsubject.te private/file_contexts \
+    contexts/file_contexts_test_data; do
     printf 'upstream\n' > "$restored/system/sepolicy/$f"
 done
 printf 'upstream\n' > "$restored/system/sepolicy/public/attributes"
@@ -750,6 +765,7 @@ git -C "$restored/system/sepolicy" -c user.name=t -c user.email=t@localhost comm
 # The patch creates this file untracked, as it does in the real tree.
 printf 'created\n' > "$restored/system/sepolicy/private/astraloid_applist.te"
 printf 'leftover attribute\n' > "$restored/system/sepolicy/public/attributes"
+printf 'leftover entry\n' > "$restored/system/sepolicy/contexts/file_contexts_test_data"
 (
     # shellcheck source=scripts/lib.sh
     source "$root/scripts/lib.sh"
@@ -757,6 +773,8 @@ printf 'leftover attribute\n' > "$restored/system/sepolicy/public/attributes"
 ) || die "restore_appdata_neverallows failed"
 [ "$(cat "$restored/system/sepolicy/public/attributes")" = upstream ] \
     || die "restore_appdata_neverallows left public/attributes modified"
+[ "$(cat "$restored/system/sepolicy/contexts/file_contexts_test_data")" = upstream ] \
+    || die "restore_appdata_neverallows left the file_contexts test data modified"
 [ ! -e "$restored/system/sepolicy/private/astraloid_applist.te" ] \
     || die "restore_appdata_neverallows left the created private policy file"
 has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
@@ -777,14 +795,17 @@ fixture_contexts=$root/tests/apps/fixtures/private-file-contexts
 [ -f "$fixture_contexts" ] || die "the file_contexts fixture is missing"
 fixture_attributes=$root/tests/apps/fixtures/public-attributes
 [ -f "$fixture_attributes" ] || die "the public attributes fixture is missing"
+fixture_data=$root/tests/apps/fixtures/file-contexts-test-data
+[ -f "$fixture_data" ] || die "the file_contexts test data fixture is missing"
 sepolicy=$tmp/sepolicy-fixture
 make_sepolicy_fixture() {
     rm -rf "$sepolicy"
-    mkdir -p "$sepolicy/private" "$sepolicy/public"
+    mkdir -p "$sepolicy/private" "$sepolicy/public" "$sepolicy/contexts"
     cp "$fixture" "$sepolicy/private/domain.te"
     cp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te"
     cp "$fixture_contexts" "$sepolicy/private/file_contexts"
     cp "$fixture_attributes" "$sepolicy/public/attributes"
+    cp "$fixture_data" "$sepolicy/contexts/file_contexts_test_data"
     git -C "$sepolicy" init -q
 }
 make_sepolicy_fixture
@@ -801,6 +822,12 @@ has "$sepolicy/private/file_contexts" \
 has "$sepolicy/private/file_contexts" \
     '/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0' \
     "private/file_contexts (prefs helper)"
+has "$sepolicy/contexts/file_contexts_test_data" \
+    '/system_ext/bin/astraloid-applist                                 astraloid_applist_exec' \
+    "contexts/file_contexts_test_data (app list)"
+has "$sepolicy/contexts/file_contexts_test_data" \
+    '/system_ext/bin/astraloid-obtainium-prefs                         astraloid_applist_exec' \
+    "contexts/file_contexts_test_data (prefs helper)"
 te=$sepolicy/private/astraloid_applist.te
 [ -f "$te" ] || die "the neverallow patch did not create private/astraloid_applist.te"
 if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override|astraloid_applist_trusted'; then
@@ -821,11 +848,29 @@ make_sepolicy_fixture
 if git -C "$sepolicy" apply --check "$tmp/truncated.patch" >/dev/null 2>&1; then
     die "a truncated neverallow patch was accepted"
 fi
-# The synced tree, when this host has one, is the real target of the build.
+# The synced tree, when this host has one, is the real target of the build. A
+# copy of the five files the patch touches receives it, then the tree's own
+# checkfc replays plat_file_contexts_data_test on file_contexts and its test
+# data: an entry without its test line fails there (ROM run 49040989135).
 tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
 if [ -e "$tree/system/sepolicy/.git" ]; then
     git -C "$tree/system/sepolicy" apply --check "$patch" \
         || die "the neverallow patch no longer applies to the synced tree: update overlay/apps/sepolicy/domain-applist.patch"
+    checkfc=$tree/out/host/linux-x86/bin/checkfc
+    if [ -x "$checkfc" ]; then
+        treecheck=$tmp/sepolicy-tree
+        mkdir -p "$treecheck/private" "$treecheck/public" "$treecheck/contexts"
+        for f in private/domain.te private/mlstrustedsubject.te private/file_contexts \
+            public/attributes contexts/file_contexts_test_data; do
+            git -C "$tree/system/sepolicy" show "HEAD:$f" > "$treecheck/$f"
+        done
+        git -C "$treecheck" init -q
+        git -C "$treecheck" apply "$patch" \
+            || die "the neverallow patch does not apply to the synced tree files"
+        "$checkfc" -t "$treecheck/private/file_contexts" \
+            "$treecheck/contexts/file_contexts_test_data" \
+            || die "checkfc -t fails on the patched file_contexts and test data"
+    fi
 fi
 
 # Obtainium preferences: the template, the helper and its boot service.

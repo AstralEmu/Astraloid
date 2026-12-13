@@ -107,14 +107,13 @@ gid_group = gid_perm.find('group')
 assert gid_group is not None and gid_group.get('gid') == 'system_ext_astraloid_hw'
 PY
 
-# Java: PowerManager replaces the su poweroff; the 3-arg startForeground and the
+# Java: the 3-arg startForeground and the
 # signature permission on the button broadcast are present. The settings/input
 # su engine stays for L7.
 js=$app/src/com/thor/assistant/ThorJsBridge.java
 svc=$app/src/com/thor/assistant/ThorAssistantService.java
-has "$js" 'import android.os.PowerManager;' 'ThorJsBridge'
-has "$js" 'pm.shutdown(false)' 'ThorJsBridge'
-lacks "$js" 'pm.reboot("shutdown")' 'ThorJsBridge'
+lacks "$js" 'PowerManager' 'ThorJsBridge (no OLED repair poweroff)'
+lacks "$js" 'startOledRepair' 'ThorJsBridge (the OLED repair is gone)'
 lacks "$js" 'reboot -p' 'ThorJsBridge'
 lacks "$js" '"/product/bin/su", "-c"' 'ThorJsBridge'
 has "$svc" 'ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE' 'ThorAssistantService'
@@ -210,7 +209,7 @@ fi
 # stops above the navigation bar: on display 0 the gesture bar is transparent,
 # so the app behind showed through a 48 px strip (tk-f30e33, console 156ea02,
 # dumpsys window displays: navigationBars frame [0,1032][1920,1080]
-# visible=true). The three overlay windows opt out of both inset types and
+# visible=true). The two overlay windows opt out of both inset types and
 # sides; a new one must do the same.
 python3 - "$ov" "$top" <<'PY'
 import re, sys
@@ -224,7 +223,7 @@ for path in sys.argv[1:]:
         assert '.setFitInsetsTypes(0)' in window, path + ': an overlay fits the system-bar insets'
         assert '.setFitInsetsSides(0)' in window, path + ': an overlay fits the system-bar sides'
         sites += 1
-assert sites == 3, 'expected the three overlay windows, found %d' % sites
+assert sites == 2, 'expected the two overlay windows, found %d' % sites
 PY
 
 # The virtual touchscreen and the mapping page both use the measured panel size.
@@ -277,7 +276,7 @@ done
 ui=$app/ui/src/App.tsx
 src=$app/src/com/thor/assistant
 for title in 'Controller Style' 'Trigger Mode' 'FPS' 'Display Mode' 'Volume' \
-    'Brightness' 'Focus Lock' 'Ambient Light' 'OLED Repair' 'Theme'; do
+    'Brightness' 'Focus Lock' 'Ambient Light' 'Theme'; do
     grep -Eq ">$title<|^ *$title$" "$ui" || die "module UI section is missing: $title"
 done
 for label in 'label="Both" value={vBoth}' 'label="Top" value={vTop}' \
@@ -456,7 +455,7 @@ done
 
 # The app is part of the product; the UI bundles are generated, never committed.
 has "$root/overlay/product.mk" 'ThorAssistant' 'product.mk'
-[ -f "$app/assets/white.html" ] || die 'the OLED repair asset is missing'
+[ ! -e "$app/assets/white.html" ] || die 'the removed OLED repair asset is back'
 [ ! -e "$app/assets/assistant.html" ] || die 'a generated UI bundle is committed'
 [ ! -e "$app/assets/mapping.html" ] || die 'a generated UI bundle is committed'
 
