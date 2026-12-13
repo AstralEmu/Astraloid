@@ -34,7 +34,6 @@ public class ThorOverlay {
     private boolean initialized = false;
     private boolean attached = false;
     private boolean pageLoaded = false;
-    private boolean whiteActive = false;
 
     public ThorOverlay(Context context) {
         this.context = context;
@@ -110,11 +109,7 @@ public class ThorOverlay {
 
         // Load only after addView so the Chromium sandbox sees the bottom-panel surface.
         if (!pageLoaded) {
-            /* A rebuilt view starts on a fresh renderer: keep the OLED repair
-               page when white mode was on before the overlay was hidden. */
-            webView.loadUrl(whiteActive
-                ? "file:///android_asset/white.html"
-                : "file:///android_asset/assistant.html");
+            webView.loadUrl("file:///android_asset/assistant.html");
             pageLoaded = true;
         }
 
@@ -154,12 +149,6 @@ public class ThorOverlay {
         else show();
     }
 
-    public void navigateTo(String url) {
-        show();
-        final WebView w = webView;
-        if (w != null) w.post(() -> w.loadUrl(url));
-    }
-
     public void notifyForeground(String pkg) {
         if (bridge != null) bridge.updateCurrentPackage(pkg);
         if (!attached || webView == null) return;
@@ -179,13 +168,4 @@ public class ThorOverlay {
         @Override public void run() { overlay.hide(); }
     }
 
-    public void setWhiteActive(boolean active) { whiteActive = active; }
-    public boolean isWhiteActive() { return whiteActive; }
-
-    /** Cancels OLED white mode on the bottom screen and returns to the normal overlay. */
-    public void stopWhiteMode() {
-        if (!whiteActive) return;
-        whiteActive = false;
-        navigateTo("file:///android_asset/assistant.html");
-    }
 }

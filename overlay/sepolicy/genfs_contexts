@@ -16,3 +16,7 @@ genfscon sysfs /devices/virtual/hwmon u:object_r:thor_sysfs_hwmon:s0
 genfscon sysfs /class/hwmon u:object_r:thor_sysfs_hwmon:s0
 
 genfscon sysfs /devices/platform/soc/c42d000.qcom,spmi/spmi-0/0-01/c42d000.qcom,spmi:qcom,pm8550@1:pwm-fan@0 u:object_r:thor_sysfs_fan:s0
+
+# ntfs3 is the in-kernel NTFS driver vold mounts (tk-dd0d7d); the type is
+# declared in astraloid_filesystems.te.
+genfscon ntfs3 / u:object_r:astraloid_ntfs3:s0

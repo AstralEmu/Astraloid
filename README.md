@@ -88,7 +88,6 @@ built, not yet verified on device.
   override a manual value (`docs/hardware.md`, "Fan"). The fan slider was removed to match the module UI.
 - Triggers, remap and touch mapping per game: a top-screen overlay edits layouts per package, the mapping engine
   and `overlay/input` apply them (`ThorTopOverlay.java`, `ThorMappingEngine.java`, `overlay/input/README.md`).
-- OLED repair: an on-demand screen refresh for a chosen number of minutes (`ThorJsBridge.startOledRepair`).
 - 18-band system equalizer: `overlay/thor-eq`, Android `DynamicsProcessing`, preset values from JamesDSP, no code taken (`docs/media-notices.md`).
 - Screensaver: `overlay/thor-dream` ("Thor Screen Shield"), enabled by default through a resource overlay
   (`overlay/defaults`, `docs/defaults.md`).

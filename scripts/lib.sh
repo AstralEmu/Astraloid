@@ -201,6 +201,28 @@ patch_appdata_neverallows() { # <repository> <tree>
         || die "the app-data neverallow patch no longer applies: update overlay/apps/sepolicy/domain-applist.patch"
 }
 
+# Undo the vold filesystem patch, for the same reason as restore_recovery:
+# repo sync refuses to update a project with local changes.
+restore_vold() { # <tree>
+    [ -e "$1/system/vold/.git" ] || return 0
+    git -C "$1/system/vold" checkout -q -- . || die "cannot restore system/vold"
+    # The patch also creates files, which checkout cannot remove.
+    git -C "$1/system/vold" clean -q -f -- fs/Btrfs.cpp fs/Btrfs.h \
+        || die "cannot remove the system/vold sources the filesystem patch creates"
+}
+
+# vold mounts NTFS through the FUSE helper and has no btrfs class; the kernel
+# now carries both drivers (tk-b611d1), so its sources are patched to mount
+# btrfs and to reach NTFS through ntfs3. A patch that no longer applies stops
+# the build rather than ship a ROM where the volumes do not mount.
+patch_vold() { # <repository> <tree>
+    local vold=$2/system/vold
+    [ -e "$vold/.git" ] || die "system/vold is missing from $2: the sync did not complete"
+    restore_vold "$2"
+    git -C "$vold" apply "$1/overlay/vold/vold-mount-btrfs-ntfs3.patch" \
+        || die "the vold filesystem patch no longer applies: regenerate overlay/vold/vold-mount-btrfs-ntfs3.patch from the synced tree"
+}
+
 # Print name, path and revision of every <project> of a manifest, as TSV.
 manifest_projects() { # <manifest.xml>
     python3 - "$1" <<'PY'

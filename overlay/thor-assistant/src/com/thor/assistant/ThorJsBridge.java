@@ -9,7 +9,6 @@ import android.hardware.display.DisplayManager;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.provider.Settings;
 import android.system.Os;
 import android.util.Log;
@@ -47,7 +46,6 @@ public class ThorJsBridge {
     private final Context context;
     private final Runnable onDismiss;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private Runnable poweroffRunnable = null;
 
     // CPU usage delta tracking
     private long[] prevCpuTimes = null;
@@ -57,7 +55,6 @@ public class ThorJsBridge {
 
     private ThorMappingEngine mappingEngine;
     private ThorTopOverlay    topOverlay;
-    private ThorOverlay       thorOverlay;
     private final ThorScreenControls screens;
     private final ThorBottomVolume  bottomVolume;
     private volatile String   overlayTargetPkg = null;
@@ -71,7 +68,6 @@ public class ThorJsBridge {
 
     public void setMappingEngine(ThorMappingEngine engine) { this.mappingEngine = engine; }
     public void setTopOverlay(ThorTopOverlay overlay)      { this.topOverlay    = overlay; }
-    public void setThorOverlay(ThorOverlay overlay)        { this.thorOverlay   = overlay; }
 
     // ── Hardware ─────────────────────────────────────────────────────────────
 
@@ -592,50 +588,6 @@ public class ThorJsBridge {
             topOverlay.hideEditMode();
             if (eng != null && targetPkg != null) eng.loadForPkg(targetPkg);
         });
-    }
-
-    /** Launch full-white OLED repair on both screens at max brightness, then poweroff.
-     *  minutes: 30 or 45 (any positive value accepted). */
-    @JavascriptInterface
-    public void startOledRepair(int minutes) {
-        // Max brightness on both panels
-        setPanelBrightness(ThorDisplays.primary(context), 1f);
-        setPanelBrightness(ThorDisplays.secondary(context), 1f);
-        // Bottom screen → white
-        final ThorOverlay bot = thorOverlay;
-        if (bot != null) mainHandler.post(() -> {
-            bot.setWhiteActive(true);
-            bot.navigateTo("file:///android_asset/white.html");
-        });
-        // Top screen → white
-        final ThorTopOverlay top = topOverlay;
-        if (top != null) mainHandler.post(() -> {
-            if (!top.isEditing()) top.showWhiteMode();
-        });
-        // Poweroff after delay — cancellable if the user exits white mode with the AYN button.
-        long delayMs = (long) minutes * 60L * 1000L;
-        poweroffRunnable = () -> {
-            try {
-                PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-                // shutdown() asks init to power off; reboot("shutdown") would still
-                // reboot the device with "shutdown" as the boot reason.
-                pm.shutdown(false);
-            } catch (Exception e) {
-                android.util.Log.e("ThorAssistant", "OLED repair poweroff failed", e);
-            }
-        };
-        mainHandler.postDelayed(poweroffRunnable, delayMs);
-    }
-
-    /** Cancels a pending OLED-repair poweroff (user left white mode early) and
-     *  restores each panel's brightness from its persisted user setting. */
-    public void cancelOledPoweroff() {
-        if (poweroffRunnable != null) {
-            mainHandler.removeCallbacks(poweroffRunnable);
-            poweroffRunnable = null;
-        }
-        setTopBrightness(getTopBrightness());
-        setBottomBrightness(getBottomBrightness());
     }
 
     // ── Internal helpers ──────────────────────────────────────────────────────

@@ -63,7 +63,6 @@ declare global {
       setTriggerMode(mode: number): void
       getControllerStyle(): string | null
       setControllerStyle(style: string): void
-      startOledRepair(minutes: number): void
       getFanMode(): number
       getMeasuredFps(): string
       getTopVolume(): number
@@ -1311,7 +1310,6 @@ function MainApp() {
   const [display, setDisplay] = useState('dual')
   const [focus, setFocus] = useState('auto')
   const [theme, setTheme] = useState('dark')
-  const [repairMins, setRepairMins] = useState(30)
   const [vBoth, setVBoth] = useState([70])
   const [vTop, setVTop] = useState([70])
   const [vBot, setVBot] = useState([50])
@@ -1766,33 +1764,7 @@ function MainApp() {
                   LED Settings
                 </Button>
               </div>
-              <div className="flex flex-col gap-1">
-                <SectionTitle icon={BulbIcon}>OLED Repair</SectionTitle>
-                <div className="flex gap-1">
-                  <ToggleGroup
-                    value={[String(repairMins)]}
-                    onValueChange={(v) => {
-                      if (v.length) setRepairMins(Number(v[0]))
-                    }}
-                    className="shrink-0"
-                  >
-                    <ToggleGroupItem value="30" className="text-xs h-9 px-2.5">
-                      30m
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="45" className="text-xs h-9 px-2.5">
-                      45m
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                  <Button
-                    variant="outline"
-                    className="flex-1 h-9 text-sm"
-                    onClick={() => bridge()?.startOledRepair(repairMins)}
-                  >
-                    ⬜ Full White
-                  </Button>
-                </div>
-              </div>
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1 col-span-2">
                 <SectionTitle icon={DarkModeIcon}>Theme</SectionTitle>
                 <ToggleGroup className="w-full" value={[theme]} onValueChange={handleThemeChange}>
                   <ToggleGroupItem value="dark" className="flex-1 text-sm h-9">

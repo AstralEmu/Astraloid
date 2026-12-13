@@ -20,3 +20,9 @@ BOARD_VENDOR_SEPOLICY_DIRS += vendor/extra/sepolicy/vendor
 # BoardConfig.mk, whose TARGET_FS_CONFIG_GEN := names
 # device/ayn/qcs8550-common/config.fs, so this append reaches the AID generator.
 TARGET_FS_CONFIG_GEN += vendor/extra/config.fs
+
+# Filesystems the Thor kernel does not enable (btrfs, ntfs3). The device
+# BoardConfig.mk sets TARGET_KERNEL_CONFIG, which names the first defconfig and
+# its fragments; _EXT takes paths, merged after them by vendor/lineage
+# build/tasks/kernel.mk, so no file of the kernel repository is touched.
+TARGET_KERNEL_CONFIG_EXT += vendor/extra/kernel/astraloid.config
