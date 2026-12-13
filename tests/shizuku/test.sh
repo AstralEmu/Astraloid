@@ -98,6 +98,16 @@ for want in 'thedjchi' 'Apache License' 'Version 2.0' 'MIT License' 'unmodified'
 done
 lacks "$notice" 'v13' "Shizuku-NOTICE (no version pin)"
 
+# The three prebuilt server libraries declare the shared libraries their
+# binaries need: check_elf_file refuses a prebuilt whose DT_NEEDED is not in
+# shared_libs (ROM run 49062978224). readelf on the release APK lists liblog,
+# libm, libdl and libc for all three.
+for lib in libadb librish libshizuku; do
+    block=$(awk "/name: \"shizuku_$lib\"/,/^}/" "$apps/Android.bp")
+    grep -Fq 'shared_libs: ["libc", "libdl", "liblog", "libm"],' <<<"$block" \
+        || die "shizuku_$lib does not declare its DT_NEEDED shared libraries"
+done
+
 # Settings tile: a platform-signed system_ext app whose exported activity is the
 # Settings homepage entry; it opens the manager by component and shows nothing.
 [ -d "$tile" ] || die "overlay/apps/shizuku-tile is missing"
