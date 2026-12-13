@@ -143,7 +143,7 @@ index 56977a1..574887b 100644
 +/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0
 +/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0
 diff --git a/private/mlstrustedsubject.te b/private/mlstrustedsubject.te
-index 7ce0333..5170284 100644
+index 0a40afd..86a8ba0 100644
 --- a/private/mlstrustedsubject.te
 +++ b/private/mlstrustedsubject.te
 @@ -6,6 +6,7 @@
