@@ -108,6 +108,9 @@ cc_prebuilt_library_shared {
     stem: "libadb",
     srcs: ["shizuku-libs/libadb.so"],
     compile_multilib: "64",
+    // DT_NEEDED of the upstream binaries (readelf on the release APK): the ELF
+    // check refuses a prebuilt that does not declare them (ROM run 49062978224).
+    shared_libs: ["libc", "libdl", "liblog", "libm"],
     strip: {
         none: true,
     },
@@ -118,6 +121,9 @@ cc_prebuilt_library_shared {
     stem: "librish",
     srcs: ["shizuku-libs/librish.so"],
     compile_multilib: "64",
+    // DT_NEEDED of the upstream binaries (readelf on the release APK): the ELF
+    // check refuses a prebuilt that does not declare them (ROM run 49062978224).
+    shared_libs: ["libc", "libdl", "liblog", "libm"],
     strip: {
         none: true,
     },
@@ -128,6 +134,9 @@ cc_prebuilt_library_shared {
     stem: "libshizuku",
     srcs: ["shizuku-libs/libshizuku.so"],
     compile_multilib: "64",
+    // DT_NEEDED of the upstream binaries (readelf on the release APK): the ELF
+    // check refuses a prebuilt that does not declare them (ROM run 49062978224).
+    shared_libs: ["libc", "libdl", "liblog", "libm"],
     strip: {
         none: true,
     },
