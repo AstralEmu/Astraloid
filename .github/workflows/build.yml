@@ -143,12 +143,15 @@ jobs:
           for image in boot dtbo vbmeta vendor_boot recovery; do
               cp "$out/$image.img" dist/
           done
-          shopt -s nullglob
-          zips=("$out"/lineage-*.zip)
-          if [ ${#zips[@]} -eq 0 ]; then
+          # The product directory is persistent on the self-hosted runner, so earlier builds' zips
+          # stay in it: only the one this run wrote is collected (run 49072041497 shipped three,
+          # a 4.5 GB artifact, and release-stage.sh then refuses several zips).
+          zip=$(find "$out" -maxdepth 1 -name 'lineage-*.zip' -printf '%T@ %p\n' 2>/dev/null \
+                    | sort -rn | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$zip" ]; then
               echo "::warning::no ROM zip in $out"
           else
-              cp "${zips[@]}" dist/
+              cp "$zip" dist/
           fi
           cd dist
           rm -f SHA256SUMS
@@ -190,14 +193,24 @@ jobs:
           (cd dist && sha256sum --check --strict SHA256SUMS)
           grep -qx 'signing=release' dist/build-info.txt
       - name: Find the release to extend
+        # curl against the REST API, not the gh CLI: the self-hosted runner has no gh and the
+        # job stopped on "gh: command not found" (run 49072041497).
         env:
           REQUESTED_TAG: ${{ inputs.release_tag }}
         run: |
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          conf="$RUNNER_TEMP/gh-auth.conf"
+          (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" > "$conf")
+          get() { curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --config "$conf" \
+                       -H 'Accept: application/vnd.github+json' "$1"; }
           tag=$REQUESTED_TAG
           if [ -z "$tag" ]; then
-              tag=$(gh release view --json tagName --jq .tagName)
+              tag=$(get "$api/releases/latest" | python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])') \
+                  || { echo "::error::no release to extend"; exit 1; }
           fi
           [ -n "$tag" ] || { echo "::error::no release to extend"; exit 1; }
+          get "$api/releases/tags/$tag" > /dev/null \
+              || { echo "::error::no release tagged $tag"; exit 1; }
           echo "TAG=$tag" >> "$GITHUB_ENV"
       - name: Stage the dated build
         # The ROM zip is published whole (it is below the 2 GiB asset limit, and the job fails

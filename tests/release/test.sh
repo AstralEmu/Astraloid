@@ -74,56 +74,78 @@ got=$(listing | ASTRALOID_RELEASE_KEEP=2 "$prune" | wc -l)
 [ -z "$(printf '' | "$prune")" ] || die "an empty release listed assets"
 expect_failure "bad keep" "positive integer" env ASTRALOID_RELEASE_KEEP=0 "$prune"
 
-# Publication with a stub gh that keeps the assets of the release in a file.
+# Publication against a stub curl that keeps the assets of the release in a file.
 mkdir "$tmp/bin"
-cat > "$tmp/bin/gh" <<'SH'
+cat > "$tmp/bin/curl" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 printf '%s\n' "$*" >> "$GH_LOG"
-case "$1 $2" in
-    "release view")
-        [ "$3" = "$FAKE_TAG" ] || exit 1
-        if [[ " $* " == *" --json assets "* ]]; then cat "$GH_ASSETS"; fi ;;
-    "release upload")
-        shift 3
-        for a in "$@"; do
-            [ "$a" = --clobber ] && continue
-            grep -qxF -- "${a##*/}" "$GH_ASSETS" || printf '%s\n' "${a##*/}" >> "$GH_ASSETS"
-        done ;;
-    "release delete-asset")
-        awk -v n="$4" '$0 != n' "$GH_ASSETS" > "$GH_ASSETS.new"
+base=https://api.github.com/repos/AstralEmu/Astraloid
+method=GET url=
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+    case ${args[i]} in
+        -X) method=${args[i + 1]} ;;
+        https://*) url=${args[i]} ;;
+    esac
+done
+case "$method $url" in
+    "GET $base/releases/tags/$FAKE_TAG") printf '{"id": 1, "tag_name": "%s"}\n' "$FAKE_TAG" ;;
+    "GET $base/releases/tags/"*) exit 22 ;;
+    "GET $base/releases/1/assets?per_page=100&page="*)
+        python3 -I -c 'import json, sys
+rows = [line.rstrip("\n").split("\t", 1) for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
+print(json.dumps([{"id": int(i), "name": n} for i, n in rows]))' "$GH_ASSETS" ;;
+    "POST $base/releases/1/assets?name="*)
+        name=${url##*name=}
+        id=$(( $(wc -l < "$GH_ASSETS") + 100 ))
+        printf '%s\t%s\n' "$id" "$name" >> "$GH_ASSETS" ;;
+    "DELETE $base/releases/assets/"*)
+        id=${url##*/}
+        awk -F'\t' -v i="$id" '$1 != i' "$GH_ASSETS" > "$GH_ASSETS.new"
         mv "$GH_ASSETS.new" "$GH_ASSETS" ;;
-    *) exit 2 ;;
+    *) echo "unexpected curl call: $method $url" >&2; exit 2 ;;
 esac
 SH
-chmod +x "$tmp/bin/gh"
-export GH_LOG=$tmp/gh.log GH_ASSETS=$tmp/assets FAKE_TAG=v1.0
-printf '%s\n' Astraloid.zip notes.txt > "$GH_ASSETS"
+chmod +x "$tmp/bin/curl"
+export GH_LOG=$tmp/curl.log GH_ASSETS=$tmp/assets FAKE_TAG=v1.0 GH_TOKEN=t GH_REPO=AstralEmu/Astraloid
+printf '1\tAstraloid.zip\n2\tnotes.txt\n' > "$GH_ASSETS"
+names() { cut -f2 "$GH_ASSETS"; }
 publish_date() { # <date>
     make_build "$tmp/p$1" "$1"
     "$stage" "$tmp/p$1" "$tmp/ps$1" > /dev/null
     PATH=$tmp/bin:$PATH "$publish" "$tmp/ps$1" "$FAKE_TAG" > /dev/null
 }
 for d in 20260801 20260901 20261001 20261101 20261201; do publish_date "$d"; done
-grep -qxF Astraloid.zip "$GH_ASSETS" || die "the original asset was removed"
-grep -qxF notes.txt "$GH_ASSETS" || die "the original notes were removed"
-count=$(grep -c '^lineage-.*\.zip$' "$GH_ASSETS")
+grep -qxF 'Astraloid.zip' <<< "$(names)" || die "the original asset was removed"
+grep -qxF 'notes.txt' <<< "$(names)" || die "the original notes were removed"
+count=$(names | grep -c '^lineage-.*\.zip$')
 [ "$count" = 4 ] || die "expected 4 dated builds, got $count"
-if grep -q 20260801 "$GH_ASSETS"; then die "the oldest build was kept"; fi
-grep -qxF 20261201-boot.img "$GH_ASSETS" || die "the newest build lost a file"
-grep -q -- '--clobber' "$GH_LOG" || die "the upload does not use --clobber"
-if grep -q 'release create' "$GH_LOG"; then die "a release was created: it must be edited"; fi
+if grep -q 20260801 <<< "$(names)"; then die "the oldest build was kept"; fi
+grep -qxF '20261201-boot.img' <<< "$(names)" || die "the newest build lost a file"
+grep -Eq -- '-X POST .*https://api.github.com/repos/AstralEmu/Astraloid/releases/1/assets\?name=' "$GH_LOG" \
+    || die "the upload does not go through the release assets API"
+grep -Eq -- '-X DELETE .*https://api.github.com/repos/AstralEmu/Astraloid/releases/assets/' "$GH_LOG" \
+    || die "no asset was ever deleted"
+if grep -q -- '-X POST https://api.github.com/repos/AstralEmu/Astraloid/releases$' "$GH_LOG"; then
+    die "a release was created: it must be edited"
+fi
 # A rerun of the same date replaces its assets and deletes nothing more.
-before=$(sort "$GH_ASSETS")
+before=$(names | sort)
 rm -rf "$tmp/p20261201" "$tmp/ps20261201"
 publish_date 20261201
-[ "$before" = "$(sort "$GH_ASSETS")" ] || die "a rerun changed the asset list"
+[ "$before" = "$(names | sort)" ] || die "a rerun changed the asset list"
 expect_failure "unknown release" "does not exist" env PATH="$tmp/bin:$PATH" "$publish" "$tmp/ps20261201" v9.9
 
 # The workflow: monthly cron, no split, the helpers, the publication switch.
 wf=$root/.github/workflows/build.yml
 grep -Fq 'cron: "0 3 1 * *"' "$wf" || die "the build is not scheduled monthly"
-if grep -Eq 'split-release|reassemble|gh release create' "$wf"; then die "the release job splits or creates a release"; fi
+if grep -Eq 'split-release|reassemble' "$wf"; then die "the release job splits the zip"; fi
+if grep -Fq -- "POST \"\$api/releases\"" "$wf"; then die "the release job creates a release"; fi
+# The runner has no gh CLI: the release steps go through the REST API with curl.
+if grep -Eq -- '(^|[^-[:alnum:]])gh (release|api)' "$wf"; then die "the release job still calls gh"; fi
+grep -Fq '/releases/latest' "$wf" || die "the release job does not find the latest release"
+grep -Fq 'release_tag' "$wf" || die "a dispatch cannot name its release"
 for want in scripts/release-stage.sh scripts/release-publish.sh ASTRALOID_RELEASE_PUBLISH; do
     grep -Fq "$want" "$wf" || die "the release job does not use $want"
 done
