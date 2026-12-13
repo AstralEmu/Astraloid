@@ -131,6 +131,10 @@ grep -Eq -- '-X POST .*https://uploads.github.com/repos/AstralEmu/Astraloid/rele
 if grep -Eq -- '-X POST .*https://api.github.com/repos/AstralEmu/Astraloid/releases/1/assets' "$GH_LOG"; then
     die "the upload goes to the API host, which answers 404"
 fi
+# The zip is streamed: --data-binary loads it whole into memory and fails on the ROM zip.
+grep -Eq -- '--upload-file [^ ]*\.zip .*https://uploads\.github\.com/' "$GH_LOG" \
+    || die "the zip is not streamed with --upload-file"
+if grep -q -- '--data-binary' "$GH_LOG"; then die "an upload loads its file into memory"; fi
 grep -Eq -- '-X DELETE .*https://api.github.com/repos/AstralEmu/Astraloid/releases/assets/' "$GH_LOG" \
     || die "no asset was ever deleted"
 if grep -q -- '-X POST https://api.github.com/repos/AstralEmu/Astraloid/releases$' "$GH_LOG"; then
