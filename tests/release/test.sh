@@ -149,6 +149,9 @@ grep -Fq 'ASTRALOID_RELEASE_TAG' "$wf" || die "the first release has no fixed ta
 if grep -Eq -- '(^|[^-[:alnum:]])gh (release|api)' "$wf"; then die "the release job still calls gh"; fi
 grep -Fq '/releases/latest' "$wf" || die "the release job does not find the latest release"
 grep -Fq 'release_tag' "$wf" || die "a dispatch cannot name its release"
+# The job is on by default; the variable set to false is the off switch (owner order).
+grep -Fq "ASTRALOID_RELEASE_PUBLISH != 'false'" "$wf" \
+    || die "release publication is not on by default"
 for want in scripts/release-stage.sh scripts/release-publish.sh ASTRALOID_RELEASE_PUBLISH; do
     grep -Fq "$want" "$wf" || die "the release job does not use $want"
 done
