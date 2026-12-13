@@ -60,7 +60,7 @@ It does not mean the stock ROM lacks the feature.
 | Root needed for the Thor features | Magisk module (`thor-module`) | Magisk module, many parts broken | No | by construction, see `docs/hardware.md` |
 | Charging limit | Not documented | Native: `vendor.lineage.health.IChargingControl` on `charging_enabled` (`docs/charging.md`) | None added: the module's ACC 70-75 configuration was dropped by the owner and `overlay/module-parity` sets no charging default; LineageOS keeps its own defaults (tk-bec8e5) | documented; the LineageOS control was observed on the console (`dumpsys lineagehealth`) |
 | Install prerequisite | Not documented | Not documented | The Thor needs the firmware of an Android 13 stock version before flashing (`docs/install.md`, "Before you start") | documented |
-| Updates from the console | Not documented | LineageOS Updater channel (not documented in this repository) | OTA feed on GitHub Pages built from the zip metadata (`scripts/ota-feed.sh`), and a monthly build added whole to the latest existing release (`scripts/release-stage.sh`, `scripts/release-publish.sh`, `docs/Technique-OTA.md`); publishing stays disabled until the owner enables it and provides the release keys, no release was published, and builds use public AOSP test keys | open, owner decision |
+| Updates from the console | Not documented | LineageOS Updater channel with the Astraloid feed on GitHub Pages | OTA feed on GitHub Pages built from the zip metadata (`scripts/ota-feed.sh`), and a monthly build added whole to the latest existing release (`scripts/release-stage.sh`, `scripts/release-publish.sh`, `docs/Technique-OTA.md`); publishing stays disabled until the owner enables it and provides the release keys, no release was published, and builds use public AOSP test keys | open, owner decision |
 | Up to date with upstream | Vendor updates | Official nightlies | Monthly scheduled build on `lineage-24.0` (`.github/workflows/build.yml`) | CI, see below |
 
 ## What Astraloid adds
@@ -181,11 +181,12 @@ Settings > Battery uses it. Status: LineageOS's control was observed on the cons
 
 Upstream versions are resolved at build time, never pinned by hand (`docs/Technique-Rolling-Release.md`); the LineageOS
 projects follow `lineage-24.0`. CI runs the host tests and lint on GitHub-hosted runners and a monthly ROM build on the
-self-hosted runner. Release publishing is implemented and disabled (`docs/release.md`): once the owner enables it and
-puts release keys on the runner, a monthly release-signed build is added whole to the latest existing release (no
-release is created; the original assets stay and the four newest dated builds are kept), and the Updater feed is
-published on GitHub Pages (`scripts/release-stage.sh`, `scripts/release-publish.sh`, `scripts/ota-feed.sh`,
-`docs/Technique-OTA.md`). No release was published; builds use public AOSP test keys.
+self-hosted runner. Release publishing is on by default (`docs/release.md`); `ASTRALOID_RELEASE_PUBLISH=false`
+disables it. A monthly release-signed build is added whole to the channel release (`astraloid`, created once when
+none exists; the original assets stay and the four newest dated builds are kept), and the Updater feed is published
+on GitHub Pages (`scripts/release-stage.sh`, `scripts/release-publish.sh`, `scripts/ota-feed.sh`,
+`docs/Technique-OTA.md`). The Pages feed needs Settings > Pages > Source = GitHub Actions once. No release was
+published yet; builds use the release keys of the runner.
 
 ## Not done
 
@@ -195,8 +196,9 @@ published on GitHub Pages (`scripts/release-stage.sh`, `scripts/release-publish.
   notification behaviour and the brightness of both panels (`docs/branding.md`,
   `docs/Handoff-Rapport.md`). The LED, fan, trigger, pixel-shift, governor,
   Obtainium and OTA paths were not run on a device.
-- No release has been published: OTA publishing is implemented but disabled until the owner enables it and puts
-  the release keys on the runner; the top screen as practical primary screen is open.
+- No release has been published yet: the release job is on by default and the first publication is the next
+  release-signed build; the Pages feed waits for Settings > Pages > Source = GitHub Actions. The top screen as
+  practical primary screen is open.
 - Items the module did that were deliberately not ported are listed in `docs/defaults.md`, "Not ported".
 
 ## Presentation video
@@ -277,7 +279,7 @@ labels come from the `ASTRALOID_RUNNER_LABELS` repository variable (a JSON
 array; default `["self-hosted","linux","x64"]`, the labels of a runner
 registered with its defaults). The repository never triggers on `pull_request`:
 the ROM build executes on that runner and this repository is public, so a fork
-must not reach it. Workflow permissions are read-only except for the disabled
+must not reach it. Workflow permissions are read-only except for the
 release and Pages jobs. `docs/` is a symlink to the wiki checkout kept next to the
 repository, so CI clones it there; for a local clone, clone
 `https://github.com/AstralEmu/Astraloid.wiki.git` next to it.
@@ -289,14 +291,14 @@ LineageOS stops including `vendor/extra`, when a project of
 `manifests/astraloid.xml` is missing from the tree, or when the overlay property
 `ro.astraloid.version` is absent from the product configuration.
 
-Release publishing is implemented but disabled. Once the
-`ASTRALOID_RELEASE_PUBLISH` repository variable is `true`, the monthly scheduled
-build with release signing adds itself whole to the latest existing release (no
-release is created; the original assets stay and the four newest dated builds
-are kept) and publishes the Updater feed on GitHub Pages (source: GitHub
-Actions); a manual run with release signing does the same, into the latest
-release or the one named by `release_tag`. A test-signed build is never
-published.
+Release publishing is on by default; the `ASTRALOID_RELEASE_PUBLISH` repository
+variable set to `false` disables it. The monthly scheduled build with release
+signing adds itself whole to the channel release (`astraloid`, created once when
+none exists; the original assets stay and the four newest dated builds are
+kept) and publishes the Updater feed on GitHub Pages (source: GitHub Actions);
+a manual run with release signing does the same, into that release or the one
+named by `release_tag`. A test-signed build is never published. The Pages feed
+needs Settings > Pages > Source = GitHub Actions once.
 
 ## Signing
 
