@@ -38,10 +38,10 @@ make_build() { # <dir> <date> [zip bytes]
 }
 make_build "$tmp/b1" 20261201
 "$stage" "$tmp/b1" "$tmp/s1" > /dev/null
-want='20261201-SHA256SUMS 20261201-boot.img 20261201-build-info.txt lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip '
+want='20261201-SHA256SUMS 20261201-boot.img 20261201-build-info.txt astraloid-24.0-20261201-UNOFFICIAL-odin2thor.zip '
 got=$(cd "$tmp/s1" && printf '%s\n' * | sort | tr '\n' ' ')
 [ "$got" = "$want" ] || die "staged names: $got"
-cmp "$tmp/b1/lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip" "$tmp/s1/lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip"
+cmp "$tmp/b1/lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip" "$tmp/s1/astraloid-24.0-20261201-UNOFFICIAL-odin2thor.zip"
 (cd "$tmp/s1" && sha256sum --check --strict --quiet 20261201-SHA256SUMS)
 expect_failure "non-empty stage" "not empty" "$stage" "$tmp/b1" "$tmp/s1"
 printf 'x' >> "$tmp/b1/build-info.txt"
@@ -59,14 +59,14 @@ expect_failure "2 GiB zip" "never split" "$stage" "$tmp/b3" "$tmp/s-big"
 # Retention on a fake listing: originals are never listed, the 4 newest dates stay.
 listing() {
     printf '%s\n' Astraloid.zip notes.txt \
-        lineage-24.0-20260801-UNOFFICIAL-odin2thor.zip 20260801-boot.img 20260801-SHA256SUMS \
-        lineage-24.0-20260901-UNOFFICIAL-odin2thor.zip 20260901-boot.img \
-        lineage-24.0-20261001-UNOFFICIAL-odin2thor.zip \
-        lineage-24.0-20261101-UNOFFICIAL-odin2thor.zip 20261101-boot.img \
-        lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip 20261201-boot.img
+        astraloid-24.0-20260801-UNOFFICIAL-odin2thor.zip 20260801-boot.img 20260801-SHA256SUMS \
+        astraloid-24.0-20260901-UNOFFICIAL-odin2thor.zip 20260901-boot.img \
+        astraloid-24.0-20261001-UNOFFICIAL-odin2thor.zip \
+        astraloid-24.0-20261101-UNOFFICIAL-odin2thor.zip 20261101-boot.img \
+        astraloid-24.0-20261201-UNOFFICIAL-odin2thor.zip 20261201-boot.img
 }
 got=$(listing | "$prune" | sort | tr '\n' ' ')
-want='20260801-SHA256SUMS 20260801-boot.img lineage-24.0-20260801-UNOFFICIAL-odin2thor.zip '
+want='20260801-SHA256SUMS 20260801-boot.img astraloid-24.0-20260801-UNOFFICIAL-odin2thor.zip '
 [ "$got" = "$want" ] || die "pruned: $got"
 got=$(listing | ASTRALOID_RELEASE_KEEP=2 "$prune" | wc -l)
 [ "$got" = 6 ] || die "keep=2 should delete 6 assets, got $got"
@@ -120,7 +120,7 @@ publish_date() { # <date>
 for d in 20260801 20260901 20261001 20261101 20261201; do publish_date "$d"; done
 grep -qxF 'Astraloid.zip' <<< "$(names)" || die "the original asset was removed"
 grep -qxF 'notes.txt' <<< "$(names)" || die "the original notes were removed"
-count=$(names | grep -c '^lineage-.*\.zip$')
+count=$(names | grep -c '^astraloid-.*\.zip$')
 [ "$count" = 4 ] || die "expected 4 dated builds, got $count"
 if grep -q 20260801 <<< "$(names)"; then die "the oldest build was kept"; fi
 grep -qxF '20261201-boot.img' <<< "$(names)" || die "the newest build lost a file"

@@ -3,7 +3,7 @@
 # Build the OTA feed the LineageOS Updater reads.
 #
 # Usage: ota-feed.sh <release dir> <download base url> <output dir>
-#   <release dir>        holds the published ROM zip (lineage-<version>-<date>-<type>-<device>.zip)
+#   <release dir>        holds the published ROM zip (astraloid-<version>-<date>-<type>-<device>.zip)
 #   <download base url>  where that zip is served, ending with /
 #   <output dir>         receives api/v2/devices/<device>/builds, the path the Updater requests
 #
@@ -17,7 +17,7 @@ set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-zip_name_re='^lineage-([^-]+)-([0-9]{8})-([A-Za-z]+)-([A-Za-z0-9_-]+)\.zip$'
+zip_name_re='^astraloid-([^-]+)-([0-9]{8})-([A-Za-z]+)-([A-Za-z0-9_-]+)\.zip$'
 
 main() {
     (($# == 3)) || die "usage: ota-feed.sh <release dir> <download base url> <output dir>"
@@ -30,13 +30,13 @@ main() {
     esac
     [ -d "$src" ] || die "no such release directory: $src"
 
-    zip=$(find "$src" -maxdepth 1 -type f -name 'lineage-*.zip' | sort)
+    zip=$(find "$src" -maxdepth 1 -type f -name 'astraloid-*.zip' | sort)
     [ -n "$zip" ] || die "no ROM zip in $src: the feed is built from a finished build"
     [ "$(printf '%s\n' "$zip" | wc -l)" = 1 ] \
         || die "several ROM zips in $src: the feed advertises exactly one build"
     name=${zip##*/}
     [[ $name =~ $zip_name_re ]] \
-        || die "unexpected ROM file name (lineage-<version>-<date>-<type>-<device>.zip expected): $name"
+        || die "unexpected ROM file name (astraloid-<version>-<date>-<type>-<device>.zip expected): $name"
     version=${BASH_REMATCH[1]}
     date=${BASH_REMATCH[2]}
     type=${BASH_REMATCH[3]}

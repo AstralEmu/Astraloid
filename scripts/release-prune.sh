@@ -16,7 +16,7 @@ case $keep in
 esac
 (( $# == 0 )) || die "usage: release-prune.sh < asset names"
 
-dated_re_zip='^lineage-[^-]+-([0-9]{8})-'
+dated_re_zip='^astraloid-[^-]+-([0-9]{8})-'
 dated_re_other='^([0-9]{8})-'
 
 date_of() { # <asset name>: prints the build date, nothing for an original asset
