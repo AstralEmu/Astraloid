@@ -12,9 +12,26 @@
 # 49000728453), and a new public attribute fails se_freeze_test (ROM run
 # 49014954662). Only this one domain is exempt and the relabel neverallow stays
 # in force; docs/apps.md records the route.
+#
+# The two executables also need their lines in contexts/file_contexts_test_data:
+# plat_file_contexts_data_test runs checkfc -t on every file_contexts entry and
+# fails without them (ROM run 49040989135).
+diff --git a/contexts/file_contexts_test_data b/contexts/file_contexts_test_data
+index 999976f..498d595 100644
+--- a/contexts/file_contexts_test_data
++++ b/contexts/file_contexts_test_data
+@@ -510,6 +510,8 @@
+ /system/bin/bert_collector                                        bert_collector_exec
+ /system/bin/omapi                                                 omapi_exec
+ /system/bin/casefolding_remover                                   casefolding_remover_exec
++/system_ext/bin/astraloid-applist                                 astraloid_applist_exec
++/system_ext/bin/astraloid-obtainium-prefs                         astraloid_applist_exec
+ 
+ /vendor                                                           vendor_file
+ /vendor/does_not_exist                                            vendor_file
 diff --git a/private/astraloid_applist.te b/private/astraloid_applist.te
 new file mode 100644
-index 0000000..4245dc1
+index 0000000..fd17d32
 --- /dev/null
 +++ b/private/astraloid_applist.te
 @@ -0,0 +1,53 @@
@@ -126,7 +143,7 @@ index 56977a1..574887b 100644
 +/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0
 +/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_applist_exec:s0
 diff --git a/private/mlstrustedsubject.te b/private/mlstrustedsubject.te
-index 0a40afd..86a8ba0 100644
+index 7ce0333..5170284 100644
 --- a/private/mlstrustedsubject.te
 +++ b/private/mlstrustedsubject.te
 @@ -6,6 +6,7 @@

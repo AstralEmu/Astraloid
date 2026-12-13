@@ -1,0 +1,6 @@
+/system/bin/bert_collector                                        bert_collector_exec
+/system/bin/omapi                                                 omapi_exec
+/system/bin/casefolding_remover                                   casefolding_remover_exec
+
+/vendor                                                           vendor_file
+/vendor/does_not_exist                                            vendor_file
