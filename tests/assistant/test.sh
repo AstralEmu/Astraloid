@@ -87,6 +87,7 @@ priv = ET.parse(app + '/permissions/privapp-permissions-thor-assistant.xml').get
 pp = priv.find('privapp-permissions')
 assert pp.get('package') == 'com.thor.assistant'
 assert {p.get('name') for p in pp.findall('permission')} == {
+    'android.permission.INJECT_EVENTS',
     'android.permission.MODIFY_AUDIO_ROUTING',
     'android.permission.MODIFY_DAY_NIGHT_MODE',
     'android.permission.REBOOT',
@@ -131,6 +132,10 @@ has "$key" 'extends AccessibilityService' 'ThorKeyService'
 has "$key" 'FLAG_REQUEST_FILTER_KEY_EVENTS' 'ThorKeyService'
 has "$key" 'KeyEvent.KEYCODE_F24' 'ThorKeyService'
 has "$key" 'public boolean onKeyEvent' 'ThorKeyService'
+has "$key" 'KeyEvent.KEYCODE_APP_SWITCH' 'ThorKeyService (long press opens recents)'
+has "$key" 'INJECT_INPUT_EVENT_MODE_ASYNC' 'ThorKeyService (recents through injection)'
+has "$app/AndroidManifest.xml" 'android.permission.INJECT_EVENTS' 'manifest (recents injection)'
+has "$app/permissions/privapp-permissions-thor-assistant.xml" 'android.permission.INJECT_EVENTS' 'privapp allowlist'
 has "$app/AndroidManifest.xml" 'android.permission.REBOOT' 'manifest'
 has "$app/AndroidManifest.xml" 'android.accessibilityservice.AccessibilityService' 'manifest'
 has "$app/AndroidManifest.xml" 'android.permission.BIND_ACCESSIBILITY_SERVICE' 'manifest'

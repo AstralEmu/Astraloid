@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <permissions>
     <privapp-permissions package="com.thor.assistant">
+        <permission name="android.permission.INJECT_EVENTS" />
         <permission name="android.permission.MODIFY_AUDIO_ROUTING" />
         <permission name="android.permission.MODIFY_DAY_NIGHT_MODE" />
         <permission name="android.permission.REBOOT" />
