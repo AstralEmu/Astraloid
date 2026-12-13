@@ -238,6 +238,14 @@ grep -q 'manifest-synced.xml' "$root/.github/workflows/build.yml" \
 grep -q 'cron:' "$root/.github/workflows/build.yml" \
     || die "the scheduled upstream follow-up is missing"
 
+# Auto-merge (owner order): tk opens the pull request, the next step merges it.
+tk_workflow=$root/.github/workflows/tk.yml
+grep -q 'TK_AUTO_MERGE' "$tk_workflow" || die "the auto-merge job lost its switch"
+grep -q 'open&head=' "$tk_workflow" || die "auto-merge does not look up the pull request of the branch"
+grep -q 'merge_method' "$tk_workflow" || die "auto-merge does not call the merge API"
+grep -q 'no open pull request for' "$tk_workflow" || die "a missing pull request would pass silently"
+grep -q 'merge of #' "$tk_workflow" || die "a refused merge would pass silently"
+
 for script in "$root/astraloid" "$root"/scripts/*.sh; do bash -n "$script"; done
 if command -v shellcheck >/dev/null; then
     shellcheck -x "$root/astraloid" "$root"/scripts/*.sh "$root/tests/test.sh" \
