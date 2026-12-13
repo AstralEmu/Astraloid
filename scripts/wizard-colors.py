@@ -48,29 +48,6 @@ LIBRARY = re.compile(
     r"|important_conversation|batterymeter|highlighted_text|preference_fallback)"
 )
 # Night overlay of the app colours that upstream points at the light system colour only.
-# Roles of the Material 3 dynamic scheme: the accents the wizard theme draws with. They are
-# frozen to the Astraloid palette on purpose (owner order 2026-12-11: "je pensais au bleu nuit et
-# au jaune du logo pour les couleur primary et secondary de l'interface"). Letting the wallpaper
-# decide them made the wizard open on whatever palette the first boot had, which is never the
-# brand one: right after a factory reset it drew the lavender derived from the wallpaper.
-# Background, surface, outline and error roles keep following the wallpaper.
-# role -> (seed, light tone, dark tone), tones being CIE L* values as in Material 3.
-ROLES = {
-    "primary": (BLUE, 40, 80),
-    "on_primary": (BLUE, 100, 20),
-    "primary_container": (BLUE, 90, 30),
-    "on_primary_container": (BLUE, 10, 90),
-    "inverse_primary": (BLUE, 80, 40),
-    "secondary": (YELLOW, 40, 80),
-    "on_secondary": (YELLOW, 100, 20),
-    "secondary_container": (YELLOW, 90, 30),
-    "on_secondary_container": (YELLOW, 10, 90),
-    "tertiary": (YELLOW, 40, 80),
-    "on_tertiary": (YELLOW, 100, 20),
-    "tertiary_container": (YELLOW, 90, 30),
-    "on_tertiary_container": (YELLOW, 10, 90),
-    "surface_tint": (BLUE, 40, 80),
-}
 NIGHT = {
     "materialColorPrimary": "system_primary",
     "materialColorOnPrimary": "system_on_primary",
@@ -249,18 +226,6 @@ def colours() -> tuple[dict[str, str], dict[str, str]]:
     return day, night
 
 
-def dynamic_colours() -> dict[str, str]:
-    """The accent roles of the wizard theme, frozen to the Astraloid palette.
-
-    Light and dark are distinct resources of the wizard (not a night qualifier), so both are
-    written into values/: the platform picks the dark one when the theme is dark."""
-    return {
-        f"m3_sys_color_dynamic_{scheme}_{role}": tone(seed, dark if scheme == "dark" else light)
-        for scheme in ("light", "dark")
-        for role, (seed, light, dark) in ROLES.items()
-    }
-
-
 def render(values: dict[str, str]) -> str:
     lines = [
         '<?xml version="1.0" encoding="utf-8"?>',
@@ -284,7 +249,6 @@ def lesson_text(path: Path) -> str:
 def generate(res: str, source: str | None = None) -> None:
     for directory, values in zip(("values", "values-night"), colours(), strict=True):
         Path(res, directory, "colors.xml").write_text(render(values), encoding="ascii")
-    Path(res, "values", "dynamic.xml").write_text(render(dynamic_colours()), encoding="ascii")
     for path in lessons(Path(source)) if source else []:
         target = Path(res, "raw", path.name)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -363,8 +327,7 @@ def dump(aapt2: str, apk: str) -> tuple[dict[str, dict[str, str]], dict[str, str
             continue
         value = re.match(r"\s*\(([^)]*)\) (.*)", line)
         if value:
-            # An APK built from sources names the file each value came from: not part of it.
-            current[value[1]] = value[2].split(" src=")[0]
+            current[value[1]] = value[2]
     return resources, names
 
 
@@ -372,10 +335,6 @@ def dynamic(name: str, value: str, system: dict[str, str]) -> bool:
     """A colour that follows the wallpaper: a system colour, or the dynamic palette files."""
     if value.startswith("@0x01"):
         return bool(SYSTEM.match(system.get(value[1:], "")))
-    # A package linked against the framework keeps the name of the system colour it points at.
-    for prefix in ("@*android:color/", "@android:color/"):
-        if value.startswith(prefix):
-            return bool(SYSTEM.match("color/" + value[len(prefix) :]))
     return value.startswith("(file)") and bool(PALETTE.match(name))
 
 
@@ -384,21 +343,12 @@ def check(aapt2: str, framework: str, wizard: str, overlay: str) -> None:
     target = dump(aapt2, wizard)[0]
     ours = dump(aapt2, overlay)[0]
     problems = []
-    kept = replaced = branded = 0
-    brand = {f"color/{name}": value for name, value in dynamic_colours().items()}
+    kept = replaced = 0
     for name, configs in target.items():
         if not name.startswith("color/"):
             continue
         for config, value in configs.items():
             label = f"{name} ({config or 'default'})"
-            if name in brand:
-                # The accent roles are Astraloid by design: the wizard keeps the brand palette
-                # whatever the wallpaper is, so a factory reset cannot open it on another one.
-                if parse(ours.get(name, {}).get(config, "")) != parse(brand[name]):
-                    problems.append(f"{label} is not frozen to the Astraloid palette")
-                else:
-                    branded += 1
-                continue
             if dynamic(name, value, system):
                 kept += 1
                 continue
@@ -412,7 +362,7 @@ def check(aapt2: str, framework: str, wizard: str, overlay: str) -> None:
                 replaced += 1
     # The overlay may restore a wallpaper colour in another configuration, never freeze one.
     for name, configs in ours.items():
-        if not name.startswith("color/") or name in brand:
+        if not name.startswith("color/"):
             continue
         if name not in target:
             problems.append(f"{name} is not a colour of the wizard")
@@ -425,10 +375,7 @@ def check(aapt2: str, framework: str, wizard: str, overlay: str) -> None:
         problems.append("no wallpaper colour found in the wizard: the check reads nothing")
     if problems:
         raise SystemExit("setup wizard colours:\n" + "\n".join(problems))
-    print(
-        f"setup wizard colours: {kept} follow the wallpaper, {replaced} fixed ones replaced, "
-        f"{branded} frozen to the Astraloid palette"
-    )
+    print(f"setup wizard colours: {kept} follow the wallpaper, {replaced} fixed ones replaced")
 
 
 def main(argv: list[str]) -> None:
