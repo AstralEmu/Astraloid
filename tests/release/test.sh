@@ -81,6 +81,7 @@ cat > "$tmp/bin/curl" <<'SH'
 set -euo pipefail
 printf '%s\n' "$*" >> "$GH_LOG"
 base=https://api.github.com/repos/AstralEmu/Astraloid
+uploads=https://uploads.github.com/repos/AstralEmu/Astraloid
 method=GET url=
 args=("$@")
 for ((i = 0; i < ${#args[@]}; i++)); do
@@ -96,7 +97,7 @@ case "$method $url" in
         python3 -I -c 'import json, sys
 rows = [line.rstrip("\n").split("\t", 1) for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
 print(json.dumps([{"id": int(i), "name": n} for i, n in rows]))' "$GH_ASSETS" ;;
-    "POST $base/releases/1/assets?name="*)
+    "POST $uploads/releases/1/assets?name="*)
         name=${url##*name=}
         id=$(( $(wc -l < "$GH_ASSETS") + 100 ))
         printf '%s\t%s\n' "$id" "$name" >> "$GH_ASSETS" ;;
@@ -123,8 +124,13 @@ count=$(names | grep -c '^lineage-.*\.zip$')
 [ "$count" = 4 ] || die "expected 4 dated builds, got $count"
 if grep -q 20260801 <<< "$(names)"; then die "the oldest build was kept"; fi
 grep -qxF '20261201-boot.img' <<< "$(names)" || die "the newest build lost a file"
-grep -Eq -- '-X POST .*https://api.github.com/repos/AstralEmu/Astraloid/releases/1/assets\?name=' "$GH_LOG" \
+# Assets are uploaded to uploads.github.com: the same path on api.github.com answers 404
+# (run 49118981453).
+grep -Eq -- '-X POST .*https://uploads.github.com/repos/AstralEmu/Astraloid/releases/1/assets\?name=' "$GH_LOG" \
     || die "the upload does not go through the release assets API"
+if grep -Eq -- '-X POST .*https://api.github.com/repos/AstralEmu/Astraloid/releases/1/assets' "$GH_LOG"; then
+    die "the upload goes to the API host, which answers 404"
+fi
 grep -Eq -- '-X DELETE .*https://api.github.com/repos/AstralEmu/Astraloid/releases/assets/' "$GH_LOG" \
     || die "no asset was ever deleted"
 if grep -q -- '-X POST https://api.github.com/repos/AstralEmu/Astraloid/releases$' "$GH_LOG"; then

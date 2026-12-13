@@ -52,6 +52,18 @@ release_delete() { # <asset id>
     api_call DELETE "/releases/assets/$1" > /dev/null
 }
 
+# A write to the upload host, with the same private configuration file. Release assets are
+# uploaded to uploads.github.com: the same path on api.github.com answers 404 (run
+# 49118981453: the first POST /releases/<id>/assets returned 404).
+upload_call() { # <method> <path> [curl option...]
+    local method=$1 path=$2
+    shift 2
+    "$CURL" --fail --silent --show-error --proto '=https' --proto-redir '=https' \
+        --tlsv1.2 --retry 3 --retry-delay 2 --max-time 600 \
+        --config "$config" -X "$method" -H 'Accept: application/vnd.github+json' \
+        "$@" "${UPLOADS:-https://uploads.github.com}/repos/$GH_REPO$path"
+}
+
 main() {
     (( $# == 2 )) || die "usage: release-publish.sh <stage dir> <release tag>"
     local stage=$1 tag=$2 id here f name aid
@@ -76,8 +88,9 @@ print(json.load(sys.stdin)["id"])') \
         name=${f##*/}
         aid=$(release_assets "$id" | awk -F'\t' -v n="$name" '$2 == n {print $1}') || exit 1
         [ -z "$aid" ] || release_delete "$aid"
-        api_call POST "/releases/$id/assets?name=$name" \
-            -H 'Content-Type: application/octet-stream' --data-binary "@$f" > /dev/null
+        upload_call POST "/releases/$id/assets?name=$name" \
+            -H 'Content-Type: application/octet-stream' --data-binary "@$f" > /dev/null \
+            || die "cannot upload $name to the release $tag"
     done
 
     mapfile -t assets < <(release_assets "$id")
