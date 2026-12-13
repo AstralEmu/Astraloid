@@ -85,6 +85,7 @@ declare global {
       dismiss(): void
       getLayouts(): string
       saveLayout(pkg: string, json: string): boolean
+      setActiveLayout(pkg: string, slot: string): boolean
       deleteLayout(pkg: string): boolean
       setMappingEnabled(enabled: boolean): void
       showTopOverlay(pkg: string): void
@@ -445,6 +446,14 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     }
   }, [ready, currentSlot]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Choosing a slot chooses the profile the game applies. Saving a slot no
+  // longer copies itself into pkg.json, which is the default profile's own file
+  // (tk-c1fb85).
+  const selectSlot = (slot: string) => {
+    setCurrentSlot(slot)
+    bridge()?.setActiveLayout(pkg, slot)
+  }
+
   // Native pad polling — when popup open, physical buttons trigger palette actions
   const gamepadActionRef = useRef<
     ((defId: string, type: number, code: number, dir?: number) => void) | null
@@ -766,8 +775,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     if (mouseSpeed !== 10) payload.mouseSpeed = mouseSpeed
     const json = JSON.stringify(payload)
     bridge()?.saveLayout(slotKey, json)
-    // Always keep pkg.json in sync so the mapping engine loads the active slot on game launch
-    if (currentSlot !== 'default') bridge()?.saveLayout(pkg, json)
+    // The slot just saved is the one the game applies on launch. pkg.json keeps
+    // its own content: writing it here made every profile read back as the last
+    // saved one, because the editor loads the default slot from pkg.json
+    // (tk-c1fb85, owner on the console 2026-12-13).
+    bridge()?.setActiveLayout(pkg, currentSlot)
     bridge()?.hideTopOverlay()
   }
 
@@ -912,7 +924,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   {allSlots.map((slot) => (
                     <DropdownMenuItem
                       key={slot}
-                      onClick={() => setCurrentSlot(slot)}
+                      onClick={() => selectSlot(slot)}
                       className={slot === currentSlot ? 'font-semibold' : ''}
                     >
                       {slot}
@@ -928,7 +940,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                         name = 'layout' + n
                       }
                       setAllSlots((prev) => [...prev, name])
-                      setCurrentSlot(name)
+                      selectSlot(name)
                     }}
                   >
                     + new slot

@@ -124,7 +124,7 @@ public class ThorMappingEngine {
 
     /** Reload the layout for currentPkg without checking equality (used after save). */
     public synchronized void reloadCurrentPkg() {
-        String json = readLayoutFile(currentPkg);
+        String json = readProfileFile(currentPkg);
         List<MappingEntry> perApp = json != null ? parseLayoutJson(json) : null;
         boolean normDpad = json != null ? parseNormDpad(json) : true;
         /* The per-game profile and the controller style are both real layouts:
@@ -198,6 +198,58 @@ public class ThorMappingEngine {
         File dir = new File(context.getFilesDir(), "layouts");
         dir.mkdirs();
         return dir;
+    }
+
+    /* ---- Layout profiles (tk-c1fb85) ---- */
+
+    /** File holding the profile a game applies; "default" is <pkg>.json itself. */
+    private File slotFile(String pkg) {
+        return new File(layoutDir(), pkg + ".slot");
+    }
+
+    private String readSlot(String pkg) {
+        File f = slotFile(pkg);
+        if (!f.exists()) return "default";
+        try {
+            StringBuilder sb = new StringBuilder();
+            BufferedReader r = new BufferedReader(new FileReader(f));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line.trim());
+            r.close();
+            return sb.length() == 0 ? "default" : sb.toString();
+        } catch (Exception e) {
+            Log.w(TAG, "readSlot " + pkg, e);
+            return "default";
+        }
+    }
+
+    /** Record the profile a game applies; "default" removes the pointer file. */
+    public synchronized boolean saveActiveSlot(String pkg, String slot) {
+        try {
+            File f = slotFile(pkg);
+            if (slot == null || slot.isEmpty() || "default".equals(slot)) {
+                f.delete();
+            } else {
+                java.io.FileWriter w = new java.io.FileWriter(f);
+                w.write(slot);
+                w.close();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "saveActiveSlot " + pkg, e);
+            return false;
+        }
+        if (pkg != null && pkg.equals(currentPkg)) reloadCurrentPkg();
+        return true;
+    }
+
+    /** The active profile's layout: <pkg>--<slot>.json, else <pkg>.json. */
+    private String readProfileFile(String pkg) {
+        String slot = readSlot(pkg);
+        if (!"default".equals(slot)) {
+            String json = readLayoutFile(pkg + "--" + slot);
+            if (json != null) return json;
+        }
+        return readLayoutFile(pkg);
     }
 
     private String readLayoutFile(String pkg) {
