@@ -166,13 +166,14 @@ jobs:
           compression-level: 0
 
   release:
-    # Disabled until the ASTRALOID_RELEASE_PUBLISH repository variable is true. Then every
-    # monthly build adds itself, whole, to the latest release, and so does a manual dispatch with
-    # release signing. A test-signed build is never published. No release is created here: the
-    # original assets of the human release stay, and the 4 newest dated builds are kept.
+    # On by default (owner order: releases and the OTA page); the repository variable
+    # ASTRALOID_RELEASE_PUBLISH=false is the off switch. Every monthly build adds itself,
+    # whole, to the latest release, and so does a manual dispatch with release signing. A
+    # test-signed build is never published. The channel release is created once by the step
+    # below when none exists; the original assets stay and the 4 newest dated builds are kept.
     needs: rom
     if: >-
-      ${{ vars.ASTRALOID_RELEASE_PUBLISH == 'true' && (github.event_name == 'schedule' ||
+      ${{ vars.ASTRALOID_RELEASE_PUBLISH != 'false' && (github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' && inputs.signing == 'release')) }}
     runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
     permissions:
