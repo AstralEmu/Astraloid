@@ -110,7 +110,12 @@ final class ThorScreenControls implements InputManager.InputDeviceListener {
         applyFocusLock();
     }
 
-    /** Binds every gamepad to the locked panel, as LineageOS AynParts does. */
+    /* Binds every gamepad to the locked panel, as LineageOS AynParts does.
+     * Virtual gamepads are included: with a mapping layout loaded the game
+     * only ever sees "Thor Virtual Gamepad" (overlay/input, uinput), so a lock
+     * that skipped it changed nothing for the player (tk-617240). Auto (no
+     * target) drops the association, which hands routing back to the focused
+     * display. */
     private void applyFocusLock() {
         InputManager input = context.getSystemService(InputManager.class);
         int mode = focusLock();
@@ -119,8 +124,7 @@ final class ThorScreenControls implements InputManager.InputDeviceListener {
         if (mode == ControlValues.FOCUS_BOTTOM) target = ThorDisplays.secondary(context);
         for (int id : input.getInputDeviceIds()) {
             InputDevice device = input.getInputDevice(id);
-            if (device == null || device.isVirtual()
-                    || !device.supportsSource(InputDevice.SOURCE_GAMEPAD)) {
+            if (device == null || !device.supportsSource(InputDevice.SOURCE_GAMEPAD)) {
                 continue;
             }
             try {

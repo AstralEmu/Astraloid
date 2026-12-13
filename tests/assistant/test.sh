@@ -312,6 +312,10 @@ has "$root/overlay/sepolicy/thor_assistant.te" 'type thor_sysfs_fan, fs_type, sy
 has "$src/ThorAssistantService.java" 'isBottomScreenOff()' 'display mode (AYN button)'
 # Focus lock and theme.
 has "$screens" 'addUniqueIdAssociationByDescriptor' 'focus lock'
+# The game only sees the virtual gamepad once a mapping layout is loaded, so the
+# lock must bind it too: filtering virtual devices made the control inert for
+# the player (tk-617240, owner: auto broken).
+lacks "$screens" 'device.isVirtual()' 'focus lock (virtual gamepads are locked too)'
 has "$screens" 'setNightMode' 'theme'
 # Trigger mode: driver attribute, handed over by the helper, allowed by policy.
 node=/sys/class/moorechip-joystick/joystick/triggers
