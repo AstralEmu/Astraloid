@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
 # Stage one dated build for upload to an existing release. The ROM zip is published whole (GitHub
-# accepts release assets below 2 GiB) and keeps its name, which already carries the build date.
+# accepts release assets below 2 GiB) as astraloid-<version>-<date>-<type>-<device>.zip.
 # Every other file is renamed <date>-<name>, so the assets of several builds live side by side in
 # one release, and a <date>-SHA256SUMS lists the staged files under their published names.
 # Usage: release-stage.sh <build dir> <stage dir>
@@ -40,7 +40,8 @@ main() {
         base=${f##*/}
         case $base in
             SHA256SUMS) continue ;;
-            "$name") ln -- "$f" "$out/$base" 2>/dev/null || cp -- "$f" "$out/$base" ;;
+            # Published under the name of this ROM, not of its base.
+            "$name") base=astraloid-${name#lineage-}; ln -- "$f" "$out/$base" 2>/dev/null || cp -- "$f" "$out/$base" ;;
             *) ln -- "$f" "$out/$date-$base" 2>/dev/null || cp -- "$f" "$out/$date-$base" ;;
         esac
     done
