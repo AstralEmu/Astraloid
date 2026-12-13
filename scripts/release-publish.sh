@@ -52,6 +52,8 @@ release_delete() { # <asset id>
     api_call DELETE "/releases/assets/$1" > /dev/null
 }
 
+# --upload-file streams the file: --data-binary loads it whole into memory and curl 8.5.0
+# refuses the ROM zip with "out of memory" (run 49137044705).
 # A write to the upload host, with the same private configuration file. Release assets are
 # uploaded to uploads.github.com: the same path on api.github.com answers 404 (run
 # 49118981453: the first POST /releases/<id>/assets returned 404).
@@ -89,7 +91,7 @@ print(json.load(sys.stdin)["id"])') \
         aid=$(release_assets "$id" | awk -F'\t' -v n="$name" '$2 == n {print $1}') || exit 1
         [ -z "$aid" ] || release_delete "$aid"
         upload_call POST "/releases/$id/assets?name=$name" \
-            -H 'Content-Type: application/octet-stream' --data-binary "@$f" > /dev/null \
+            -H 'Content-Type: application/octet-stream' --upload-file "$f" > /dev/null \
             || die "cannot upload $name to the release $tag"
     done
 
