@@ -33,6 +33,16 @@
             <meta-data
                 android:name="com.android.settings.category"
                 android:value="com.android.settings.category.ia.homepage" />
+            <!-- The group key puts the row inside an existing expressive card
+                 group: without it Settings adds the tile straight to the screen
+                 and the row renders flat, with no card and no icon, unlike every
+                 other row (owner screenshot 2026-12-13). DashboardFragment adds
+                 it to the category when the key names a PreferenceCategory
+                 (DashboardFragment.java:607-614); the key exists in both the
+                 expressive and the legacy top-level layout. -->
+            <meta-data
+                android:name="com.android.settings.drawer.group_key"
+                android:value="top_level_system_info_category" />
             <meta-data
                 android:name="com.android.settings.summary"
                 android:resource="@string/tile_summary" />

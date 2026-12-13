@@ -111,6 +111,18 @@ has "$manifest" 'package="org.astraloid.shizukutile"' "tile manifest"
 has "$manifest" '<action android:name="com.android.settings.action.EXTRA_SETTINGS" />' \
     "tile manifest (Settings action)"
 has "$manifest" 'com.android.settings.category.ia.homepage' "tile manifest (homepage category)"
+# Without a group key Settings adds the tile straight to the screen and the row
+# renders flat: no card, no icon, unlike every other row (owner screenshot
+# 2026-12-13). The key must be one of the top-level categories of the Settings
+# layout, checked in the synced tree when it is present.
+has "$manifest" 'android:name="com.android.settings.drawer.group_key"' "tile manifest (group key)"
+group=$(sed -n 's/.*android:value="\(top_level_[a-z_]*\)".*/\1/p' "$manifest" | head -1)
+[ -n "$group" ] || die "the tile manifest names no top-level group"
+tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
+if [ -f "$tree/packages/apps/Settings/res/xml/top_level_settings_expressive.xml" ]; then
+    grep -Fq "android:key=\"$group\"" "$tree/packages/apps/Settings/res/xml/top_level_settings_expressive.xml" \
+        || die "the tile group key names no category of the Settings homepage: $group"
+fi
 # TileUtils queries the action WITH the category, so the intent filter must declare it too:
 # without it the query matches nothing and Settings shows the section header with no row
 # (proven on the console 2026-12-13).
