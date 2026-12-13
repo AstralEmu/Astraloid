@@ -171,7 +171,7 @@ if command -v clang >/dev/null 2>&1; then
         "$root/overlay/input/thor-input.c" \
         "$root/overlay/input/mapping.c" \
         "$root/overlay/input/discovery.c"
-    file "$work/thor-input" | grep -q 'aarch64' \
+    grep -q 'aarch64' <<< "$(file "$work/thor-input")" \
         || { echo "FAIL: cross build is not aarch64" >&2; exit 1; }
     # The linker merges overlapping string literals: test a fragment that
     # survives (same check as the module's build script).
