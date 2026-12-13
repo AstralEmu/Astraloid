@@ -341,4 +341,7 @@ jobs:
           python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])).get("merged") else 1)' \
               "$RUNNER_TEMP/merge.json" \
               || { echo "::error::pull request #$number was not merged"; exit 1; }
-          echo "merged #$number: $REF -> flow at $SHA"
+          echo "merged #$number: $REF -> flow at $SHA"          # A push made with GITHUB_TOKEN starts no workflow, so the cleanup job never sees
+          # this merge: delete the merged branch here (a protected name is refused by GitHub).
+          curl -fsSL -X DELETE "${auth[@]}" "$api/git/refs/heads/$REF" > /dev/null \
+              || { echo "::warning::could not delete the merged branch $REF"; }
