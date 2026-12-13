@@ -245,6 +245,7 @@ grep -q 'open&head=' "$tk_workflow" || die "auto-merge does not look up the pull
 grep -q 'merge_method' "$tk_workflow" || die "auto-merge does not call the merge API"
 grep -q 'no open pull request for' "$tk_workflow" || die "a missing pull request would pass silently"
 grep -q 'merge of #' "$tk_workflow" || die "a refused merge would pass silently"
+grep -q 'git/refs/heads/' "$tk_workflow" || die "the merged branch is never deleted (token pushes start no cleanup run)"
 
 for script in "$root/astraloid" "$root"/scripts/*.sh; do bash -n "$script"; done
 if command -v shellcheck >/dev/null; then
