@@ -148,7 +148,7 @@ prebuilt_etc {
 BP
 expect_failure "new module uncovered" "second: /system_ext/etc/second.conf is missing" "$check" "$built" "$fixture"
 printf 'second\n' > "$built/system_ext/etc/second.conf"
-"$check" "$built" "$fixture" | grep -q '^image: 3 overlay files present' \
+grep -q '^image: 3 overlay files present' <<< "$("$check" "$built" "$fixture")" \
     || die "the check does not count the newly declared file"
 
 echo "image tests passed"

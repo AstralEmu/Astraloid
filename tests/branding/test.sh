@@ -227,7 +227,7 @@ restore_recovery "$tmp/tree"
 [ -z "$(git -C "$ayn" status --porcelain)" ] || die 'restore_recovery left the LED patch behind'
 printf -- '--- a/ui.cpp\n+++ b/ui.cpp\n@@ -1 +1 @@\n-white\n+night\n' > "$fake/overlay/branding/recovery/colors.patch"
 if (brand_recovery "$fake" "$tmp/tree") 2>/dev/null; then die 'a stale recovery patch was accepted'; fi
-head -n 1 "$b/recovery/colors.patch" | grep -q '^--- a/recovery_ui/screen_ui.cpp' \
+grep -q '^--- a/recovery_ui/screen_ui.cpp' <<< "$(head -n 1 "$b/recovery/colors.patch")" \
     || die 'colors.patch is not a unified diff of the recovery'
 for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
     for name in logo_image logo_image_switch fastbootd loop00000 loop00029; do
