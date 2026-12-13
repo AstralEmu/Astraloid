@@ -22,7 +22,10 @@ BOARD_VENDOR_SEPOLICY_DIRS += vendor/extra/sepolicy/vendor
 TARGET_FS_CONFIG_GEN += vendor/extra/config.fs
 
 # Filesystems the Thor kernel does not enable (btrfs, ntfs3). The device
-# BoardConfig.mk sets TARGET_KERNEL_CONFIG, which names the first defconfig and
-# its fragments; _EXT takes paths, merged after them by vendor/lineage
-# build/tasks/kernel.mk, so no file of the kernel repository is touched.
-TARGET_KERNEL_CONFIG_EXT += vendor/extra/kernel/astraloid.config
+# BoardConfig.mk sets TARGET_KERNEL_CONFIG as a name list resolved under
+# <TARGET_KERNEL_SOURCE>/arch/<arch>/configs; build/make/core/board_config.mk
+# includes this file after it, so this entry is merged last and its settings
+# override the earlier fragments. scripts/in-container.sh copies
+# overlay/kernel/astraloid.config to that directory before the build and stops
+# when this line is gone.
+TARGET_KERNEL_CONFIG += astraloid.config

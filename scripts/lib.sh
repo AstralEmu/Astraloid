@@ -58,6 +58,27 @@ apply_overlay() { # <repository> <tree>
     rsync -a --delete "$1/overlay/" "$2/vendor/extra/"
 }
 
+# The kernel config fragment is a file of the repository, but TARGET_KERNEL_CONFIG
+# names configs relative to <kernel source>/arch/<arch>/configs, so the build must
+# place it there before the kernel configuration is generated. An already present
+# copy is overwritten; in the kernel project it stays an untracked file, which
+# repo sync leaves alone.
+copy_kernel_config() { # <repository> <tree> <kernel source> <arch>
+    local source=$1/overlay/kernel/astraloid.config target
+    [ -f "$source" ] || die "overlay/kernel/astraloid.config is missing from $1"
+    [ -n "$3" ] || die "the kernel source is empty: TARGET_KERNEL_SOURCE is not set"
+    [ -n "$4" ] || die "the kernel architecture is empty: KERNEL_ARCH is not set"
+    case $3 in
+        /*) target=$3/arch/$4/configs ;;
+        *) target=$2/$3/arch/$4/configs ;;
+    esac
+    [ -d "$target" ] || die "$target is missing: the kernel source is not synced"
+    install -m 0644 -- "$source" "$target/astraloid.config" \
+        || die "cannot install the kernel config fragment in $target"
+    cmp -s -- "$source" "$target/astraloid.config" \
+        || die "the kernel config fragment copy in $target differs from the repository"
+}
+
 # The generator of the upstream boot animation copies TARGET_BOOTANIMATION through its command
 # line only: the file is no input of the build rule, so an incremental build never regenerates the
 # animation when only its content changed (run 48912463576 shipped the previous one). The
