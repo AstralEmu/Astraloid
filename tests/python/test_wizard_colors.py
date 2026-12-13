@@ -48,6 +48,45 @@ def test_brand_colours(script: Callable[[str], Any]) -> None:
     assert module.lightness(module.tone(module.BLUE, 90)) == pytest.approx(90, abs=1)
 
 
+def test_source_named_values_and_framework_references(
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An overlay built from sources names its files, and keeps system colours by name."""
+    module = script("wizard-colors.py")
+    wizard = table("a", "() @0x01060060")
+    ours = table("a", "() @*android:color/system_primary_light src=values/colors.xml:3")
+    run(module, tmp_path, wizard, ours)
+    assert "0 frozen to the Astraloid palette" in capsys.readouterr().out
+
+
+def test_accent_roles_are_frozen_to_the_brand(script: Callable[[str], Any]) -> None:
+    """The wizard draws its accents with the dynamic role colours: they are the brand ones."""
+    module = script("wizard-colors.py")
+    brand = module.dynamic_colours()
+    assert brand["m3_sys_color_dynamic_light_primary"] == module.tone(module.BLUE, 40)
+    assert brand["m3_sys_color_dynamic_dark_primary"] == module.tone(module.BLUE, 80)
+    assert brand["m3_sys_color_dynamic_light_secondary"] == module.tone(module.YELLOW, 40)
+    assert len(brand) == 2 * len(module.ROLES)
+    assert not any(
+        role in name for name in brand for role in ("background", "surface_variant", "outline")
+    )
+
+
+def test_check_requires_the_brand_roles(
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An accent role left on the wallpaper is refused; the brand tone passes."""
+    module = script("wizard-colors.py")
+    wizard = table("m3_sys_color_dynamic_light_primary", "() @0x01060060") + table(
+        "surface", "() @0x01060060"
+    )
+    with pytest.raises(SystemExit, match="not frozen to the Astraloid palette"):
+        run(module, tmp_path, wizard, "")
+    ours = table("m3_sys_color_dynamic_light_primary", f"() {module.tone(module.BLUE, 40)}")
+    run(module, tmp_path, wizard, ours)
+    assert "1 frozen to the Astraloid palette" in capsys.readouterr().out
+
+
 def test_wallpaper_colours_stay_dynamic(script: Callable[[str], Any]) -> None:
     """The only app colours the overlay points elsewhere follow the system, light and dark."""
     module = script("wizard-colors.py")
