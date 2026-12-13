@@ -1,0 +1,72 @@
+diff --git a/quickstep/src/com/android/launcher3/taskbar/BaseTaskbarContext.java b/quickstep/src/com/android/launcher3/taskbar/BaseTaskbarContext.java
+index 99ea9c7..25a0f7f 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/BaseTaskbarContext.java
++++ b/quickstep/src/com/android/launcher3/taskbar/BaseTaskbarContext.java
+@@ -124,7 +124,8 @@ public abstract class BaseTaskbarContext extends BaseContext
+     public abstract boolean isPinnedTaskbar();
+ 
+     /**
+-     * Returns the current navigation mode. External displays will be in THREE_BUTTONS mode.
++     * Returns the current navigation mode. A built-in display follows the device interaction
++     * mode; external displays will be in THREE_BUTTONS mode.
+      */
+     public abstract NavigationMode getNavigationMode();
+ 
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+index d5ddae9..33a43d0 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarActivityContext.java
+@@ -535,8 +535,9 @@ public class TaskbarActivityContext extends BaseTaskbarContext {
+ 
+     @Override
+     public NavigationMode getNavigationMode() {
+-        return isPrimaryDisplay() ? DisplayController.getNavigationMode(this)
+-                : NavigationMode.THREE_BUTTONS;
++        // DisplayController reports THREE_BUTTONS for an external display and the device
++        // interaction mode for every built-in one, this panel included.
++        return DisplayController.getNavigationMode(this);
+     }
+ 
+     @Override
+diff --git a/src/com/android/launcher3/display/DisplayControllerImpl.kt b/src/com/android/launcher3/display/DisplayControllerImpl.kt
+index 0baf229..4635b6f 100644
+--- a/src/com/android/launcher3/display/DisplayControllerImpl.kt
++++ b/src/com/android/launcher3/display/DisplayControllerImpl.kt
+@@ -55,7 +55,11 @@ constructor(
+ 
+     init {
+         lifecycle.addCloseable(
+-            overlayChangeHandler.addCallback { notifyConfigChange(Display.DEFAULT_DISPLAY) }
++            overlayChangeHandler.addCallback {
++                // The navigation bar overlay is a device-wide choice: a built-in secondary
++                // display follows it too, so refresh every connected display.
++                displayManager.displays.forEach { notifyConfigChange(it.displayId) }
++            }
+         )
+ 
+         // Initialize display listeners
+diff --git a/src/com/android/launcher3/util/window/WindowManagerProxy.java b/src/com/android/launcher3/util/window/WindowManagerProxy.java
+index e7d1d16..490e348 100644
+--- a/src/com/android/launcher3/util/window/WindowManagerProxy.java
++++ b/src/com/android/launcher3/util/window/WindowManagerProxy.java
+@@ -512,13 +512,15 @@ public class WindowManagerProxy {
+     }
+ 
+     /**
+-     * Returns the current navigation mode from resource if the context is for the default or a non-
+-     * display context. Otherwise, return NavigationMode.THREE_BUTTONS.
++     * Returns the current navigation mode from the resource for a non-display context, the
++     * default display and every other built-in display of the device. External displays keep
++     * NavigationMode.THREE_BUTTONS.
+      */
+     public NavigationMode getNavigationMode(Context displayInfoContext) {
+-        // Always assume 3-button nav for external displays
+-        int displayId = getDisplayId(displayInfoContext);
+-        if (displayId != DEFAULT_DISPLAY) {
++        // External displays keep 3-button nav; a built-in secondary panel follows the device.
++        Display display = getDisplay(displayInfoContext);
++        if (display.getDisplayId() != DEFAULT_DISPLAY
++                && display.getType() != Display.TYPE_INTERNAL) {
+             return NavigationMode.THREE_BUTTONS;
+         }
+         // Otherwise get from Resource

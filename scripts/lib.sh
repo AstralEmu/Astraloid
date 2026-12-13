@@ -164,22 +164,44 @@ remove_diagnostics() { # <repository> <tree>
         || die "the diagnostics default patch no longer applies: update overlay/branding/diagnostics/vendor-lineage.patch"
 }
 
-# Undo the wallpaper offset patch, for the same reason as restore_recovery.
-restore_wallpaper_offset() { # <tree>
-    [ -e "$1/frameworks/base/.git" ] || return 0
-    git -C "$1/frameworks/base" checkout -q -- services/core/java/com/android/server/wm/WallpaperController.java \
-        || die "cannot restore frameworks/base WallpaperController.java"
+# The files a unified diff writes, as paths inside the repository it applies to.
+patch_targets() { # <patch>
+    sed -n 's|^+++ b/||p' "$1"
 }
 
-# The wallpaper is centred on a secondary display: the window manager defaults the horizontal
-# offset to the left edge when no launcher scrolls the wallpaper, which is the case of the
-# secondary launcher, and the bottom panel is narrower than the picture. A patch that no longer
-# applies stops the build rather than ship an off-centre wallpaper.
-patch_wallpaper_offset() { # <repository> <tree>
-    [ -e "$2/frameworks/base/.git" ] || die "frameworks/base is missing from $2: the sync did not complete"
-    restore_wallpaper_offset "$2"
-    git -C "$2/frameworks/base" apply "$1/overlay/branding/framework/wallpaper-offset.patch" \
-        || die "the wallpaper offset patch no longer applies: update overlay/branding/framework/wallpaper-offset.patch"
+# Undo the framework patches, for the same reason as restore_recovery: repo sync refuses to
+# update a project with local changes. Only the files the patches write are restored, so a local
+# change anywhere else in frameworks/base is kept; a file a patch creates is removed.
+restore_framework() { # <repository> <tree>
+    local base=$2/frameworks/base patch path
+    [ -e "$base/.git" ] || return 0
+    for patch in "$1"/overlay/branding/framework/*.patch; do
+        [ -e "$patch" ] || continue
+        while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            if git -C "$base" ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
+                git -C "$base" checkout -q -- "$path" \
+                    || die "cannot restore frameworks/base/$path"
+            else
+                rm -f "$base/$path" || die "cannot remove frameworks/base/$path"
+            fi
+        done < <(patch_targets "$patch")
+    done
+}
+
+# Every patch of overlay/branding/framework is applied in sorted order, like the launcher ones.
+# The framework has no overlay for these choices, so its sources are patched; one that no longer
+# applies stops the build rather than ship a ROM without the change.
+patch_framework() { # <repository> <tree>
+    local repository=$1 tree=$2 base=$2/frameworks/base patches=$1/overlay/branding/framework patch
+    [ -e "$base/.git" ] || die "frameworks/base is missing from $tree: the sync did not complete"
+    restore_framework "$repository" "$tree"
+    set -- "$patches"/*.patch
+    [ -e "$1" ] || die "no framework patch in $patches"
+    for patch in "$@"; do
+        git -C "$base" apply "$patch" \
+            || die "the framework patch $patch no longer applies: regenerate it from the synced tree"
+    done
 }
 
 # Open Obtainium when the first-boot wizard ends. Call after remove_diagnostics, which resets the

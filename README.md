@@ -127,6 +127,11 @@ of radius 4 px on every real panel, and returns to (0, 0) on shutdown, with no n
 - The default wallpaper is centred on the bottom screen (`overlay/branding/framework/wallpaper-offset.patch`,
   `docs/branding.md`). Verified on the console in ROM `c02e22c`: `dumpsys window wallpaper`
   reports `mWallpaperX=0.5` on display 1 and the logo sits at the panel centre.
+- Gesture navigation reaches the bottom panel too: its taskbar takes the device interaction mode instead
+  of a forced 3-button bar, and a built-in display gets the back gesture outside desktop mode
+  (`overlay/branding/launcher/navigation-mode-secondary-display.patch`,
+  `overlay/branding/framework/edge-back-internal-display.patch`, `docs/Technique-Displays.md`).
+  Built, not yet verified on device.
 - Open: making the top screen the primary one in practice. The framework already treats it as the default display;
   what makes the bottom feel primary is not proven, so nothing was changed (`docs/Technique-Displays.md`).
 

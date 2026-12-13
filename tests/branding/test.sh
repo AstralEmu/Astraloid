@@ -280,33 +280,79 @@ done
     if (refresh_bootanimation "$anim/repo" "$anim/tree") 2>/dev/null; then die 'a missing animation was accepted'; fi
 )
 
-# Wallpaper offset: centred on a secondary display, applied on a git checkout, repeatable,
-# undone before a sync, loud when stale.
+# Framework patches: every patch of overlay/branding/framework is applied in sorted order on a
+# git checkout, repeatable, undone before a sync, loud when stale, and the restore touches only
+# the files the patches write.
 (
     # shellcheck source=scripts/lib.sh
     source "$root/scripts/lib.sh"
     wm=services/core/java/com/android/server/wm
-    base=$tmp/wallpaper/frameworks/base
-    patches=$tmp/wallpaperrepo/overlay/branding/framework
+    base=$tmp/framework/frameworks/base
+    patches=$tmp/frameworkrepo/overlay/branding/framework
     mkdir -p "$base/$wm" "$patches"
     printf 'left\n' > "$base/$wm/WallpaperController.java"
+    printf 'three\n' > "$base/$wm/DisplayPolicy.java"
+    printf 'untouched\n' > "$base/$wm/Task.java"
     git -C "$base" init -q
     git -C "$base" add .
     git -C "$base" -c user.name=t -c user.email=t@localhost commit -qm upstream
     printf -- '--- a/%s/WallpaperController.java\n+++ b/%s/WallpaperController.java\n@@ -1 +1 @@\n-left\n+centre\n' "$wm" "$wm" \
         > "$patches/wallpaper-offset.patch"
-    patch_wallpaper_offset "$tmp/wallpaperrepo" "$tmp/wallpaper"
-    patch_wallpaper_offset "$tmp/wallpaperrepo" "$tmp/wallpaper"
+    printf -- '--- a/%s/DisplayPolicy.java\n+++ b/%s/DisplayPolicy.java\n@@ -1 +1 @@\n-three\n+gesture\n' "$wm" "$wm" \
+        > "$patches/zz-second.patch"
+    patch_framework "$tmp/frameworkrepo" "$tmp/framework"
+    patch_framework "$tmp/frameworkrepo" "$tmp/framework"
     [ "$(cat "$base/$wm/WallpaperController.java")" = centre ] || die 'the wallpaper offset patch was not applied'
-    restore_wallpaper_offset "$tmp/wallpaper"
-    [ -z "$(git -C "$base" status --porcelain)" ] || die 'restore_wallpaper_offset left changes behind'
-    printf -- '--- a/%s/WallpaperController.java\n+++ b/%s/WallpaperController.java\n@@ -1 +1 @@\n-other\n+centre\n' "$wm" "$wm" \
-        > "$patches/wallpaper-offset.patch"
-    if (patch_wallpaper_offset "$tmp/wallpaperrepo" "$tmp/wallpaper") 2>/dev/null; then die 'a stale wallpaper offset patch was accepted'; fi
-    has "$root/scripts/in-container.sh" 'restore_wallpaper_offset /tree' 'sync restores the wallpaper controller'
-    has "$root/scripts/in-container.sh" 'patch_wallpaper_offset /astraloid /tree' 'build patches the wallpaper controller'
+    [ "$(cat "$base/$wm/DisplayPolicy.java")" = gesture ] || die 'a second framework patch was not applied'
+    printf 'local\n' > "$base/$wm/Task.java"
+    restore_framework "$tmp/frameworkrepo" "$tmp/framework"
+    [ "$(cat "$base/$wm/WallpaperController.java")" = left ] || die 'restore_framework kept the wallpaper offset patch'
+    [ "$(cat "$base/$wm/DisplayPolicy.java")" = three ] || die 'restore_framework kept a second framework patch'
+    [ "$(cat "$base/$wm/Task.java")" = local ] || die 'restore_framework discarded a file no patch writes'
+    printf -- '--- a/%s/DisplayPolicy.java\n+++ b/%s/DisplayPolicy.java\n@@ -1 +1 @@\n-other\n+gesture\n' "$wm" "$wm" \
+        > "$patches/zz-second.patch"
+    if (patch_framework "$tmp/frameworkrepo" "$tmp/framework") 2>/dev/null; then die 'a stale framework patch was accepted'; fi
+    has "$root/scripts/in-container.sh" 'restore_framework /astraloid /tree' 'sync restores the framework patches'
+    has "$root/scripts/in-container.sh" 'patch_framework /astraloid /tree' 'build patches the framework'
     has "$b/framework/wallpaper-offset.patch" '!mDisplayContent.isDefaultDisplay ? 0.5f' 'centred on a secondary display'
+    # A built-in secondary panel follows the device gesture navigation: it keeps a back
+    # gesture handler, while an external display still needs desktop mode.
+    has "$b/framework/edge-back-internal-display.patch" '&& display.getType() != Display.TYPE_INTERNAL' 'back gesture on built-in displays'
 )
+
+# Gesture navigation on the bottom panel: the launcher stops forcing 3-button navigation there.
+# A built-in display follows the device interaction mode; an external one keeps 3 buttons.
+launcher_patch=$b/launcher/navigation-mode-secondary-display.patch
+[ -f "$launcher_patch" ] || die 'the navigation mode launcher patch is missing'
+has "$launcher_patch" 'display.getType() != Display.TYPE_INTERNAL' 'external displays keep 3-button nav'
+has "$launcher_patch" 'return DisplayController.getNavigationMode(this);' 'the taskbar follows the device mode'
+! grep -qE '^\+[[:space:]]+return NavigationMode\.THREE_BUTTONS;' "$launcher_patch" \
+    || die 'the launcher patch still forces 3-button navigation somewhere'
+for patch in "$launcher_patch" "$b/framework/edge-back-internal-display.patch"; do
+    [ "$(tail -c 1 "$patch" | wc -l)" = 1 ] || die "$patch has no final newline"
+done
+
+# The synced tree, when this host has one: each new patch must apply to the HEAD revision of
+# the files it touches, read without touching the worktree.
+check_patch_head() { # <repository> <patch>
+    local repo=$1 patch=$2 path head
+    [ -e "$repo/.git" ] || return 0
+    head=$tmp/head-$(basename "$patch" .patch)
+    rm -rf "$head"
+    mkdir -p "$head"
+    git -C "$head" init -q
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        mkdir -p "$head/$(dirname "$path")"
+        git -C "$repo" show "HEAD:$path" > "$head/$path" \
+            || die "cannot read $path from the synced tree"
+    done < <(patch_targets "$patch")
+    git -C "$head" apply --check "$patch" \
+        || die "the patch $patch no longer applies to the synced tree: regenerate it"
+}
+tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
+check_patch_head "$tree/packages/apps/Launcher3" "$launcher_patch"
+check_patch_head "$tree/frameworks/base" "$b/framework/edge-back-internal-display.patch"
 for id in launch_on_top_screen launch_on_bottom_screen; do
     grep -q "^+.*<string name=\"$id\">" "$b/launcher/screen-choice.patch" || die "missing launcher label: $id"
 done
