@@ -117,15 +117,15 @@ publish_date() { # <date>
     PATH=$tmp/bin:$PATH "$publish" "$tmp/ps$1" "$FAKE_TAG" > /dev/null
 }
 for d in 20260801 20260901 20261001 20261101 20261201; do publish_date "$d"; done
-names | grep -qxF Astraloid.zip || die "the original asset was removed"
-names | grep -qxF notes.txt || die "the original notes were removed"
+grep -qxF 'Astraloid.zip' <<< "$(names)" || die "the original asset was removed"
+grep -qxF 'notes.txt' <<< "$(names)" || die "the original notes were removed"
 count=$(names | grep -c '^lineage-.*\.zip$')
 [ "$count" = 4 ] || die "expected 4 dated builds, got $count"
-if names | grep -q 20260801; then die "the oldest build was kept"; fi
-names | grep -qxF 20261201-boot.img || die "the newest build lost a file"
-grep -q 'POST https://api.github.com/repos/AstralEmu/Astraloid/releases/1/assets?name=' "$GH_LOG" \
+if grep -q 20260801 <<< "$(names)"; then die "the oldest build was kept"; fi
+grep -qxF '20261201-boot.img' <<< "$(names)" || die "the newest build lost a file"
+grep -Eq -- '-X POST .*https://api.github.com/repos/AstralEmu/Astraloid/releases/1/assets\?name=' "$GH_LOG" \
     || die "the upload does not go through the release assets API"
-grep -q 'DELETE https://api.github.com/repos/AstralEmu/Astraloid/releases/assets/' "$GH_LOG" \
+grep -Eq -- '-X DELETE .*https://api.github.com/repos/AstralEmu/Astraloid/releases/assets/' "$GH_LOG" \
     || die "no asset was ever deleted"
 if grep -q -- '-X POST https://api.github.com/repos/AstralEmu/Astraloid/releases$' "$GH_LOG"; then
     die "a release was created: it must be edited"
