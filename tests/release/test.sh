@@ -141,7 +141,10 @@ expect_failure "unknown release" "does not exist" env PATH="$tmp/bin:$PATH" "$pu
 wf=$root/.github/workflows/build.yml
 grep -Fq 'cron: "0 3 1 * *"' "$wf" || die "the build is not scheduled monthly"
 if grep -Eq 'split-release|reassemble' "$wf"; then die "the release job splits the zip"; fi
-if grep -Fq -- "POST \"\$api/releases\"" "$wf"; then die "the release job creates a release"; fi
+# With no release at all the job creates the channel once; every later build edits it.
+grep -Eq -- '-X POST' "$wf" || die "the release job cannot create the first release"
+grep -Fq 'api/releases"' "$wf" || die "the first release is not posted to the releases API"
+grep -Fq 'ASTRALOID_RELEASE_TAG' "$wf" || die "the first release has no fixed tag"
 # The runner has no gh CLI: the release steps go through the REST API with curl.
 if grep -Eq -- '(^|[^-[:alnum:]])gh (release|api)' "$wf"; then die "the release job still calls gh"; fi
 grep -Fq '/releases/latest' "$wf" || die "the release job does not find the latest release"

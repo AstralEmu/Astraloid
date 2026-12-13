@@ -206,9 +206,20 @@ jobs:
           tag=$REQUESTED_TAG
           if [ -z "$tag" ]; then
               tag=$(get "$api/releases/latest" | python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])') \
-                  || { echo "::error::no release to extend"; exit 1; }
+                  || tag=
           fi
-          [ -n "$tag" ] || { echo "::error::no release to extend"; exit 1; }
+          if [ -z "$tag" ]; then
+              # No release at all yet: create the channel once (ASTRALOID_RELEASE_TAG, default
+              # "astraloid"). Every later build edits that release; nothing is deleted but the
+              # dated builds beyond the newest.
+              tag="${ASTRALOID_RELEASE_TAG:-astraloid}"
+              curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --config "$conf" \
+                  -X POST -H 'Accept: application/vnd.github+json' \
+                  -H 'Content-Type: application/json' \
+                  --data "{\"tag_name\":\"$tag\",\"name\":\"Astraloid builds\",\"body\":\"Signed Astraloid builds for the AYN Thor. The four newest dated builds are kept beside the original assets; the Updater feed is published on GitHub Pages.\"}" \
+                  "$api/releases" > /dev/null \
+                  || { echo "::error::cannot create the release $tag"; exit 1; }
+          fi
           get "$api/releases/tags/$tag" > /dev/null \
               || { echo "::error::no release tagged $tag"; exit 1; }
           echo "TAG=$tag" >> "$GITHUB_ENV"
