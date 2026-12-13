@@ -119,6 +119,21 @@ do_build() {
     source build/envsetup.sh
     breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
     set -e
+    # TARGET_KERNEL_CONFIG names the fragment relative to the kernel configs
+    # directory, so it is copied there after breakfast (the paths are build
+    # variables) and before m generates the kernel configuration. The append
+    # lives in overlay/BoardConfigExtra.mk; a build that lost it stops here
+    # instead of shipping a kernel without btrfs and ntfs3.
+    kernel_source=$(get_build_var TARGET_KERNEL_SOURCE) \
+        || die "cannot read TARGET_KERNEL_SOURCE"
+    kernel_arch=$(get_build_var KERNEL_ARCH) || die "cannot read KERNEL_ARCH"
+    copy_kernel_config /astraloid /tree "$kernel_source" "$kernel_arch"
+    kernel_configs=$(get_build_var TARGET_KERNEL_CONFIG | tr -s '[:space:]' ' ') \
+        || die "cannot read TARGET_KERNEL_CONFIG"
+    case " $kernel_configs " in
+        *" astraloid.config "*) ;;
+        *) die "TARGET_KERNEL_CONFIG does not name astraloid.config: the kernel fragment would be ignored" ;;
+    esac
     check_signing
     # apply_overlay deleted the fetched apps; the target ABI selects the asset.
     fetch_prebuilt_apps
