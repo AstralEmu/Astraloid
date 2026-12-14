@@ -343,7 +343,7 @@ has "$edge_patch" '+                    if (isBuiltInSecondaryDisplay(display)) 
 has "$edge_patch" '+                && display.getType() == Display.TYPE_INTERNAL;' 'external displays keep the back gesture'
 # The wizard and Settings offer the zones SettingsLib lists, upstream without Paris.
 timezone_patch=$b/framework/timezone-paris.patch
-has "$timezone_patch" '+    <timezone id="Europe/Paris"></timezone>' 'Paris is offered as a time zone'
+has "$timezone_patch" '+    <timezone id="Europe/Paris" display_label="Paris"></timezone>' 'Paris is offered as a time zone'
 
 for patch in "$launcher_patch" "$nogesture_patch" "$b/framework/edge-back-internal-display.patch" "$timezone_patch"; do
     [ "$(tail -c 1 "$patch" | wc -l)" = 1 ] || die "$patch has no final newline"

@@ -294,6 +294,7 @@ bash "$root/tests/ota/test.sh"
 
 # Boot animation and launcher icon (L28).
 bash "$root/tests/branding/test.sh"
+bash "$root/tests/branding/timezone.sh"
 
 # Keyboard pin button and the framework side (tk-ba0999).
 bash "$root/tests/ime-pin/test.sh"

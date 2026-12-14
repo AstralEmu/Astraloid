@@ -321,6 +321,7 @@ has "$screens" 'addUniqueIdAssociationByDescriptor' 'focus lock'
 # lock must bind it too: filtering virtual devices made the control inert for
 # the player (tk-617240, owner: auto broken).
 lacks "$screens" 'device.isVirtual()' 'focus lock (virtual gamepads are locked too)'
+lacks "$screens" 'BOOT_COUNT' 'focus lock (the choice of the user survives a reboot)'
 has "$screens" 'setNightMode' 'theme'
 # Trigger mode: driver attribute, handed over by the helper, allowed by policy.
 node=/sys/class/moorechip-joystick/joystick/triggers
