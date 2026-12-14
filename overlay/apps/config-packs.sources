@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MPL-2.0
+# Config packs (tk-98547f): mirror repositories Thor Assistant resolves at
+# runtime. One line per pack: <id> <owner/repo> <asset-pattern>; {tag} and {id}
+# in the pattern are replaced when the latest release is read. No URL, version
+# or checksum is written here: the release API publishes the digest and the app
+# refuses a pack without a SHA-256.
+#
+# An asset is a zip holding pack.json (format, pack, app, version, files) and
+# the files it declares; docs/config-packs.md gives the format, the conflict
+# choice and the v1 limit (shared storage only).
+emulators AstralEmu/Astraloid-config-packs config-pack-emulators-{tag}.zip
+aurora-shizuku AstralEmu/Astraloid-config-packs config-pack-aurora-shizuku-{tag}.zip

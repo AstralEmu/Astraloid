@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: MPL-2.0
+package com.thor.assistant;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The shared-storage side of the config packs (tk-98547f): every destination is
+ * checked to sit inside /storage/emulated/0 once symlinks are resolved, every
+ * file is replaced by a temporary file renamed over it (never truncated in
+ * place), and the SHA-256 applied per file is recorded so the same pack is not
+ * written twice and the applied state survives a reboot.
+ *
+ * v1 does not touch an app's private /data/data configuration: that needs the
+ * UID/MLS writer helper and is out of scope (docs/config-packs.md).
+ */
+final class PackStore {
+
+    private static final String APPLIED = "applied.tsv";
+    private static final String SEEN = "seen.tsv";
+
+    static final class Invalid extends Exception {
+        private static final long serialVersionUID = 1L;
+        Invalid(String message) { super(message); }
+    }
+
+    static final class Applied {
+        final String version;
+        final String sha256;
+
+        Applied(String version, String sha256) {
+            this.version = version;
+            this.sha256 = sha256;
+        }
+    }
+
+    private final File root;
+    private final File state;
+
+    PackStore(File sharedRoot, File stateDir) {
+        this.root = sharedRoot;
+        this.state = stateDir;
+    }
+
+    /** Resolves a manifest destination, refusing anything that lands outside the shared root. */
+    File resolve(String dest) throws Invalid {
+        try {
+            PackManifest.checkRelative(dest, "destination");
+        } catch (PackManifest.Invalid e) {
+            throw new Invalid(e.getMessage());
+        }
+        try {
+            File canonicalRoot = root.getCanonicalFile();
+            File target = new File(root, dest);
+            File parent = target.getParentFile();
+            File canonicalParent = parent == null ? canonicalRoot : parent.getCanonicalFile();
+            if (!canonicalParent.equals(canonicalRoot)
+                    && !canonicalParent.getPath().startsWith(canonicalRoot.getPath() + File.separator)) {
+                throw new Invalid("destination escapes the shared storage: " + dest);
+            }
+            return new File(canonicalParent, target.getName());
+        } catch (IOException e) {
+            throw new Invalid("cannot resolve " + dest + ": " + e.getMessage());
+        }
+    }
+
+    /** The current bytes of a destination, or null when the file does not exist. */
+    byte[] read(File target) throws IOException {
+        if (!target.exists()) return null;
+        return Files.readAllBytes(target.toPath());
+    }
+
+    /**
+     * Writes the bytes beside the target and renames them over it. A failure
+     * leaves the previous file untouched; the temporary file is removed.
+     */
+    boolean write(File target, byte[] data) throws IOException, Invalid {
+        File parent = target.getParentFile();
+        if (parent == null) throw new Invalid("destination has no directory: " + target);
+        if (!parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
+            throw new IOException("cannot create " + parent);
+        }
+        File canonicalRoot = root.getCanonicalFile();
+        File canonicalParent = parent.getCanonicalFile();
+        if (!canonicalParent.equals(canonicalRoot)
+                && !canonicalParent.getPath().startsWith(canonicalRoot.getPath() + File.separator)) {
+            throw new Invalid("destination escapes the shared storage: " + target);
+        }
+        File temp = new File(canonicalParent, "." + target.getName() + ".astraloid");
+        boolean moved = false;
+        try {
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(data);
+                out.flush();
+                out.getFD().sync();
+            }
+            Files.move(temp.toPath(), target.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            moved = true;
+        } finally {
+            if (!moved) Files.deleteIfExists(temp.toPath());
+        }
+        return true;
+    }
+
+    static String sha256(byte[] data) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder sb = new StringBuilder(64);
+            for (byte b : digest) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is missing from the platform", e);
+        }
+    }
+
+    /** Records the digest of a destination written from a pack version. */
+    void recordApplied(String id, String version, String dest, String sha256) throws IOException {
+        List<String> lines = new ArrayList<>();
+        boolean replaced = false;
+        for (String line : readLines(APPLIED)) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length == 4 && fields[0].equals(id) && fields[2].equals(dest)) {
+                lines.add(id + "\t" + version + "\t" + dest + "\t" + sha256);
+                replaced = true;
+            } else {
+                lines.add(line);
+            }
+        }
+        if (!replaced) lines.add(id + "\t" + version + "\t" + dest + "\t" + sha256);
+        writeLines(APPLIED, lines);
+    }
+
+    Map<String, Applied> applied(String id) throws IOException {
+        Map<String, Applied> out = new LinkedHashMap<>();
+        for (String line : readLines(APPLIED)) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length == 4 && fields[0].equals(id)) {
+                out.put(fields[2], new Applied(fields[1], fields[3]));
+            }
+        }
+        return out;
+    }
+
+    /** The release tag a pack was last seen at: a newer tag is what re-offers it. */
+    String seen(String id) throws IOException {
+        for (String line : readLines(SEEN)) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length == 2 && fields[0].equals(id)) return fields[1];
+        }
+        return null;
+    }
+
+    void markSeen(String id, String tag) throws IOException {
+        List<String> lines = new ArrayList<>();
+        boolean replaced = false;
+        for (String line : readLines(SEEN)) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length == 2 && fields[0].equals(id)) {
+                lines.add(id + "\t" + tag);
+                replaced = true;
+            } else {
+                lines.add(line);
+            }
+        }
+        if (!replaced) lines.add(id + "\t" + tag);
+        writeLines(SEEN, lines);
+    }
+
+    private List<String> readLines(String name) throws IOException {
+        File file = new File(state, name);
+        if (!file.exists()) return new ArrayList<>();
+        List<String> lines = new ArrayList<>();
+        for (String line : Files.readAllLines(file.toPath(), StandardCharsets.UTF_8)) {
+            if (!line.isEmpty()) lines.add(line);
+        }
+        return lines;
+    }
+
+    private void writeLines(String name, List<String> lines) throws IOException {
+        if (!state.isDirectory() && !state.mkdirs() && !state.isDirectory()) {
+            throw new IOException("cannot create " + state);
+        }
+        Path temp = new File(state, name + ".tmp").toPath();
+        StringBuilder body = new StringBuilder();
+        for (String line : lines) body.append(line).append('\n');
+        Files.write(temp, body.toString().getBytes(StandardCharsets.UTF_8));
+        Files.move(temp, new File(state, name).toPath(),
+            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    }
+}

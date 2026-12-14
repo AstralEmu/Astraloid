@@ -16,6 +16,7 @@ import {
   BatteryCharging01Icon,
   PencilEdit02Icon,
   Delete02Icon,
+  PackageIcon,
 } from '@hugeicons/core-free-icons'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Card, CardContent } from '@/components/ui/card'
@@ -39,6 +40,8 @@ import {
   MOUSE_AXIS_LABEL,
 } from '@/components/mapping-keys'
 import { Checkbox } from '@/components/ui/checkbox'
+import ConfigPacksView from '@/components/config-packs'
+import { t } from '@/lib/i18n'
 
 declare global {
   interface Window {
@@ -97,6 +100,15 @@ declare global {
       setMappingEnabled(enabled: boolean): void
       showTopOverlay(pkg: string): void
       hideTopOverlay(): void
+      getConfigPacks(): string
+      getConfigPack(id: string): string
+      refreshConfigPacks(): boolean
+      setConfigPackHunk(id: string, dest: string, index: number, side: string): boolean
+      applyConfigPack(id: string): boolean
+      denyConfigPack(id: string): boolean
+      getConfigPackAuto(): boolean
+      setConfigPackAuto(enabled: boolean): void
+      getLanguage(): string
     }
   }
 }
@@ -1710,6 +1722,10 @@ function MainApp() {
                 <HugeiconsIcon icon={ChangeScreenModeIcon} size={12} color="currentColor" />
                 Screen &amp; Quick
               </TabsTrigger>
+              <TabsTrigger value="packs">
+                <HugeiconsIcon icon={PackageIcon} size={12} color="currentColor" />
+                {t('pack.tab')}
+              </TabsTrigger>
             </TabsList>
           </div>
 
@@ -1946,6 +1962,11 @@ function MainApp() {
                 </ToggleGroup>
               </div>
             </div>
+          </TabsContent>
+
+          {/* ── Config packs ── */}
+          <TabsContent value="packs" className="flex-1 overflow-hidden">
+            <ConfigPacksView />
           </TabsContent>
         </Tabs>
       </div>

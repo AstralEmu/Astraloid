@@ -36,6 +36,7 @@ public class ThorAssistantService extends Service {
     private ThorMappingEngine  mappingEngine;
     private ThorTopOverlay     topOverlay;
     private ThorDeviceServices deviceServices;
+    private ConfigPacks        configPacks;
     private TaskStackListener  taskListener;
     private final Handler      mainHandler = new Handler(Looper.getMainLooper());
     private BroadcastReceiver  dbgReceiver;
@@ -60,6 +61,12 @@ public class ThorAssistantService extends Service {
         overlay.getBridge().setTopOverlay(topOverlay);
         deviceServices = new ThorDeviceServices(this);
         deviceServices.start();
+
+        // Config packs: the latest mirror release is checked at start (a newer pack
+        // applies itself when nothing conflicts) and after an app is installed.
+        configPacks = new ConfigPacks(this);
+        overlay.getBridge().setConfigPacks(configPacks);
+        configPacks.start();
 
         // The foreground package comes from the system task stack and the AYN
         // button from the accessibility key filter; no broadcast is involved.
@@ -112,6 +119,7 @@ public class ThorAssistantService extends Service {
         if (dreamReceiver != null) {
             try { unregisterReceiver(dreamReceiver); } catch (Exception ignored) {}
         }
+        if (configPacks != null) configPacks.stop();
         if (deviceServices != null) deviceServices.stop();
         if (mappingEngine != null) mappingEngine.shutdown();
         if (overlay != null) overlay.hide();

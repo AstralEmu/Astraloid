@@ -37,6 +37,8 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_ROUTING" />
     <!-- The bottom panel follows the top refresh rate. -->
     <uses-permission android:name="android.permission.MODIFY_USER_PREFERRED_DISPLAY_MODE" />
+    <!-- Config packs (tk-98547f): resolves the mirror releases and downloads them. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Authenticates this app to thor-inputd, which re-checks it on every
          transaction. Declared here because the daemon and the assistant ship
