@@ -11,7 +11,8 @@ import java.util.Arrays;
  * - base is null: no pack ever applied this file. Absent on disk it is created;
  *   identical to the pack it is adopted; different it is left alone (SKIP).
  * - base present: ours and theirs are merged by PackMerge; a file the user
- *   deleted (ours null) is not recreated (KEEP).
+ *   deleted (ours null) is not recreated (KEEP), and a file past the alignment
+ *   bound is left alone (LARGE), its old base kept for a later pack.
  * - the pack dropped a destination it applied before: removed only when the
  *   disk still holds base, kept when the user changed it.
  *
@@ -30,6 +31,7 @@ final class PackApply {
     static final String KEEP = "keep";
     static final String DELETE = "delete";
     static final String GONE = "gone";
+    static final String LARGE = "large";
 
     static final class Result {
         final String status;
@@ -74,6 +76,9 @@ final class PackApply {
             PackDiff.lines(PackDiff.text(base)),
             PackDiff.lines(PackDiff.text(ours)),
             PackDiff.lines(PackDiff.text(theirs)));
+        if (merged.unaligned) {
+            return new Result(LARGE, null, 0, 0, 0, base);
+        }
         byte[] nextBase = join(merged.nextBase).getBytes(StandardCharsets.UTF_8);
         if (!merged.changed) {
             return new Result(UNCHANGED, null, merged.kept, merged.updated, merged.added, nextBase);

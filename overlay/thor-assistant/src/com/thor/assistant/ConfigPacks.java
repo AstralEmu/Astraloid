@@ -253,7 +253,8 @@ final class ConfigPacks {
 
         for (PackManifest.Entry entry : pack.manifest.files) {
             PackApply.Result result = planned.get(entry.dest);
-            if (PackApply.SKIP.equals(result.status) || PackApply.KEEP.equals(result.status)) continue;
+            if (PackApply.SKIP.equals(result.status) || PackApply.KEEP.equals(result.status)
+                    || PackApply.LARGE.equals(result.status)) continue;
             if (PackApply.CREATE.equals(result.status) || PackApply.UPDATE.equals(result.status)) {
                 store.write(targets.get(entry.dest), result.bytes);
             }

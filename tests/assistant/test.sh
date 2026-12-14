@@ -401,6 +401,7 @@ fi
 has "$app/ui/src/index.css" '--color-pack-add: var(--pack-add);' 'index.css (theme token)'
 has "$app/ui/src/index.css" '--color-pack-del: var(--pack-del);' 'index.css (theme token)'
 has "$i18n" "'pack.applyAll':" 'i18n (English key)'
+has "$i18n" "'pack.file.large':" 'i18n (too-large outcome)'
 has "$i18n" 'Tout appliquer' 'i18n (French)'
 python3 - "$i18n" "$view" <<'PY'
 import sys

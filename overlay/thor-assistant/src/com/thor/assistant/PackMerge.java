@@ -38,8 +38,12 @@ import java.util.Map;
  */
 final class PackMerge {
 
-    /** Above this many cells the file is one block instead of an aligned merge. */
-    private static final long MAX_CELLS = 1_000_000L;
+    /**
+     * Above this many alignment cells (base lines x side lines) the file is not
+     * merged: it is left alone and reported. The alignment itself runs in linear
+     * memory, so the bound keeps its work bounded in time (about 16M cells).
+     */
+    private static final long MAX_CELLS = 16_000_000L;
 
     static final class Result {
         final List<String> lines;
@@ -50,15 +54,18 @@ final class PackMerge {
         final boolean changed;
         /** The next base snapshot: base with the pack changes that were applied. */
         final List<String> nextBase;
+        /** True when the file is past MAX_CELLS: nothing was merged and nothing is written. */
+        final boolean unaligned;
 
         Result(List<String> lines, int kept, int updated, int added, boolean changed,
-                List<String> nextBase) {
+                List<String> nextBase, boolean unaligned) {
             this.lines = lines;
             this.kept = kept;
             this.updated = updated;
             this.added = added;
             this.changed = changed;
             this.nextBase = nextBase;
+            this.unaligned = unaligned;
         }
     }
 
@@ -78,6 +85,12 @@ final class PackMerge {
     private PackMerge() { }
 
     static Result merge(List<String> base, List<String> ours, List<String> theirs) {
+        // The alignment costs base lines x side lines; past the bound the file
+        // cannot be merged line by line, so it is left alone and the report says
+        // so instead of calling it unchanged.
+        if ((long) base.size() * Math.max(ours.size(), theirs.size()) > MAX_CELLS) {
+            return new Result(ours, 0, 0, 0, false, base, true);
+        }
         int[] inOurs = match(base, ours);
         Script mine = script(base, ours, inOurs);
         Script pack = script(base, theirs, match(base, theirs));
@@ -166,7 +179,7 @@ final class PackMerge {
             i++;
         }
         boolean changed = !out.equals(ours);
-        return new Result(out, counts.kept, counts.updated, counts.added, changed, next);
+        return new Result(out, counts.kept, counts.updated, counts.added, changed, next, false);
     }
 
     private static final class Counts {
@@ -215,37 +228,86 @@ final class PackMerge {
 
     /**
      * Index in side of each base line left unchanged, or -1. A line absent from
-     * the alignment was changed or removed by that side. Above MAX_CELLS no line
-     * is aligned, so the file is decided as one block rather than allocating a
-     * quadratic table.
+     * the alignment was changed or removed by that side. Hirschberg's divide and
+     * conquer gives the exact longest-common-subsequence alignment in O(n*m) time
+     * and linear memory, so a config file of a few thousand lines merges on a
+     * phone without a quadratic table.
      */
     private static int[] match(List<String> base, List<String> side) {
-        int n = base.size();
-        int m = side.size();
-        int[] match = new int[n];
+        int[] match = new int[base.size()];
         Arrays.fill(match, -1);
-        if (n == 0 || m == 0 || (long) n * m > MAX_CELLS) return match;
-        int[][] lcs = new int[n + 1][m + 1];
-        for (int i = n - 1; i >= 0; i--) {
-            for (int j = m - 1; j >= 0; j--) {
-                lcs[i][j] = base.get(i).equals(side.get(j))
-                    ? lcs[i + 1][j + 1] + 1
-                    : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-            }
-        }
-        int i = 0;
-        int j = 0;
-        while (i < n && j < m) {
-            if (base.get(i).equals(side.get(j))) {
-                match[i] = j;
-                i++;
-                j++;
-            } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
-                i++;
-            } else {
-                j++;
-            }
-        }
+        align(base, 0, base.size(), side, 0, side.size(), match);
         return match;
+    }
+
+    /** Aligns a[a0..a1) with b[b0..b1), writing the matched side index per line. */
+    private static void align(List<String> a, int a0, int a1, List<String> b, int b0, int b1,
+            int[] match) {
+        int n = a1 - a0;
+        int m = b1 - b0;
+        if (n == 0 || m == 0) return;
+        if (n == 1) {
+            for (int j = b0; j < b1; j++) {
+                if (a.get(a0).equals(b.get(j))) {
+                    match[a0] = j;
+                    return;
+                }
+            }
+            return;
+        }
+        int mid = a0 + n / 2;
+        int[] head = prefixes(a, a0, mid, b, b0, b1);
+        int[] tail = suffixes(a, mid, a1, b, b0, b1);
+        int best = -1;
+        int split = b0;
+        for (int j = b0; j <= b1; j++) {
+            int score = head[j - b0] + tail[b1 - j];
+            if (score > best) {
+                best = score;
+                split = j;
+            }
+        }
+        head = null;
+        tail = null;
+        align(a, a0, mid, b, b0, split, match);
+        align(a, mid, a1, b, split, b1, match);
+    }
+
+    /** row[j] = longest common subsequence of a[a0..a1) and b[b0..b0+j). */
+    private static int[] prefixes(List<String> a, int a0, int a1, List<String> b, int b0, int b1) {
+        int m = b1 - b0;
+        int[] previous = new int[m + 1];
+        int[] current = new int[m + 1];
+        for (int i = a0; i < a1; i++) {
+            String line = a.get(i);
+            for (int j = 0; j < m; j++) {
+                current[j + 1] = line.equals(b.get(b0 + j))
+                    ? previous[j] + 1
+                    : Math.max(previous[j + 1], current[j]);
+            }
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        return previous;
+    }
+
+    /** row[k] = longest common subsequence of a[a0..a1) and b[b1-k..b1). */
+    private static int[] suffixes(List<String> a, int a0, int a1, List<String> b, int b0, int b1) {
+        int m = b1 - b0;
+        int[] previous = new int[m + 1];
+        int[] current = new int[m + 1];
+        for (int i = a0; i < a1; i++) {
+            String line = a.get(i);
+            for (int k = 0; k < m; k++) {
+                current[k + 1] = line.equals(b.get(b1 - 1 - k))
+                    ? previous[k] + 1
+                    : Math.max(previous[k + 1], current[k]);
+            }
+            int[] swap = previous;
+            previous = current;
+            current = swap;
+        }
+        return previous;
     }
 }

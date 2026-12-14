@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package com.thor.assistant;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -22,6 +23,12 @@ public class PackMergeTest {
         StringBuilder out = new StringBuilder();
         for (String line : lines) out.append(line);
         return out.toString();
+    }
+
+    private static List<String> numbered(int count) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < count; i++) out.add("line " + i + "\n");
+        return out;
     }
 
     private static void unchanged() {
@@ -187,6 +194,42 @@ public class PackMergeTest {
             "the next base keeps the user region and the applied pack line");
     }
 
+    private static void largeUntouchedTakesThePack() {
+        // 1500 lines: 2.25M alignment cells, more than a quadratic table can
+        // hold on a phone, under the linear-memory bound. The user changed
+        // nothing, so every line takes the pack.
+        List<String> base = numbered(1500);
+        List<String> theirs = new ArrayList<>(base);
+        theirs.set(7, "pack 7\n");
+        PackMerge.Result r = PackMerge.merge(base, base, theirs);
+        check(r.changed, "a large untouched file takes the pack");
+        check(r.lines.get(7).equals("pack 7\n"), "the pack line applies in a large file");
+        check(r.kept == 0 && r.updated == 1 && r.added == 0, "large file counts");
+    }
+
+    private static void largeUserLineKept() {
+        List<String> base = numbered(1500);
+        List<String> ours = new ArrayList<>(base);
+        ours.set(10, "user 10\n");
+        List<String> theirs = new ArrayList<>(base);
+        theirs.set(20, "pack 20\n");
+        PackMerge.Result r = PackMerge.merge(base, ours, theirs);
+        check(r.lines.get(10).equals("user 10\n"), "the user line of a large file is kept");
+        check(r.lines.get(20).equals("pack 20\n"), "the pack line of a large file applies");
+        check(r.kept == 1 && r.updated == 1, "large file counts with a user line");
+    }
+
+    private static void aboveTheBoundIsReported() {
+        // 4100 lines: 16.8M cells, past the alignment bound. The file is left
+        // alone and the caller reports it instead of pretending it is unchanged.
+        List<String> base = numbered(4100);
+        List<String> theirs = new ArrayList<>(base);
+        theirs.set(0, "pack 0\n");
+        PackMerge.Result r = PackMerge.merge(base, base, theirs);
+        check(r.unaligned, "a file past the bound is reported unaligned");
+        check(!r.changed, "an unaligned file is not rewritten");
+    }
+
     public static void main(String[] args) {
         unchanged();
         userLineKept();
@@ -202,6 +245,9 @@ public class PackMergeTest {
         packInsertionInsideAUserBlock();
         nextBaseAfterACollision();
         nextBaseMixesAppliedAndDeferredRegions();
+        largeUntouchedTakesThePack();
+        largeUserLineKept();
+        aboveTheBoundIsReported();
         System.out.println("pack merge: ok");
     }
 }

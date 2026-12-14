@@ -70,6 +70,17 @@ public class PackApplyTest {
         check(adopted.status.equals(PackApply.UNCHANGED), "disk already at the pack version");
         check("b\n".equals(text(adopted.base)), "a file already at the pack version is adopted");
 
+        // A file past the alignment bound is left alone and reported, with its
+        // previous base kept so a later pack can try again.
+        StringBuilder big = new StringBuilder();
+        for (int i = 0; i < 4100; i++) big.append("line ").append(i).append('\n');
+        byte[] bigBase = bytes(big.toString());
+        byte[] bigPack = bytes(big.toString().replace("line 0\n", "pack 0\n"));
+        PackApply.Result large = PackApply.plan(bigBase, bigBase, bigPack);
+        check(large.status.equals(PackApply.LARGE), "a file past the bound is reported large");
+        check(large.bytes == null, "a large file is not written");
+        check(large.base == bigBase, "the previous base stays for a later pack");
+
         // The pack dropped a file it applied before.
         check(PackApply.removal(bytes("a\n"), bytes("a\n")).equals(PackApply.DELETE),
             "untouched applied file deleted");
