@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# The keyboard's pin button and the framework side that honours it (tk-ba0999).
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+# shellcheck source=scripts/lib.sh
+source "$root/scripts/lib.sh"
+TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
+mkdir -p "$TMPDIR"
+export TMPDIR
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+b=$root/overlay/branding
+fw=$b/framework/ime-pinned-secondary-display.patch
+ime=$b/latinime/pin-keyboard-secondary-display.patch
+
+has() { grep -qF -- "$2" "$1" || die "$3: '$2' missing from $1"; }
+
+# The framework picks the display when a field takes the focus: pinned by default (setting unset
+# reads 1), no display id in the code, and the display is detected, never named.
+has "$fw" 'SETTING_IME_PINNED_TO_SECONDARY_DISPLAY, 1,' 'pinned by default'
+has "$fw" 'dc.getDisplayInfo().type == Display.TYPE_INTERNAL' 'only built-in displays'
+has "$fw" '!dc.isDefaultDisplay' 'the secondary display is detected'
+has "$fw" 'dc.getBaseImePolicy() == DISPLAY_IME_POLICY_LOCAL' 'the display must be able to host a keyboard'
+has "$fw" 'if (imeHiddenByPolicy) {' 'a hidden-by-policy display stays hidden'
+has "$fw" 'mWindowManagerInternal.getPinnedImeDisplayId()' 'the keyboard service asks the window manager'
+has "$fw" 'defaultDc = pinnedDc != null ? pinnedDc' 'the pinned display hosts the keyboard of the other displays'
+! grep -qE '^\+.*(displayId|DisplayId) *(==|=) *[0-9]' "$fw" || die 'the framework patch hardcodes a display id'
+
+# The keyboard side: same setting name, default pinned, hidden without a second built-in panel.
+key=$(grep -oE '"astraloid_ime_[a-z_]+"' "$fw" | tr -d '"')
+[ -n "$key" ] || die 'the framework setting name was not found'
+has "$ime" "\"$key\"" 'the keyboard writes the setting the framework reads'
+has "$ime" 'Settings.System.getInt(context.getContentResolver(), SETTING, 1) != 0' 'pinned by default'
+has "$ime" 'DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN' 'the button needs a second built-in panel'
+has "$ime" 'hasSecondaryBuiltInDisplay(context) && Settings.System.canWrite(context)' 'no button without the right to write'
+has "$ime" 'android.permission.WRITE_SETTINGS' 'preinstalled apps get WRITE_SETTINGS from the manifest'
+has "$ime" 'suggestions_strip_pin_key' 'the button is in the keyboard strip'
+has "$ime" 'privileged: true' 'the settings provider only lets privileged apps write an unregistered system setting'
+has "$fw" 'WindowManagerInternal.SETTING_IME_PINNED_TO_SECONDARY_DISPLAY' 'both services observe the one setting name'
+has "$fw" 'reportImeRequestToPinnedHost' 'the hosting display is told when the field asks for the keyboard'
+for patch in "$fw" "$ime"; do
+    [ "$(tail -c 1 "$patch" | wc -l)" = 1 ] || die "$patch has no final newline"
+done
+
+# LatinIME patches: applied in order on a git checkout, repeatable, undone before a sync, a created
+# file removed, loud when stale.
+lt=$tmp/tree/packages/inputmethods/LatinIME
+mkdir -p "$lt" "$tmp/repo/overlay/branding/latinime"
+printf 'one\n' > "$lt/a.txt"
+git -C "$lt" init -q
+git -C "$lt" add .
+git -C "$lt" -c user.name=t -c user.email=t@localhost commit -qm upstream
+printf -- '--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n' > "$tmp/repo/overlay/branding/latinime/p1.patch"
+printf -- '--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+created\n' > "$tmp/repo/overlay/branding/latinime/p2.patch"
+patch_latinime "$tmp/repo" "$tmp/tree"
+patch_latinime "$tmp/repo" "$tmp/tree"
+[ "$(cat "$lt/a.txt")" = two ] || die 'the LatinIME patch was not applied'
+[ -f "$lt/new.txt" ] || die 'the LatinIME patch created no file'
+printf 'local\n' > "$lt/other.txt"
+restore_latinime "$tmp/repo" "$tmp/tree"
+[ "$(cat "$lt/a.txt")" = one ] || die 'restore_latinime kept the patch'
+[ ! -e "$lt/new.txt" ] || die 'restore_latinime kept a created file'
+[ -f "$lt/other.txt" ] || die 'restore_latinime discarded a file no patch writes'
+printf -- '--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-other\n+two\n' > "$tmp/repo/overlay/branding/latinime/p1.patch"
+if (patch_latinime "$tmp/repo" "$tmp/tree") 2>/dev/null; then die 'a stale LatinIME patch was accepted'; fi
+has "$root/scripts/in-container.sh" 'restore_latinime /astraloid /tree' 'sync restores the LatinIME patches'
+has "$root/scripts/in-container.sh" 'patch_latinime /astraloid /tree' 'build patches LatinIME'
+
+# The synced tree, when this host has one: both patches must apply to the HEAD revision.
+tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
+check_patch_head() { # <project> <patch>
+    local repo=$1 patch=$2 path head
+    [ -e "$repo/.git" ] || return 0
+    head=$tmp/head-$(basename "$patch" .patch)
+    mkdir -p "$head"
+    git -C "$head" init -q
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        if git -C "$repo" cat-file -e "HEAD:$path" 2>/dev/null; then
+            mkdir -p "$head/$(dirname "$path")"
+            git -C "$repo" show "HEAD:$path" > "$head/$path"
+        fi
+    done < <(patch_targets "$patch")
+    git -C "$head" apply --check "$patch" || die "the patch $patch no longer applies to the synced tree: regenerate it"
+}
+check_patch_head "$tree/frameworks/base" "$fw"
+check_patch_head "$tree/packages/inputmethods/LatinIME" "$ime"
+printf 'ime-pin: ok\n'

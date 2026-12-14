@@ -55,6 +55,7 @@ repo_sync() {
     restore_launcher /tree
     restore_diagnostics /tree
     restore_framework /astraloid /tree
+    restore_latinime /astraloid /tree
     restore_appdata_neverallows /tree
     restore_vold /tree
     repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
@@ -109,6 +110,7 @@ do_build() {
     patch_launcher /astraloid /tree
     remove_diagnostics /astraloid /tree
     patch_framework /astraloid /tree
+    patch_latinime /astraloid /tree
     open_apps_after_setup /astraloid /tree
     patch_appdata_neverallows /astraloid /tree
     patch_vold /astraloid /tree

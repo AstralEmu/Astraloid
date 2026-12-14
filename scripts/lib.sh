@@ -173,9 +173,15 @@ patch_targets() { # <patch>
 # update a project with local changes. Only the files the patches write are restored, so a local
 # change anywhere else in frameworks/base is kept; a file a patch creates is removed.
 restore_framework() { # <repository> <tree>
-    local base=$2/frameworks/base patch path
+    restore_patched_files "$2/frameworks/base" "$1"/overlay/branding/framework/*.patch
+}
+
+# Restore the files the given patches write in a project, and remove the ones they create.
+restore_patched_files() { # <project directory> <patch>...
+    local base=$1 patch path
+    shift
     [ -e "$base/.git" ] || return 0
-    for patch in "$1"/overlay/branding/framework/*.patch; do
+    for patch in "$@"; do
         [ -e "$patch" ] || continue
         while IFS= read -r path; do
             [ -n "$path" ] || continue
@@ -186,6 +192,24 @@ restore_framework() { # <repository> <tree>
                 rm -f "$base/$path" || die "cannot remove frameworks/base/$path"
             fi
         done < <(patch_targets "$patch")
+    done
+}
+
+# The keyboard's pin button: LatinIME has no hook for a button, so its sources are patched, like the
+# framework's. Same rules as the framework patches: sorted order, undone before a sync, loud when stale.
+restore_latinime() { # <repository> <tree>
+    restore_patched_files "$2/packages/inputmethods/LatinIME" "$1"/overlay/branding/latinime/*.patch
+}
+
+patch_latinime() { # <repository> <tree>
+    local repository=$1 tree=$2 base=$2/packages/inputmethods/LatinIME patches=$1/overlay/branding/latinime patch
+    [ -e "$base/.git" ] || die "packages/inputmethods/LatinIME is missing from $tree: the sync did not complete"
+    restore_latinime "$repository" "$tree"
+    set -- "$patches"/*.patch
+    [ -e "$1" ] || die "no LatinIME patch in $patches"
+    for patch in "$@"; do
+        git -C "$base" apply "$patch" \
+            || die "the LatinIME patch $patch no longer applies: regenerate it from the synced tree"
     done
 }
 
