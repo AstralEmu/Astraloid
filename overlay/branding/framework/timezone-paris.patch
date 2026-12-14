@@ -1,0 +1,24 @@
+packages/SettingsLib/res/xml/timezones.xml | 1 +
+ 1 file changed, 1 insertion(+)
+
+--- Changes ---
+
+packages/SettingsLib/res/xml/timezones.xml
+  @@ -33,6 +33,7 @@
+  +    <timezone id="Europe/Paris"></timezone>
+       <timezone id="Europe/Madrid"></timezone>
+       <timezone id="Europe/Sarajevo"></timezone>
+       <timezone id="Europe/Warsaw"></timezone>
+  +1 -0
+
+diff --git a/packages/SettingsLib/res/xml/timezones.xml b/packages/SettingsLib/res/xml/timezones.xml
+--- a/packages/SettingsLib/res/xml/timezones.xml
++++ b/packages/SettingsLib/res/xml/timezones.xml
+@@ -33,6 +33,7 @@
+     <timezone id="Europe/Amsterdam"></timezone>
+     <timezone id="Europe/Belgrade"></timezone>
+     <timezone id="Europe/Brussels"></timezone>
++    <timezone id="Europe/Paris"></timezone>
+     <timezone id="Europe/Madrid"></timezone>
+     <timezone id="Europe/Sarajevo"></timezone>
+     <timezone id="Europe/Warsaw"></timezone>

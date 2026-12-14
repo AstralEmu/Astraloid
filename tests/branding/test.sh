@@ -328,7 +328,11 @@ has "$launcher_patch" 'display.getType() != Display.TYPE_INTERNAL' 'external dis
 has "$launcher_patch" 'return DisplayController.getNavigationMode(this);' 'the taskbar follows the device mode'
 ! grep -qE '^\+[[:space:]]+return NavigationMode\.THREE_BUTTONS;' "$launcher_patch" \
     || die 'the launcher patch still forces 3-button navigation somewhere'
-for patch in "$launcher_patch" "$b/framework/edge-back-internal-display.patch"; do
+# The wizard and Settings offer the zones SettingsLib lists, upstream without Paris.
+timezone_patch=$b/framework/timezone-paris.patch
+has "$timezone_patch" '+    <timezone id="Europe/Paris"></timezone>' 'Paris is offered as a time zone'
+
+for patch in "$launcher_patch" "$b/framework/edge-back-internal-display.patch" "$timezone_patch"; do
     [ "$(tail -c 1 "$patch" | wc -l)" = 1 ] || die "$patch has no final newline"
 done
 
@@ -353,6 +357,7 @@ check_patch_head() { # <repository> <patch>
 tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
 check_patch_head "$tree/packages/apps/Launcher3" "$launcher_patch"
 check_patch_head "$tree/frameworks/base" "$b/framework/edge-back-internal-display.patch"
+check_patch_head "$tree/frameworks/base" "$timezone_patch"
 for id in launch_on_top_screen launch_on_bottom_screen; do
     grep -q "^+.*<string name=\"$id\">" "$b/launcher/screen-choice.patch" || die "missing launcher label: $id"
 done
