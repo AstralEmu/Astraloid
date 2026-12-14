@@ -13,9 +13,10 @@
      <string name="recent_task_option_external_display">Move to external display</string>
 --- a/quickstep/res/values-fr/strings.xml
 +++ b/quickstep/res/values-fr/strings.xml
-@@ -189,0 +190,2 @@
+@@ -190,1 +190,3 @@
 +    <string name="move_to_top_screen">Envoyer sur l\u2019\u00e9cran du haut</string>
 +    <string name="move_to_bottom_screen">Envoyer sur l\u2019\u00e9cran du bas</string>
+ </resources>
 --- a/quickstep/src/com/android/launcher3/dagger/Modules.kt
 +++ b/quickstep/src/com/android/launcher3/dagger/Modules.kt
 @@ -336,6 +336,7 @@
