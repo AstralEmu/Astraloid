@@ -375,7 +375,9 @@ has "$pack_src/ConfigPacks.java" 'onPackageAdded' 'ConfigPacks (auto-apply on in
 # with its digest), ours (on disk), theirs (the new pack).
 has "$pack_src/ConfigPacks.java" 'PackApply.plan(snapshot, ours, wanted)' 'ConfigPacks (three-way plan)'
 has "$pack_src/ConfigPacks.java" 'store.readBase(id, dest, record.sha256)' 'ConfigPacks (base verified by digest)'
-has "$pack_src/ConfigPacks.java" 'store.writeBase(id, entry.dest, wanted)' 'ConfigPacks (base snapshot written)'
+has "$pack_src/ConfigPacks.java" 'store.writeBase(id, entry.dest, result.base)' 'ConfigPacks (base snapshot written)'
+has "$pack_src/ConfigPacks.java" 'PackStore.sha256(result.base)' 'ConfigPacks (only the applied lines become the base)'
+has "$pack_src/PackMerge.java" 'nextBase' 'PackMerge (the next base snapshot)'
 lacks "$pack_src/ConfigPacks.java" 'setHunk' 'ConfigPacks (no per-line choice)'
 
 # Report UI: a read-only report of what the merge did per file (lines kept,

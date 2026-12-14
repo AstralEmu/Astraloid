@@ -18,9 +18,19 @@ import java.util.Map;
  * pack that overlaps a user line is left for a later pack: the merge never asks
  * a question and never rewrites what the user typed.
  *
+ * An insertion of one side anchored inside a block of the other side is emitted
+ * after that block: a user line added between two lines the pack rewrites still
+ * survives, and a pack line added between two lines the user rewrote is still
+ * applied. Neither side loses a line to the other.
+ *
  * Where only insertions happened (base holds no line there), the user's lines
  * come first and the pack's additions follow, since neither side removed a base
  * line and both must survive.
+ *
+ * nextBase is the base of the next merge: base with only the pack changes that
+ * were applied. A region a user block covers keeps its old base lines, so a
+ * pack change deferred there by a collision is still applied by a later pack
+ * instead of being taken for a line the user deleted.
  *
  * The counts returned feed the read-only report of the screen: kept = our lines
  * preserved, updated = base lines the pack replaced or removed, added = pack
@@ -38,13 +48,17 @@ final class PackMerge {
         final int added;
         /** True when the merged file differs from ours and has to be written. */
         final boolean changed;
+        /** The next base snapshot: base with the pack changes that were applied. */
+        final List<String> nextBase;
 
-        Result(List<String> lines, int kept, int updated, int added, boolean changed) {
+        Result(List<String> lines, int kept, int updated, int added, boolean changed,
+                List<String> nextBase) {
             this.lines = lines;
             this.kept = kept;
             this.updated = updated;
             this.added = added;
             this.changed = changed;
+            this.nextBase = nextBase;
         }
     }
 
@@ -68,6 +82,7 @@ final class PackMerge {
         Script mine = script(base, ours, inOurs);
         Script pack = script(base, theirs, match(base, theirs));
         List<String> out = new ArrayList<>(ours.size() + theirs.size());
+        List<String> next = new ArrayList<>(base.size() + theirs.size());
         Counts counts = new Counts();
         int oursBlock = 0;
         int packBlock = 0;
@@ -79,6 +94,7 @@ final class PackMerge {
             }
             for (String line : pack.insertionsAt(i)) {
                 out.add(line);
+                next.add(line);
                 counts.added++;
             }
             if (i == base.size()) break;
@@ -87,8 +103,21 @@ final class PackMerge {
             if (take != null) {
                 out.addAll(take.lines);
                 counts.kept += take.lines.size();
+                // The user block wins: base keeps its old lines there and every
+                // pack block reaching into it is dropped, left for a later pack.
+                for (int k = take.start; k < take.end; k++) next.add(base.get(k));
                 while (packBlock < pack.blocks.size() && pack.blocks.get(packBlock).start < take.end) {
-                    packBlock++; // the user's block wins: the pack change is dropped
+                    packBlock++;
+                }
+                // A pack line anchored inside the user block is not a user line:
+                // it is applied after the block, so no user line is rewritten and
+                // no pack addition is lost.
+                for (int k = take.start + 1; k < take.end; k++) {
+                    for (String line : pack.insertionsAt(k)) {
+                        out.add(line);
+                        next.add(line);
+                        counts.added++;
+                    }
                 }
                 i = take.end;
                 continue;
@@ -96,30 +125,48 @@ final class PackMerge {
             Block add = packBlock < pack.blocks.size() && pack.blocks.get(packBlock).start == i
                 ? pack.blocks.get(packBlock++) : null;
             if (add != null) {
-                // A pack block that reaches into a user block is dropped whole:
-                // no line of ours inside it is rewritten, and the pack change is
-                // left for a later pack. The base lines before the user block are
-                // unchanged in ours, so they are emitted as they are.
                 if (oursBlock < mine.blocks.size()
                         && mine.blocks.get(oursBlock).start < add.end) {
+                    // A pack block that reaches into a user block is dropped whole:
+                    // no line of ours inside it is rewritten, and the pack change is
+                    // left for a later pack. The base lines before the user block are
+                    // unchanged in ours, so they are emitted as they are, with the
+                    // user insertions anchored among them.
                     int userStart = mine.blocks.get(oursBlock).start;
-                    for (int k = i; k < userStart; k++) out.add(base.get(k));
+                    for (int k = i; k < userStart; k++) {
+                        out.add(base.get(k));
+                        next.add(base.get(k));
+                        for (String line : mine.insertionsAt(k + 1)) {
+                            out.add(line);
+                            counts.kept++;
+                        }
+                    }
                     i = userStart;
                     continue;
                 }
                 out.addAll(add.lines);
+                for (String line : add.lines) next.add(line);
                 counts.updated += add.end - add.start;
                 if (add.lines.size() > add.end - add.start) {
                     counts.added += add.lines.size() - (add.end - add.start);
+                }
+                // A user line anchored inside the applied pack block is never
+                // rewritten: it is emitted after the block, so it survives.
+                for (int k = add.start + 1; k < add.end; k++) {
+                    for (String line : mine.insertionsAt(k)) {
+                        out.add(line);
+                        counts.kept++;
+                    }
                 }
                 i = add.end;
                 continue;
             }
             out.add(base.get(i));
+            next.add(base.get(i));
             i++;
         }
         boolean changed = !out.equals(ours);
-        return new Result(out, counts.kept, counts.updated, counts.added, changed);
+        return new Result(out, counts.kept, counts.updated, counts.added, changed, next);
     }
 
     private static final class Counts {

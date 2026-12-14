@@ -140,6 +140,53 @@ public class PackMergeTest {
         check(r.added == 2 && r.kept == 0 && r.updated == 0, "two added lines");
     }
 
+    private static void userInsertionInsideAPackBlock() {
+        // The pack rewrites the two lines around a line the user added. The user
+        // line survives and the pack block applies: neither side loses a line.
+        PackMerge.Result r = PackMerge.merge(
+            lines("a\n", "b\n", "c\n"),
+            lines("a\n", "b\n", "u\n", "c\n"),
+            lines("a\n", "B\n", "C\n"));
+        check(text(r.lines).equals("a\nB\nC\nu\n"), "the user insertion survives a pack block");
+        check(r.kept == 1 && r.updated == 2 && r.added == 0, "user line kept, pack block applied");
+        check(text(r.nextBase).equals("a\nB\nC\n"), "the next base is the pack content");
+    }
+
+    private static void packInsertionInsideAUserBlock() {
+        // The user rewrote two lines; the pack added one line between them. A
+        // pack addition is no user line: it is applied, after the user block.
+        PackMerge.Result r = PackMerge.merge(
+            lines("a\n", "b\n", "c\n", "d\n"),
+            lines("a\n", "B\n", "C\n", "d\n"),
+            lines("a\n", "b\n", "x\n", "c\n", "d\n"));
+        check(text(r.lines).equals("a\nB\nC\nx\nd\n"), "the pack insertion survives a user block");
+        check(r.kept == 2 && r.added == 1, "two user lines kept, one pack line added");
+        // The pack line is recorded after the base lines of the user block, the
+        // block itself being deferred: a later pack may still rewrite b and c.
+        check(text(r.nextBase).equals("a\nb\nc\nx\nd\n"), "the next base holds the pack insertion");
+    }
+
+    private static void nextBaseAfterACollision() {
+        // The pack and the user rewrote the same line: the pack change is
+        // deferred, so the next base keeps the old line and a later pack can
+        // offer the change again.
+        PackMerge.Result r = PackMerge.merge(
+            lines("a\n", "b\n", "c\n"),
+            lines("a\n", "B\n", "c\n"),
+            lines("a\n", "b2\n", "c\n"));
+        check(text(r.nextBase).equals("a\nb\nc\n"), "a deferred region keeps the old base");
+    }
+
+    private static void nextBaseMixesAppliedAndDeferredRegions() {
+        PackMerge.Result r = PackMerge.merge(
+            lines("a\n", "b\n"),
+            lines("A\n", "b\n"),
+            lines("a\n", "B\n"));
+        check(text(r.lines).equals("A\nB\n"), "the pack line applies beside the user line");
+        check(text(r.nextBase).equals("a\nB\n"),
+            "the next base keeps the user region and the applied pack line");
+    }
+
     public static void main(String[] args) {
         unchanged();
         userLineKept();
@@ -151,6 +198,10 @@ public class PackMergeTest {
         bothAddAtTheSamePlace();
         bytesExact();
         emptyBase();
+        userInsertionInsideAPackBlock();
+        packInsertionInsideAUserBlock();
+        nextBaseAfterACollision();
+        nextBaseMixesAppliedAndDeferredRegions();
         System.out.println("pack merge: ok");
     }
 }

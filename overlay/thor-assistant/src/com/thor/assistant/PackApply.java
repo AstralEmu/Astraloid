@@ -15,8 +15,11 @@ import java.util.Arrays;
  * - the pack dropped a destination it applied before: removed only when the
  *   disk still holds base, kept when the user changed it.
  *
- * Every byte string here is UTF-8 text already validated by PackArchive and by
- * the caller, so the decisions are pure and host-testable.
+ * base is the next base snapshot, not the pack bytes: it holds the previous
+ * base with only the pack changes that were applied, so a region this pack had
+ * to defer is still open to a later pack. Every byte string here is UTF-8 text
+ * already validated by PackArchive and by the caller, so the decisions are pure
+ * and host-testable.
  */
 final class PackApply {
 
@@ -35,13 +38,16 @@ final class PackApply {
         final int kept;
         final int updated;
         final int added;
+        /** The next base snapshot, or null when no pack applies the file. */
+        final byte[] base;
 
-        Result(String status, byte[] bytes, int kept, int updated, int added) {
+        Result(String status, byte[] bytes, int kept, int updated, int added, byte[] base) {
             this.status = status;
             this.bytes = bytes;
             this.kept = kept;
             this.updated = updated;
             this.added = added;
+            this.base = base;
         }
     }
 
@@ -50,28 +56,30 @@ final class PackApply {
     static Result plan(byte[] base, byte[] ours, byte[] theirs) {
         if (base == null) {
             if (ours == null) {
-                return new Result(CREATE, theirs, 0, 0, PackDiff.lines(PackDiff.text(theirs)).size());
+                return new Result(CREATE, theirs, 0, 0,
+                    PackDiff.lines(PackDiff.text(theirs)).size(), theirs);
             }
             if (Arrays.equals(ours, theirs)) {
-                return new Result(UNCHANGED, null, 0, 0, 0);
+                return new Result(UNCHANGED, null, 0, 0, 0, theirs);
             }
-            return new Result(SKIP, null, 0, 0, 0);
+            return new Result(SKIP, null, 0, 0, 0, null);
         }
         if (ours == null) {
-            return new Result(KEEP, null, 0, 0, 0);
+            return new Result(KEEP, null, 0, 0, 0, base);
         }
         if (Arrays.equals(ours, theirs)) {
-            return new Result(UNCHANGED, null, 0, 0, 0);
+            return new Result(UNCHANGED, null, 0, 0, 0, theirs);
         }
         PackMerge.Result merged = PackMerge.merge(
             PackDiff.lines(PackDiff.text(base)),
             PackDiff.lines(PackDiff.text(ours)),
             PackDiff.lines(PackDiff.text(theirs)));
+        byte[] nextBase = join(merged.nextBase).getBytes(StandardCharsets.UTF_8);
         if (!merged.changed) {
-            return new Result(UNCHANGED, null, merged.kept, merged.updated, merged.added);
+            return new Result(UNCHANGED, null, merged.kept, merged.updated, merged.added, nextBase);
         }
         return new Result(UPDATE, join(merged.lines).getBytes(StandardCharsets.UTF_8),
-            merged.kept, merged.updated, merged.added);
+            merged.kept, merged.updated, merged.added, nextBase);
     }
 
     /** The decision when the new pack no longer lists a destination it applied before. */

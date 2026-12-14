@@ -6,7 +6,7 @@
 # refuses a pack without a SHA-256.
 #
 # An asset is a zip holding pack.json (format, pack, app, version, files) and
-# the files it declares; docs/config-packs.md gives the format, the conflict
-# choice and the v1 limit (shared storage only).
+# the files it declares; docs/Technique-Config-Packs.md gives the format, the
+# merge and the v1 limit (shared storage only).
 emulators AstralEmu/Astraloid-config-packs config-pack-emulators-{tag}.zip
 aurora-shizuku AstralEmu/Astraloid-config-packs config-pack-aurora-shizuku-{tag}.zip

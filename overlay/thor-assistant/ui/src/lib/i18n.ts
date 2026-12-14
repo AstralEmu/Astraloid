@@ -17,7 +17,8 @@ const en = {
   'pack.files': 'files',
   'pack.changes': 'files changed',
   'pack.auto': 'Auto-apply',
-  'pack.autoHint': 'Merges a pack as soon as it is available; a line you changed is never overwritten.',
+  'pack.autoHint':
+    'Merges a pack as soon as it is available; a line you changed is never overwritten.',
   'pack.applyAll': 'Apply all',
   'pack.denyAll': 'Deny all',
   'pack.kept': 'kept',

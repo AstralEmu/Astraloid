@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
 /**
  * Config packs on the device (tk-98547f): resolves the mirror releases named by
  * config-packs.sources, merges every pack file with what is on disk, keeps the
- * base snapshot of what the previous pack applied, and records what it did.
+ * base snapshot of what the previous pack actually applied, and records what it did.
  * The network, the merge and the file logic live in PackClient, PackMerge,
  * PackApply and PackStore, which the host tests exercise; this class only wires
  * them to Android (shared storage root, LauncherApps install callback,
@@ -225,7 +225,6 @@ final class ConfigPacks {
         Set<String> declared = new HashSet<>();
         Map<String, PackApply.Result> planned = new LinkedHashMap<>();
         Map<String, File> targets = new LinkedHashMap<>();
-        Map<String, byte[]> theirs = new LinkedHashMap<>();
         for (PackManifest.Entry entry : pack.manifest.files) {
             File target = store.resolve(entry.dest);
             byte[] ours = store.read(target);
@@ -237,7 +236,6 @@ final class ConfigPacks {
             declared.add(entry.dest);
             planned.put(entry.dest, PackApply.plan(snapshot, ours, wanted));
             targets.put(entry.dest, target);
-            theirs.put(entry.dest, wanted);
         }
         List<String> dropped = new ArrayList<>();
         for (String dest : applied.keySet()) {
@@ -245,7 +243,7 @@ final class ConfigPacks {
             File target = store.resolve(dest);
             byte[] ours = store.read(target);
             byte[] snapshot = baseOf(applied, id, dest);
-            planned.put(dest, new PackApply.Result(PackApply.removal(snapshot, ours), null, 0, 0, 0));
+            planned.put(dest, new PackApply.Result(PackApply.removal(snapshot, ours), null, 0, 0, 0, null));
             targets.put(dest, target);
             dropped.add(dest);
         }
@@ -259,9 +257,11 @@ final class ConfigPacks {
             if (PackApply.CREATE.equals(result.status) || PackApply.UPDATE.equals(result.status)) {
                 store.write(targets.get(entry.dest), result.bytes);
             }
-            byte[] wanted = theirs.get(entry.dest);
-            store.writeBase(id, entry.dest, wanted);
-            store.recordApplied(id, pack.manifest.version, entry.dest, PackStore.sha256(wanted));
+            // result.base holds the previous base with only the pack changes
+            // that were applied: a deferred region stays open to a later pack.
+            store.writeBase(id, entry.dest, result.base);
+            store.recordApplied(id, pack.manifest.version, entry.dest,
+                PackStore.sha256(result.base));
         }
         for (String dest : dropped) {
             String status = planned.get(dest).status;
