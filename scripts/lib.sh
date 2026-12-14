@@ -332,6 +332,18 @@ verify_overlay_include() { # <tree>
         || die "LineageOS no longer includes vendor/extra: the Astraloid overlay would be ignored"
 }
 
+# The release version the build bakes into ro.astraloid.release. It is read back from the product
+# configuration, never trusted: soong_ui prints the whole PRODUCT_PRODUCT_PROPERTIES list on one
+# line (build/soong/cmd/soong_ui/main.go, dumpVar: fmt.Println of the kati value), so the property
+# is matched as a word of that list. A whole-line match never finds it (run 49405071803).
+verify_release_property() { # <properties dump> <release version>
+    local want
+    [ -n "$2" ] || die "no release version to look for in PRODUCT_PRODUCT_PROPERTIES"
+    want=ro.astraloid.release=$2
+    printf '%s\n' "$1" | tr -s '[:space:]' '\n' | grep -Fxq -- "$want" \
+        || die "$want is not in PRODUCT_PRODUCT_PROPERTIES"
+}
+
 # Every project of the local manifest must exist in the sources.
 verify_tree_projects() { # <manifest.xml> <tree>
     local projects name path _

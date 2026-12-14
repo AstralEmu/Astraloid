@@ -334,7 +334,14 @@ grep -Fq 'ro.astraloid.release=$(ASTRALOID_RELEASE_VERSION)' "$root/overlay/prod
     || die "the product does not carry the Astraloid release version"
 grep -Fq 'ASTRALOID_RELEASE_VERSION=' "$root/astraloid" \
     || die "the entry point does not pass the release version into the container"
-grep -Fq 'ro\.astraloid\.release=' "$root/scripts/in-container.sh" \
+# The check reads PRODUCT_PRODUCT_PROPERTIES as a word list (soong_ui prints the whole list
+# on one line): its behaviour is exercised in tests/test.sh, its wiring is asserted here.
+# shellcheck disable=SC2016  # matched literally
+grep -Fq 'want=ro.astraloid.release=$2' "$root/scripts/lib.sh" \
+    || die "scripts/lib.sh does not look for the baked release version"
+# shellcheck disable=SC2016  # matched literally
+grep -Fq 'verify_release_property "$product_props" "$ASTRALOID_RELEASE_VERSION"' \
+    "$root/scripts/in-container.sh" \
     || die "the build does not verify the baked release version"
 grep -Eq '^    needs: rom$' "$wf" || die "the release job does not wait for the ROM build"
 grep -Fq 'scripts/rom-needed.sh' "$wf" || die "markdown-only pushes are not detected"

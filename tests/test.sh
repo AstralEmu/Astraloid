@@ -168,6 +168,17 @@ ENGINE_LOG=$tmp/engine.log ENGINE_RUNNING=$tmp/absent CONTAINER_ENGINE=$tmp/engi
 if grep -q '^rm ' "$tmp/engine.log"; then die "stop removed a container that does not exist"; fi
 grep -qF -- "--name \"\$container\"" "$root/astraloid" || die "the build container has no name"
 
+# PRODUCT_PRODUCT_PROPERTIES is dumped as one line holding every property (soong_ui dumpVar
+# prints the kati value with Println), so the baked release version is matched as a word of
+# that list, not as a whole line: run 49405071803 stopped the ROM build on a whole-line test.
+props='ro.astraloid.version=abc123 ro.astraloid.release=v1.0 lineage.updater.uri=https://example.invalid/feed'
+verify_release_property "$props" v1.0
+expect_failure "release property missing" "ro.astraloid.release=v1.0 is not in PRODUCT_PRODUCT_PROPERTIES" \
+    verify_release_property 'ro.astraloid.version=abc123' v1.0
+expect_failure "release property of another version" "ro.astraloid.release=v1.0 is not in PRODUCT_PRODUCT_PROPERTIES" \
+    verify_release_property 'ro.astraloid.version=abc123 ro.astraloid.release=v1.2' v1.0
+expect_failure "empty release version" "no release version" verify_release_property "$props" ''
+
 # Manifest projects: present in the tree and still present after repo sync.
 cat > "$tmp/ours.xml" <<'XML'
 <?xml version="1.0"?>
