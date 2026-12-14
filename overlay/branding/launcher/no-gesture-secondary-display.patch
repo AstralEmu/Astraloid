@@ -1,0 +1,62 @@
+diff --git a/quickstep/src/com/android/launcher3/taskbar/TaskbarManagerImpl.java b/quickstep/src/com/android/launcher3/taskbar/TaskbarManagerImpl.java
+--- a/quickstep/src/com/android/launcher3/taskbar/TaskbarManagerImpl.java
++++ b/quickstep/src/com/android/launcher3/taskbar/TaskbarManagerImpl.java
+@@ -438,6 +438,12 @@
+             return null;
+         }
+ 
++        // A built-in secondary panel is a touch screen used for touch: no taskbar on it, hence
++        // no navigation button, no gesture handle and no inset.
++        if (displayId != mPrimaryDisplayId && display.getType() == Display.TYPE_INTERNAL) {
++            return null;
++        }
++
+         var isExternalDisplay = isExternalDisplay(displayId);
+ 
+         if (displayId != mPrimaryDisplayId) {
+diff --git a/quickstep/src/com/android/quickstep/TouchInteractionHandler.java b/quickstep/src/com/android/quickstep/TouchInteractionHandler.java
+--- a/quickstep/src/com/android/quickstep/TouchInteractionHandler.java
++++ b/quickstep/src/com/android/quickstep/TouchInteractionHandler.java
+@@ -44,10 +44,12 @@
+ import android.content.Context;
+ import android.content.ContextWrapper;
+ import android.content.res.Configuration;
++import android.hardware.display.DisplayManager;
+ import android.os.Looper;
+ import android.os.SystemClock;
+ import android.util.Log;
+ import android.view.Choreographer;
++import android.view.Display;
+ import android.view.InputDevice;
+ import android.view.InputEvent;
+ import android.view.MotionEvent;
+@@ -320,7 +322,7 @@
+             return;
+         }
+         mInputResourceDisplayModel =
+-                mDisplayModelFactory.newModel(mUiCoroutineDispatcher, InputResource::new);
++                mDisplayModelFactory.newModel(mUiCoroutineDispatcher, this::createInputResource);
+         mInputResourceDisplayModel.initializeDisplays();
+ 
+         mRotationTouchHelperRepository.get(DEFAULT_DISPLAY).updateGestureTouchRegions();
+@@ -990,6 +992,20 @@
+                 displayId);
+     }
+ 
++    /**
++     * A built-in secondary panel gets no swipe-up monitor, so no system gesture starts on it
++     * and every touch reaches its windows.
++     */
++    @Nullable
++    private InputResource createInputResource(int displayId) {
++        Display display = getSystemService(DisplayManager.class).getDisplay(displayId);
++        if (displayId != DEFAULT_DISPLAY && display != null
++                && display.getType() == Display.TYPE_INTERNAL) {
++            return null;
++        }
++        return new InputResource(displayId);
++    }
++
+     public class InputResource implements DisplayModel.DisplayResource {
+ 
+         private final int displayId;

@@ -2,16 +2,40 @@ diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/E
 index 8a083c1..b91fbce 100644
 --- a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
 +++ b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
-@@ -721,7 +721,11 @@ public class EdgeBackGestureHandler {
+@@ -721,7 +721,10 @@ public class EdgeBackGestureHandler {
                              + displayId);
                      return;
                  }
--                if (!mDesktopState.isDesktopModeSupportedOnDisplay(display)) {
-+                // A built-in secondary display follows the device's gesture navigation, so
-+                // it gets a back gesture handler even when it cannot host desktops; an
-+                // external display only gets one in desktop mode.
-+                if (!mDesktopState.isDesktopModeSupportedOnDisplay(display)
-+                        && display.getType() != Display.TYPE_INTERNAL) {
++                if (isBuiltInSecondaryDisplay(display)) {
++                    return;
++                }
+                 if (!mDesktopState.isDesktopModeSupportedOnDisplay(display)) {
                      Log.w(TAG,
                              "onDisplayAddSystemDecorations: desktop mode not supported on display"
                                      + " with id=" + displayId);
+@@ -757,6 +761,15 @@
+         mUiThreadContext.runWithScissors(() -> removeAndDisposeDisplayResource(displayId));
+     }
+ 
++    /**
++     * A built-in secondary panel is a touch screen used for touch: no back gesture starts on it,
++     * even if it can host desktops.
++     */
++    private static boolean isBuiltInSecondaryDisplay(Display display) {
++        return display.getDisplayId() != Display.DEFAULT_DISPLAY
++                && display.getType() == Display.TYPE_INTERNAL;
++    }
++
+     private DisplayBackGestureHandler createDisplayBackGestureHandler(Display display) {
+         Context windowContext = mContext;
+         WindowManager displayWindowManager = mDefaultWindowManager;
+@@ -853,6 +866,9 @@
+ 
+                 // Registers input event receiver and adds a nav bar panel window
+                 for (Display display : mDisplayManager.getDisplays()) {
++                    if (isBuiltInSecondaryDisplay(display)) {
++                        continue;
++                    }
+                     mDisplayBackGestureHandlers.put(display.getDisplayId(),
+                             createDisplayBackGestureHandler(display));
+                 }
