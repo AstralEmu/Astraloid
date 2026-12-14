@@ -21,7 +21,7 @@ name=${0##*/}
 case "$name $*" in
 "settings get global "*) cat "$STUB_DB/$3" 2>/dev/null || echo null; exit 0 ;;
 "settings put global "*) echo "$4" > "$STUB_DB/$3"; exit 0 ;;
-"pm list packages") printf 'package:com.android.deskclock\npackage:com.android.music.other\npackage:org.lineageos.twelve\n'; exit 0 ;;
+"pm list packages") printf 'package:com.android.calculator2\npackage:org.lineageos.jelly\npackage:com.android.deskclock\npackage:com.android.music.other\npackage:org.lineageos.twelve\n'; exit 0 ;;
 esac
 echo "$name $*" >> "$STUB_LOG"
 [ "$name" != "${STUB_FAIL:-}" ]
@@ -51,7 +51,10 @@ for want in 'settings put system screen_off_timeout 300000' 'cmd uimode night ye
     grep -Fq -- "$want" "$STUB_LOG" || die "missing command: $want"
 done
 grep -Fq -- 'pm disable-user --user 0 org.lineageos.twelve' "$STUB_LOG" || die "the LineageOS music player is not disabled"
-[ "$(grep -c '^pm disable-user' "$STUB_LOG")" -eq 2 ] || die "an absent package was disabled"
+[ "$(grep -c '^pm disable-user' "$STUB_LOG")" -eq 4 ] || die "an absent package was disabled"
+for pkg in com.android.calculator2 org.lineageos.jelly; do
+    grep -Fxq -- "pm disable-user --user 0 $pkg" "$STUB_LOG" || die "not disabled: $pkg"
+done
 # The list names what LineageOS installs: calendar, recorder and equalizer are its own apps.
 for want in org.lineageos.audiofx org.lineageos.etar org.lineageos.recorder; do
     grep -Fq -- "$want" "$d/astraloid-parity.sh" || die "not in the debloat list: $want"
