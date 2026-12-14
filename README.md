@@ -81,6 +81,9 @@ built, not yet verified on device.
   (`overlay/thor-assistant/ui/src/App.tsx`, `ThorJsBridge.java`).
 - Gauges: CPU, GPU, RAM and power rings, plus FPS, CPU temperature, fan and battery readouts
   (`App.tsx`, `ThorJsBridge.java`).
+- Button mode (optional, off by default): the pad's HOME button drives the top screen and its BACK button
+  the bottom one, short press for back, long press for home (`ButtonMode.java`, `ThorKeyService.java`).
+  Status: built, not yet verified on device.
 - Stick LEDs: on or off and a colour, written to the eight LED zones (`docs/hardware.md`, "Stick LEDs").
 - Brightness and volume for both screens, the top one, or the bottom one (`docs/hardware.md`, "Backlights";
   `ThorBottomVolume.java`).

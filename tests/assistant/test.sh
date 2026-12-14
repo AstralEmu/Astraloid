@@ -134,6 +134,31 @@ has "$key" 'KeyEvent.KEYCODE_F24' 'ThorKeyService'
 has "$key" 'public boolean onKeyEvent' 'ThorKeyService'
 has "$key" 'KeyEvent.KEYCODE_APP_SWITCH' 'ThorKeyService (long press opens recents)'
 has "$key" 'INJECT_INPUT_EVENT_MODE_ASYNC' 'ThorKeyService (recents through injection)'
+# Button mode (tk-3533c1): optional, off by default, HOME drives the top panel
+# and BACK the bottom one. The press logic has no platform dependency and runs
+# on the host; the service only feeds it gamepad keys and injects the result.
+command -v javac >/dev/null || die 'a JDK (javac) is required for the button mode test'
+button=$(mktemp -d)
+javac -d "$button" "$app/src/com/thor/assistant/ButtonMode.java" \
+    "$root/tests/assistant/ButtonModeTest.java" || die 'the button mode test does not compile'
+java -cp "$button" com.thor.assistant.ButtonModeTest || die 'the button mode test failed'
+rm -rf "$button"
+for want in \
+    'KeyEvent.KEYCODE_HOME' \
+    'KeyEvent.KEYCODE_BACK' \
+    'InputDevice.SOURCE_GAMEPAD' \
+    'getBoolean(ButtonMode.PREF, false)' \
+    'ThorDisplays.secondary(this)' \
+    'Display.DEFAULT_DISPLAY' \
+    'setDisplayId(' \
+    'ViewConfiguration.getLongPressTimeout()'; do
+    has "$key" "$want" 'ThorKeyService (button mode)'
+done
+has "$js" 'public boolean getButtonMode()' 'ThorJsBridge (button mode)'
+has "$js" 'getBoolean(ButtonMode.PREF, false)' 'ThorJsBridge (button mode off by default)'
+has "$js" 'public void setButtonMode(boolean enabled)' 'ThorJsBridge (button mode)'
+has "$app/ui/src/App.tsx" 'bridge()?.setButtonMode(' 'App.tsx (button mode toggle)'
+has "$app/ui/src/App.tsx" 'b.getButtonMode()' 'App.tsx (button mode state)'
 has "$app/AndroidManifest.xml" 'android.permission.INJECT_EVENTS' 'manifest (recents injection)'
 has "$app/permissions/privapp-permissions-thor-assistant.xml" 'android.permission.INJECT_EVENTS' 'privapp allowlist'
 has "$app/AndroidManifest.xml" 'android.permission.REBOOT' 'manifest'
@@ -290,7 +315,7 @@ done
 ui=$app/ui/src/App.tsx
 src=$app/src/com/thor/assistant
 for title in 'Controller Style' 'Trigger Mode' 'FPS' 'Display Mode' 'Volume' \
-    'Brightness' 'Focus Lock' 'Ambient Light' 'Theme'; do
+    'Brightness' 'Focus Lock' 'Ambient Light' 'Button Mode' 'Theme'; do
     grep -Eq ">$title<|^ *$title$" "$ui" || die "module UI section is missing: $title"
 done
 for label in 'label="Both" value={vBoth}' 'label="Top" value={vTop}' \
