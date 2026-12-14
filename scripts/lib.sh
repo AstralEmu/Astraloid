@@ -124,6 +124,9 @@ restore_launcher() { # <tree>
     [ -e "$1/packages/apps/Launcher3/.git" ] || return 0
     git -C "$1/packages/apps/Launcher3" checkout -q -- . \
         || die "cannot restore packages/apps/Launcher3"
+    # Files a patch created are untracked, and checkout leaves them: the next apply would stop.
+    git -C "$1/packages/apps/Launcher3" clean -q -f -d \
+        || die "cannot remove the files added to packages/apps/Launcher3"
 }
 
 # The launcher has no hook to add a menu entry or to hide a component from outside, so its

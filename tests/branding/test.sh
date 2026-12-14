@@ -251,6 +251,16 @@ done
     [ "$(cat "$launcher/menu")" = choice ] || die 'the launcher patch was not applied'
     restore_launcher "$tmp/launch"
     [ -z "$(git -C "$launcher" status --porcelain)" ] || die 'restore_launcher left changes behind'
+    # A patch that creates a file: the runner tree persists between runs, so the second build
+    # finds it (run 49415041006: "already exists in working directory"), also after the patch
+    # that created it was renamed or dropped.
+    printf -- '--- /dev/null\n+++ b/panel\n@@ -0,0 +1 @@\n+routing\n' > "$patches/zz-new-file.patch"
+    patch_launcher "$tmp/launchrepo" "$tmp/launch"
+    patch_launcher "$tmp/launchrepo" "$tmp/launch"
+    [ "$(cat "$launcher/panel")" = routing ] || die 'the file-creating launcher patch was not applied'
+    rm "$patches/zz-new-file.patch"
+    restore_launcher "$tmp/launch"
+    [ -z "$(git -C "$launcher" status --porcelain)" ] || die 'restore_launcher left a created file behind'
     printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-other\n+choice\n' > "$patches/screen-choice.patch"
     if (patch_launcher "$tmp/launchrepo" "$tmp/launch") 2>/dev/null; then die 'a stale launcher patch was accepted'; fi
     has "$root/scripts/in-container.sh" 'restore_launcher /tree' 'sync restores the launcher'
