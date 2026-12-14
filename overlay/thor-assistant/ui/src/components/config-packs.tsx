@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { t, tState } from '@/lib/i18n'
 
 type Segment =
@@ -64,6 +65,7 @@ export default function ConfigPacksView() {
   const [list, setList] = useState<PackStatus[]>(readStatus)
   const [open, setOpen] = useState<string | null>(null)
   const [detail, setDetail] = useState<PackDetail | null>(null)
+  const [auto, setAuto] = useState(() => bridge()?.getConfigPackAuto() ?? true)
 
   const load = useCallback(() => {
     setList(readStatus())
@@ -97,7 +99,8 @@ export default function ConfigPacksView() {
     for (const file of detail.files) {
       for (const segment of file.segments) {
         if ('same' in segment) continue
-        if (segment.side !== 'pack') bridge()?.setConfigPackHunk(open, file.dest, segment.change, 'pack')
+        if (segment.side !== 'pack')
+          bridge()?.setConfigPackHunk(open, file.dest, segment.change, 'pack')
       }
     }
     bridge()?.applyConfigPack(open)
@@ -226,6 +229,19 @@ export default function ConfigPacksView() {
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">{t('pack.intro')}</p>
+      <label className="flex items-center gap-2 text-xs text-foreground">
+        <Checkbox
+          checked={auto}
+          onCheckedChange={(checked: boolean) => {
+            setAuto(checked)
+            bridge()?.setConfigPackAuto(checked)
+          }}
+        />
+        <span>
+          {t('pack.auto')}
+          <span className="block text-[10px] text-muted-foreground">{t('pack.autoHint')}</span>
+        </span>
+      </label>
       <div className="flex-1 overflow-y-auto">
         {list.length === 0 && <p className="text-xs text-muted-foreground">{t('pack.empty')}</p>}
         {list.map((pack) => (
