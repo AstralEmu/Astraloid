@@ -270,10 +270,20 @@ has "$app/src/com/thor/assistant/LayoutMerge.java" 'public static List<MappingEn
 # applies the profile the user picked.
 lacks "$app/ui/src/App.tsx" 'saveLayout(pkg, json)' 'App.tsx (a slot save must not overwrite the default profile)'
 has "$app/ui/src/App.tsx" 'bridge()?.setActiveLayout(pkg, currentSlot)' 'App.tsx (the saved slot becomes the game profile)'
-has "$app/ui/src/App.tsx" 'bridge()?.setActiveLayout(pkg, slot)' 'App.tsx (the picked slot becomes the game profile)'
+# Only the check mark changes the game profile (tk-bdf9b4): browsing the menu
+# and then cancelling must keep the last validated one.
+lacks "$app/ui/src/App.tsx" 'setActiveLayout(pkg, slot)' 'App.tsx (picking a profile must not validate it)'
+has "$app/ui/src/App.tsx" 'bridge()?.getActiveLayout(pkg)' 'App.tsx (the editor opens on the validated profile)'
+has "$app/ui/src/App.tsx" 'bridge()?.renameProfile(pkg, currentSlot' 'App.tsx (rename)'
+has "$app/ui/src/App.tsx" 'bridge()?.deleteProfile(pkg, currentSlot)' 'App.tsx (delete)'
+has "$app/ui/src/App.tsx" 'aria-label="Rename profile"' 'App.tsx (icon-only rename)'
+has "$app/ui/src/App.tsx" "'Confirm delete' : 'Delete profile'" 'App.tsx (icon-only delete)'
 has "$js" 'public boolean setActiveLayout(String pkg, String slot)' 'ThorJsBridge'
-has "$eng" 'readProfileFile(currentPkg)' 'ThorMappingEngine (the active profile is loaded)'
-has "$eng" 'pkg + ".slot"' 'ThorMappingEngine (profile pointer file)'
+has "$js" 'public String getActiveLayout(String pkg)' 'ThorJsBridge'
+has "$js" 'public boolean renameProfile(String pkg, String from, String to)' 'ThorJsBridge'
+has "$js" 'public boolean deleteProfile(String pkg, String slot)' 'ThorJsBridge'
+has "$eng" 'profiles().readActive(currentPkg)' 'ThorMappingEngine (the active profile is loaded)'
+has "$app/src/com/thor/assistant/LayoutProfiles.java" 'pkg + ".slot"' 'LayoutProfiles (profile pointer file)'
 lacks "$eng" '1080' 'ThorMappingEngine'
 lacks "$eng" '1920' 'ThorMappingEngine'
 has "$js" 'public int getDisplayWidth()' 'ThorJsBridge'

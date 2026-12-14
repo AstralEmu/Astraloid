@@ -124,7 +124,7 @@ public class ThorMappingEngine {
 
     /** Reload the layout for currentPkg without checking equality (used after save). */
     public synchronized void reloadCurrentPkg() {
-        String json = readProfileFile(currentPkg);
+        String json = profiles().readActive(currentPkg);
         List<MappingEntry> perApp = json != null ? parseLayoutJson(json) : null;
         boolean normDpad = json != null ? parseNormDpad(json) : true;
         /* The per-game profile and the controller style are both real layouts:
@@ -200,72 +200,32 @@ public class ThorMappingEngine {
         return dir;
     }
 
-    /* ---- Layout profiles (tk-c1fb85) ---- */
+    /* ---- Layout profiles (tk-c1fb85, tk-bdf9b4) ---- */
 
-    /** File holding the profile a game applies; "default" is <pkg>.json itself. */
-    private File slotFile(String pkg) {
-        return new File(layoutDir(), pkg + ".slot");
+    private LayoutProfiles profiles() {
+        return new LayoutProfiles(layoutDir());
     }
 
-    private String readSlot(String pkg) {
-        File f = slotFile(pkg);
-        if (!f.exists()) return "default";
-        try {
-            StringBuilder sb = new StringBuilder();
-            BufferedReader r = new BufferedReader(new FileReader(f));
-            String line;
-            while ((line = r.readLine()) != null) sb.append(line.trim());
-            r.close();
-            return sb.length() == 0 ? "default" : sb.toString();
-        } catch (Exception e) {
-            Log.w(TAG, "readSlot " + pkg, e);
-            return "default";
-        }
+    public synchronized String getActiveSlot(String pkg) {
+        return profiles().active(pkg);
     }
 
-    /** Record the profile a game applies; "default" removes the pointer file. */
+    /** Record the profile a game applies. */
     public synchronized boolean saveActiveSlot(String pkg, String slot) {
-        try {
-            File f = slotFile(pkg);
-            if (slot == null || slot.isEmpty() || "default".equals(slot)) {
-                f.delete();
-            } else {
-                java.io.FileWriter w = new java.io.FileWriter(f);
-                w.write(slot);
-                w.close();
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "saveActiveSlot " + pkg, e);
-            return false;
-        }
-        if (pkg != null && pkg.equals(currentPkg)) reloadCurrentPkg();
-        return true;
+        return reloadIfCurrent(pkg, profiles().setActive(pkg, slot));
     }
 
-    /** The active profile's layout: <pkg>--<slot>.json, else <pkg>.json. */
-    private String readProfileFile(String pkg) {
-        String slot = readSlot(pkg);
-        if (!"default".equals(slot)) {
-            String json = readLayoutFile(pkg + "--" + slot);
-            if (json != null) return json;
-        }
-        return readLayoutFile(pkg);
+    public synchronized boolean renameProfile(String pkg, String from, String to) {
+        return reloadIfCurrent(pkg, profiles().rename(pkg, from, to));
     }
 
-    private String readLayoutFile(String pkg) {
-        File f = new File(layoutDir(), pkg + ".json");
-        if (!f.exists()) return null;
-        try {
-            StringBuilder sb = new StringBuilder();
-            BufferedReader r = new BufferedReader(new FileReader(f));
-            String line;
-            while ((line = r.readLine()) != null) sb.append(line);
-            r.close();
-            return sb.toString();
-        } catch (Exception e) {
-            Log.w(TAG, "readLayoutFile " + pkg, e);
-            return null;
-        }
+    public synchronized boolean deleteProfile(String pkg, String slot) {
+        return reloadIfCurrent(pkg, profiles().delete(pkg, slot));
+    }
+
+    private boolean reloadIfCurrent(String pkg, boolean changed) {
+        if (changed && pkg.equals(currentPkg)) reloadCurrentPkg();
+        return changed;
     }
 
     private boolean parseNormDpad(String json) {
@@ -287,10 +247,6 @@ public class ThorMappingEngine {
             Log.w(TAG, "saveLayoutFile " + pkg, e);
             return false;
         }
-    }
-
-    public boolean deleteLayoutFile(String pkg) {
-        return new File(layoutDir(), pkg + ".json").delete();
     }
 
     /** Returns JSON object mapping pkg → layout JSON, for the JS getLayouts() call. */
