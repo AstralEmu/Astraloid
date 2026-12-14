@@ -105,6 +105,13 @@ has "$root/.github/workflows/build.yml" 'scripts/ota-feed.sh' 'build.yml (feed s
 has "$root/.github/workflows/build.yml" 'actions/upload-pages-artifact@' 'build.yml (feed upload)'
 has "$root/.github/workflows/build.yml" 'actions/deploy-pages@' 'build.yml (feed publication)'
 has "$root/.github/workflows/build.yml" 'scripts/ota-feed.sh release-assets' 'build.yml (feed of the published assets)'
+# The feed names an asset of the tag the release job publishes, and its "version" stays the
+# LineageOS one read from the built zip: the Astraloid version must never reach that field.
+has "$root/.github/workflows/build.yml" "releases/download/\${{ env.TAG }}/" 'build.yml (feed URL of the published tag)'
+has "$root/.github/workflows/build.yml" "lineage=\${zips[0]#dist/lineage-}" 'build.yml (LineageOS version read from the zip name)'
+has "$root/.github/workflows/build.yml" \
+    "scripts/ota-feed.sh release-assets \"\$BASE\" feed \"\${lineage%%-*}\"" \
+    'build.yml (feed gets the LineageOS version, not the Astraloid one)'
 # A property that is not ro.* holds at most 91 characters.
 uri=$(sed -n 's/^ *lineage\.updater\.uri=//p' "$root/overlay/product.mk")
 ((${#uri} <= 91)) || die "lineage.updater.uri is longer than an Android property value"

@@ -275,10 +275,19 @@ grep -Fq "release-publish.sh publish release-assets \"\$TAG\" \"\$MODE\" \"\$GIT
     || die "the release job does not publish the planned release"
 grep -Fq "(github.event_name == 'push' && github.ref == 'refs/heads/main') ||" "$wf" \
     || die "a push to main does not publish"
+grep -Fq "github.event_name == 'schedule' ||" "$wf" \
+    || die "the monthly schedule does not publish"
+# A test-signed build is never published, and a publication never runs without its ROM build.
+grep -Fq "inputs.signing == 'release'" "$wf" || die "a test-signed dispatch could publish"
+grep -Fq "grep -qx 'signing=release' dist/build-info.txt" "$wf" \
+    || die "the release job does not verify the release signing"
+grep -Eq '^    needs: rom$' "$wf" || die "the release job does not wait for the ROM build"
 grep -Fq 'scripts/rom-needed.sh' "$wf" || die "markdown-only pushes are not detected"
 grep -Fq "needs.scope.outputs.rom == 'true'" "$wf" || die "the ROM job ignores the detection"
 grep -Fq "needs: [test, lint, scope]" "$wf" || die "the ROM job no longer waits for tests and lint"
 [[ $(cat "$root/version-major") =~ ^[1-9][0-9]*$ ]] || die "version-major does not hold a major version"
+git -C "$root" ls-files --error-unmatch version-major > /dev/null 2>&1 \
+    || die "version-major is not committed: a CI checkout would have no major version"
 # The runner has no gh CLI: the release steps go through the REST API with curl.
 if grep -Eq -- '(^|[^-[:alnum:]])gh (release|api)' "$wf"; then die "the release job still calls gh"; fi
 # The job is on by default; the variable set to false is the off switch (owner order).
