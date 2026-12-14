@@ -7,7 +7,6 @@ import android.graphics.Color;
 import android.hardware.input.InputManager;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.util.Log;
 import android.view.Display;
 import android.view.InputDevice;
@@ -23,7 +22,6 @@ final class ThorScreenControls implements InputManager.InputDeviceListener {
     private static final String TAG = "ThorScreenControls";
     private static final String KEY_DISPLAY = "display_mode";
     private static final String KEY_FOCUS = "focus_lock";
-    private static final String KEY_FOCUS_BOOT = "focus_lock_boot";
 
     private final Context context;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -40,13 +38,6 @@ final class ThorScreenControls implements InputManager.InputDeviceListener {
 
     /** Re-applies the persisted state at service start. */
     void restore() {
-        // As the module's boot script: every boot locks the input to the top panel.
-        int boot = Settings.Global.getInt(context.getContentResolver(),
-            Settings.Global.BOOT_COUNT, 0);
-        if (prefs().getInt(KEY_FOCUS_BOOT, -1) != boot) {
-            prefs().edit().putInt(KEY_FOCUS_BOOT, boot)
-                .putInt(KEY_FOCUS, ControlValues.FOCUS_TOP).apply();
-        }
         context.getSystemService(InputManager.class).registerInputDeviceListener(this, handler);
         applyFocusLock();
     }
