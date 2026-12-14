@@ -14,6 +14,8 @@ import {
   BulbIcon,
   DarkModeIcon,
   BatteryCharging01Icon,
+  PencilEdit02Icon,
+  Delete02Icon,
 } from '@hugeicons/core-free-icons'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Card, CardContent } from '@/components/ui/card'
@@ -86,7 +88,9 @@ declare global {
       getLayouts(): string
       saveLayout(pkg: string, json: string): boolean
       setActiveLayout(pkg: string, slot: string): boolean
-      deleteLayout(pkg: string): boolean
+      getActiveLayout(pkg: string): string
+      renameProfile(pkg: string, from: string, to: string): boolean
+      deleteProfile(pkg: string, slot: string): boolean
       setMappingEnabled(enabled: boolean): void
       showTopOverlay(pkg: string): void
       hideTopOverlay(): void
@@ -272,6 +276,9 @@ type KeyBind =
       dead: number
     }
 
+// Same rule as LayoutProfiles.java: names are file names and JSON keys.
+const PROFILE_NAME = /^[\p{L}\p{N}][\p{L}\p{N} _.-]{0,23}$/u
+
 // ── MappingCanvas — full-screen overlay on display 0 (top screen) ──────────
 //
 // The root div IS the canvas and fills the full viewport.  No docked toolbar,
@@ -284,7 +291,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   const activeTabRef = useRef<OverlayTab>('touch')
   activeTabRef.current = activeTab
   const [popupOpen, setPopupOpen] = useState(true)
-  const [currentSlot, setCurrentSlot] = useState('default')
+  // Open on the profile last validated with the check mark (tk-bdf9b4).
+  const [currentSlot, setCurrentSlot] = useState(() => bridge()?.getActiveLayout(pkg) || 'default')
+  const [renameTo, setRenameTo] = useState<string | null>(null)
+  const [deleteArmed, setDeleteArmed] = useState(false)
+  const [revision, setRevision] = useState(0)
   const [allSlots, setAllSlots] = useState<string[]>(['default'])
 
   // Touch tab state
@@ -327,13 +338,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     if (!raw) return
     try {
       const all = JSON.parse(raw)
-      const slots: string[] = []
-      if (all[pkg] !== undefined) slots.push('default')
+      const slots: string[] = ['default']
       const prefix = pkg + '--'
       Object.keys(all).forEach((k) => {
         if (k.startsWith(prefix)) slots.push(k.slice(prefix.length))
       })
-      if (slots.length === 0) slots.push('default')
       setAllSlots(slots)
     } catch {
       /* ignore */
@@ -346,6 +355,8 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     setPlaced([])
     setRemaps([])
     setBinds([])
+    setNormDpad(true)
+    setMouseSpeed(10)
     const raw = bridge()?.getLayouts()
     if (!raw) return
     try {
@@ -444,14 +455,50 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     } catch {
       /* ignore malformed */
     }
-  }, [ready, currentSlot]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, currentSlot, revision]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Choosing a slot chooses the profile the game applies. Saving a slot no
-  // longer copies itself into pkg.json, which is the default profile's own file
-  // (tk-c1fb85).
+  // Picking a profile only shows it: the check mark alone changes the one the
+  // game applies (tk-bdf9b4).
   const selectSlot = (slot: string) => {
+    setDeleteArmed(false)
     setCurrentSlot(slot)
-    bridge()?.setActiveLayout(pkg, slot)
+  }
+
+  // A profile created in the menu has no file until it is validated.
+  const isSaved = (slot: string) => {
+    try {
+      return JSON.parse(bridge()?.getLayouts() ?? '{}')[pkg + '--' + slot] !== undefined
+    } catch {
+      return false
+    }
+  }
+
+  const applyRename = () => {
+    const name = renameTo?.trim() ?? ''
+    if (name !== currentSlot) {
+      if (!PROFILE_NAME.test(name) || name === 'default' || allSlots.includes(name)) return
+      if (isSaved(currentSlot) && !bridge()?.renameProfile(pkg, currentSlot, name)) return
+      setAllSlots((prev) => prev.map((s) => (s === currentSlot ? name : s)))
+      setCurrentSlot(name)
+    }
+    setRenameTo(null)
+  }
+
+  // Two taps: the first arms, the second deletes. "default" always stays; only
+  // its mappings are cleared.
+  const handleDelete = () => {
+    if (!deleteArmed) {
+      setDeleteArmed(true)
+      return
+    }
+    setDeleteArmed(false)
+    if (!bridge()?.deleteProfile(pkg, currentSlot)) return
+    if (currentSlot === 'default') {
+      setRevision((n) => n + 1)
+      return
+    }
+    setAllSlots((prev) => prev.filter((s) => s !== currentSlot))
+    setCurrentSlot(bridge()?.getActiveLayout(pkg) || 'default')
   }
 
   // Native pad polling — when popup open, physical buttons trigger palette actions
@@ -865,6 +912,47 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           )
         })}
 
+      {/* ── Rename field: at the top, clear of the soft keyboard ── */}
+      {renameTo !== null && (
+        <form
+          data-ui=""
+          className="absolute top-4 left-4 right-4 rounded-xl z-[70] flex gap-1.5 p-2"
+          style={{ background: 'hsl(220,13%,10%)', border: '1px solid hsl(220,10%,22%)' }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onSubmit={(e) => {
+            e.preventDefault()
+            applyRename()
+          }}
+        >
+          <input
+            aria-label="Profile name"
+            autoFocus
+            maxLength={24}
+            value={renameTo}
+            onChange={(e) => setRenameTo(e.target.value)}
+            className="flex-1 min-w-0 h-8 rounded border bg-transparent px-2 text-sm font-mono text-white"
+            style={{ borderColor: 'hsl(220,10%,28%)' }}
+          />
+          <button
+            type="button"
+            aria-label="Cancel rename"
+            className="size-8 shrink-0 rounded border text-xs"
+            style={{ borderColor: 'hsl(220,10%,28%)', color: 'hsl(220,10%,55%)' }}
+            onClick={() => setRenameTo(null)}
+          >
+            ✕
+          </button>
+          <button
+            type="submit"
+            aria-label="Apply name"
+            className="size-8 shrink-0 rounded text-xs font-semibold"
+            style={{ background: C_TEAL, color: 'white' }}
+          >
+            ✓
+          </button>
+        </form>
+      )}
+
       {/* ── Floating action button (shown only when popup closed) ── */}
       {!popupOpen && (
         <button
@@ -913,7 +1001,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             className="pt-2.5 pb-3 flex flex-col gap-2"
             style={{ paddingLeft: 12, paddingRight: 12 }}
           >
-            {/* Single row: [pkg▼] | [Touch][Remap][Keys] | [✕][✓] */}
+            {/* Single row: [pkg▼][rename][delete] | [Touch][Remap][Keys] | [✕][✓] */}
             <div className="flex items-center gap-1.5">
               {/* Layout slot selector — shadcn DropdownMenu, no native Android dialog */}
               <DropdownMenu>
@@ -947,6 +1035,30 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              <button
+                aria-label="Rename profile"
+                className="size-7 shrink-0 rounded border flex items-center justify-center disabled:opacity-40"
+                style={{ borderColor: 'hsl(220,10%,28%)', color: 'hsl(220,10%,55%)' }}
+                disabled={currentSlot === 'default'}
+                onClick={() => {
+                  setDeleteArmed(false)
+                  setRenameTo(currentSlot)
+                }}
+              >
+                <HugeiconsIcon icon={PencilEdit02Icon} size={14} />
+              </button>
+              <button
+                aria-label={deleteArmed ? 'Confirm delete' : 'Delete profile'}
+                className="size-7 shrink-0 rounded border flex items-center justify-center"
+                style={
+                  deleteArmed
+                    ? { background: '#dc2626', borderColor: '#dc2626', color: 'white' }
+                    : { borderColor: 'hsl(220,10%,28%)', color: 'hsl(220,10%,55%)' }
+                }
+                onClick={handleDelete}
+              >
+                <HugeiconsIcon icon={Delete02Icon} size={14} />
+              </button>
               <div className="w-px h-5 shrink-0" style={{ background: 'hsl(220,10%,28%)' }} />
               {/* Tabs */}
               {(['touch', 'remap', 'keyboard'] as const).map((tab) => (

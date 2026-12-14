@@ -549,11 +549,24 @@ public class ThorJsBridge {
         return mappingEngine.saveActiveSlot(pkg, slot);
     }
 
-    /** Remove the layout for pkg; returns true if it existed. */
+    /** The validated mapping profile of pkg (tk-bdf9b4). */
     @JavascriptInterface
-    public boolean deleteLayout(String pkg) {
-        if (mappingEngine == null || pkg == null) return false;
-        return mappingEngine.deleteLayoutFile(pkg);
+    public String getActiveLayout(String pkg) {
+        if (mappingEngine == null || pkg == null) return "default";
+        return mappingEngine.getActiveSlot(pkg);
+    }
+
+    @JavascriptInterface
+    public boolean renameProfile(String pkg, String from, String to) {
+        if (mappingEngine == null || pkg == null || from == null || to == null) return false;
+        return mappingEngine.renameProfile(pkg, from, to);
+    }
+
+    /** Delete a named profile, or clear the default one. */
+    @JavascriptInterface
+    public boolean deleteProfile(String pkg, String slot) {
+        if (mappingEngine == null || pkg == null || slot == null) return false;
+        return mappingEngine.deleteProfile(pkg, slot);
     }
 
     /**

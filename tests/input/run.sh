@@ -51,6 +51,12 @@ javac -Xlint:all -Werror -d "$work/java" \
     "$root/tests/input/LayoutMergeTest.java"
 java -cp "$work/java" com.thor.assistant.LayoutMergeTest
 
+echo "[host] mapping profiles (active, rename, delete)"
+javac -Xlint:all -Werror -d "$work/java" \
+    "$root/overlay/thor-assistant/src/com/thor/assistant/LayoutProfiles.java" \
+    "$root/tests/input/LayoutProfilesTest.java"
+java -cp "$work/java" com.thor.assistant.LayoutProfilesTest
+
 echo "[host] panel control values"
 javac -d "$work/java" \
     "$root/overlay/thor-assistant/src/com/thor/assistant/ControlValues.java" \
