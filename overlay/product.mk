@@ -37,6 +37,7 @@ $(call inherit-product, vendor/extra/module-parity/product.mk)
 
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.astraloid.version=$(ASTRALOID_VERSION) \
+    ro.astraloid.release=$(ASTRALOID_RELEASE_VERSION) \
     lineage.updater.uri=https://astralemu.github.io/Astraloid/api/v2/devices/{device}/builds
 
 # The Updater (packages/apps/Updater, DeviceInfoUtils.PROP_UPDATER_URI) replaces

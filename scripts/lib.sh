@@ -290,6 +290,27 @@ patch_vold() { # <repository> <tree>
         || die "the vold filesystem patch no longer applies: regenerate overlay/vold/vold-mount-btrfs-ntfs3.patch from the synced tree"
 }
 
+# Undo the Updater patch, for the same reason as restore_recovery: repo sync refuses to
+# update a project with local changes. Only the files the patch writes are restored.
+restore_updater() { # <repository> <tree>
+    restore_patched_files "$2/packages/apps/Updater" "$1"/overlay/updater/*.patch
+}
+
+# The Updater shows the release text of the feed and the Astraloid version instead of the
+# LineageOS one, which no overlay can reach inside the code: its sources are patched at build
+# time, like the framework's. Undone before a sync; one that no longer applies stops the build.
+patch_updater() { # <repository> <tree>
+    local repository=$1 tree=$2 base=$2/packages/apps/Updater patches=$1/overlay/updater patch
+    [ -e "$base/.git" ] || die "packages/apps/Updater is missing from $tree: the sync did not complete"
+    restore_updater "$repository" "$tree"
+    set -- "$patches"/*.patch
+    [ -e "$1" ] || die "no Updater patch in $patches"
+    for patch in "$@"; do
+        git -C "$base" apply "$patch" \
+            || die "the Updater patch $patch no longer applies: regenerate it from the synced tree"
+    done
+}
+
 # Print name, path and revision of every <project> of a manifest, as TSV.
 manifest_projects() { # <manifest.xml>
     python3 - "$1" <<'PY'

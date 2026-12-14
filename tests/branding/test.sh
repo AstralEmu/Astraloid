@@ -363,4 +363,154 @@ for id in launch_on_top_screen launch_on_bottom_screen; do
 done
 # The tap path decides the screen of a plain launch: the patch must not touch it.
 ! grep -q 'views/ActivityContext' "$b/launcher/screen-choice.patch" || die 'the launcher patch must not force launch targets'
+# The Updater app (tk-2645e6): a static overlay on org.lineageos.updater carrying the Astraloid
+# palette, the mark of the update card, the launcher icon and every LineageOS string the user
+# can read, plus the build-time patch that gives the app the release text and its own version.
+u=$b/updater
+overlay_patch=$root/overlay/updater/updater.patch
+has "$b/product.mk" 'AstraloidUpdaterOverlay' 'product fragment'
+has "$u/Android.bp" 'name: "AstraloidUpdaterOverlay"' 'updater Android.bp'
+has "$u/Android.bp" 'system_ext_specific: true' 'updater Android.bp (same partition as the app)'
+python3 -I - "$u" "$root/scripts/wizard-colors.py" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+A = "{http://schemas.android.com/apk/res/android}"
+u, wizard = sys.argv[1:]
+root = ET.parse(u + "/AndroidManifest.xml").getroot()
+assert root.get("package") == "org.astraloid.overlay.updater", root.get("package")
+(overlay,) = root.findall("overlay")
+assert overlay.get(A + "targetPackage") == "org.lineageos.updater", overlay.get(A + "targetPackage")
+assert overlay.get(A + "isStatic") == "true"
+assert int(overlay.get(A + "priority")) >= 300, overlay.get(A + "priority")
+
+# One source of truth for the brand: the midnight blue and the logo yellow of the recovery
+# branding and the setup wizard, not a copy of them.
+text = open(wizard, encoding="utf-8").read()
+blue = re.search(r'^BLUE = "(#[0-9A-F]{6})"', text, re.M).group(1)
+yellow = re.search(r'^YELLOW = "(#[0-9A-F]{6})"', text, re.M).group(1)
+
+
+def rgb(value):
+    return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def luminance(value):
+    def channel(c):
+        c /= 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (channel(c) for c in rgb(value))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+config = ET.parse(u + "/res/values/config.xml").getroot()
+colors = {c.get("name"): "".join(c.itertext()).strip() for c in config.findall("color")}
+assert colors["brand_primary"] == blue, colors["brand_primary"]
+assert colors["brand_sheen"] == yellow, colors["brand_sheen"]
+assert colors["on_brand_surface"] == "#FFFFFF", colors["on_brand_surface"]
+# The pattern is the card's lighter tint of the primary, never a foreign hue.
+primary, pattern = rgb(colors["brand_primary"]), rgb(colors["brand_pattern"])
+assert all(lo < hi < 255 for lo, hi in zip(primary, pattern)), colors["brand_pattern"]
+# White on the card stays readable (WCAG AA for normal text needs 4.5:1).
+contrast = (1.05) / (luminance(colors["brand_primary"]) + 0.05)
+assert contrast >= 4.5, contrast
+
+# Every user-visible LineageOS string of the app is replaced, and no other host is introduced.
+strings = {s.get("name"): "".join(s.itertext()).strip()
+           for s in ET.parse(u + "/res/values/strings.xml").getroot().findall("string")}
+expected = {"brand_name", "header_build_version", "list_build_version",
+            "list_build_version_date", "export_path", "header_download_url",
+            "report_issue_url", "menu_changelog_url", "updater_server_url"}
+assert set(strings) == expected, sorted(set(strings) ^ expected)
+shown = dict(strings)
+shown.update({s.get("name"): "".join(s.itertext()).strip() for s in config.findall("string")})
+for name, value in shown.items():
+    assert "Lineage" not in value, "%s still names LineageOS: %s" % (name, value)
+    for url in re.findall(r"https?://[^\s<\"]+", value):
+        assert url.startswith(("https://github.com/AstralEmu/Astraloid",
+                               "https://astralemu.github.io/Astraloid")), (name, url)
+assert strings["brand_name"] == "Astraloid"
+PY
+# The mark the card scales is the converter's output, in the aspect UpdaterCard computes.
+python3 -I "$root/scripts/svg-to-vector.py" --plain --pad-width 2.5 "$b/logo_gris.svg" "$tmp/mark.xml"
+cmp "$tmp/mark.xml" "$u/res/drawable/lineage_mark_tight.xml" \
+    || die "overlay/branding/updater/res/drawable/lineage_mark_tight.xml is stale: run scripts/svg-to-vector.py --plain --pad-width 2.5"
+python3 -I - "$u/res/drawable/lineage_mark_tight.xml" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+A = "{http://schemas.android.com/apk/res/android}"
+root = ET.parse(sys.argv[1]).getroot()
+width = float(root.get(A + "width").removesuffix("dp"))
+height = float(root.get(A + "height").removesuffix("dp"))
+assert abs(width / height - 2.5) < 1e-9, (width, height)
+PY
+# The launcher icon is the Astraloid one, and its ground is the one of the other Astraloid app.
+python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_couleur.svg" "$tmp/updater-foreground.xml"
+cmp "$tmp/updater-foreground.xml" "$u/res/drawable/ic_launcher_foreground.xml" \
+    || die "the Updater launcher icon is stale: run scripts/svg-to-vector.py"
+python3 -I - "$app/res/drawable/ic_launcher_background.xml" "$u/res/drawable/ic_launcher_background.xml" <<'PY'
+import re
+import sys
+
+# The same icon ground as the other Astraloid app: one flat rectangle of its dark colour.
+colours = []
+for path in sys.argv[1:]:
+    text = open(path, encoding="utf-8").read()
+    found = re.findall(r'fillColor="(#[0-9A-Fa-f]{6})"|<solid android:color="(#[0-9A-Fa-f]{6})"', text)
+    colours.append({a or b for a, b in found})
+    assert "rectangle" in text or "rect" in text or "h108" in text, path
+assert colours[0] == colours[1] and len(colours[0]) == 1, colours
+PY
+
+# The build-time patch: a real diff, undone before a sync like the framework's, applied by the build.
+[ -s "$overlay_patch" ] || die "overlay/updater/updater.patch is missing"
+[ "$(head -n 1 "$overlay_patch")" = "diff --git a/app/src/main/java/org/lineageos/updater/data/Update.kt b/app/src/main/java/org/lineageos/updater/data/Update.kt" ] \
+    || die "overlay/updater/updater.patch is not a git diff of the Updater sources"
+[ "$(tail -c 1 "$overlay_patch" | wc -l)" = 1 ] || die "overlay/updater/updater.patch has no final newline"
+for want in 'patch_updater /astraloid /tree' 'restore_updater /astraloid /tree'; do
+    grep -Fq "$want" "$root/scripts/in-container.sh" || die "in-container.sh does not call $want"
+done
+has "$root/scripts/lib.sh" 'overlay/updater/*.patch' 'scripts/lib.sh (restore_updater)'
+has "$overlay_patch" '@SerialName("description") val description: String?' 'the feed description is read'
+has "$overlay_patch" 'val PROP_RELEASE = "ro.astraloid.release"' 'the shown version comes from ro.astraloid.release'
+has "$overlay_patch" 'R.string.list_build_version_branded' 'the update label is built from brand_name'
+# ro.lineage.build.version stays the platform version: the patch never removes or renames it,
+# the shown value falls back to it, and the SDK-level checks of InstallUtils are untouched.
+! grep -Eq '^-.*ro\.lineage\.build\.version' "$overlay_patch" \
+    || die "the patch must not remove or rename ro.lineage.build.version"
+grep -q 'PROP_BUILD_VERSION = "ro.lineage.build.version"' "$overlay_patch" \
+    || die "the patch must keep reading ro.lineage.build.version as the deviceInfo fallback"
+! grep -Eq '^[-+].*(isMajorUpdateAllowed|osSdkLevel <|sdkLevel)' "$overlay_patch" \
+    || die "the patch must not touch the SDK-level install checks"
+check_patch_head "$tree/packages/apps/Updater" "$overlay_patch"
+
+# The synced app, when this host has it: every user-visible LineageOS string of its default
+# resources must be covered by the overlay, so an upstream release that adds one fails here.
+if [ -d "$tree/packages/apps/Updater/app/src/main/res" ]; then
+    python3 -I - "$tree/packages/apps/Updater/app/src/main/res" "$u" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+res, overlay = sys.argv[1:]
+
+
+def shown(path):
+    out = {}
+    for kind in ("string", "color"):
+        for node in ET.parse(path).getroot().findall(kind):
+            out[node.get("name")] = "".join(node.itertext())
+    return out
+
+
+target = shown(res + "/values/strings.xml")
+target.update(shown(res + "/values/config.xml"))
+covered = set(shown(overlay + "/res/values/strings.xml")) | set(
+    shown(overlay + "/res/values/config.xml"))
+left = sorted(n for n, v in target.items() if "LineageOS" in v and n not in covered)
+assert not left, "user-visible LineageOS strings the overlay leaves: %s" % left
+PY
+fi
+
 printf 'branding: ok\n'

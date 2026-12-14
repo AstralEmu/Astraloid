@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: MPL-2.0
+// Static runtime resource overlay on the Updater (org.lineageos.updater): the mark and colours
+// of the update card, the launcher icon, and every user-visible LineageOS string of the app
+// (tk-2645e6). The app has no <overlayable>, so a preinstalled static overlay is the way in.
+runtime_resource_overlay {
+    name: "AstraloidUpdaterOverlay",
+    system_ext_specific: true,
+}

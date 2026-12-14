@@ -2,12 +2,14 @@
 # SPDX-License-Identifier: MPL-2.0
 # Build the OTA feed the LineageOS Updater reads.
 #
-# Usage: ota-feed.sh <release dir> <download base url> <output dir> <LineageOS version>
+# Usage: ota-feed.sh <release dir> <download base url> <output dir> <Astraloid version> [<description file>]
 #   <release dir>        holds the published ROM zip (astraloid-<version>-<date>-<type>-<device>.zip)
 #   <download base url>  where that zip is served, ending with /
 #   <output dir>         receives api/v2/devices/<device>/builds, the path the Updater requests
-#   <LineageOS version>  the "version" of the entry, shown by the Updater beside ro.lineage.*; the
-#                        zip name carries the Astraloid version instead
+#   <Astraloid version>  the "version" of the entry, shown by the Updater as the build it offers
+#                        (v1.x); the zip name carries the same Astraloid version
+#   <description file>   the release text, carried by the entry and shown in the update row
+#                        (absent: the entry carries none and the app shows what it showed before)
 #
 # The Updater deserialises a list of NetworkUpdate objects
 # (packages/apps/Updater/app/src/main/java/org/lineageos/updater/data/source/network/NetworkUpdate.kt):
@@ -22,8 +24,9 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 zip_name_re='^astraloid-([^-]+)-([0-9]{8}(\.[0-9]+)?)-([A-Za-z]+)-([A-Za-z0-9_-]+)\.zip$'
 
 main() {
-    (($# == 4)) || die "usage: ota-feed.sh <release dir> <download base url> <output dir> <LineageOS version>"
-    local src=$1 base=$2 out=$3 version=$4 zip name date type device meta ts patch sdk size sha
+    (($# == 4 || $# == 5)) \
+        || die "usage: ota-feed.sh <release dir> <download base url> <output dir> <Astraloid version> [<description file>]"
+    local src=$1 base=$2 out=$3 version=$4 description_file=${5:-} zip name date type device meta ts patch sdk size sha description=
 
     case $base in
         https://*/) ;;
@@ -42,7 +45,18 @@ main() {
     date=${BASH_REMATCH[2]}
     type=${BASH_REMATCH[4]}
     device=${BASH_REMATCH[5]}
-    [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || die "invalid LineageOS version: $version"
+    zip_version=${BASH_REMATCH[1]}
+    [[ $version =~ ^v?[0-9]+(\.[0-9]+)*$ ]] || die "invalid Astraloid version: $version"
+    # The version of the entry must be the one of the zip it advertises.
+    [ "${version#v}" = "$zip_version" ] \
+        || die "the Astraloid version $version is not the one of $name ($zip_version)"
+    if [ -n "$description_file" ]; then
+        [ -f "$description_file" ] || die "no such description file: $description_file"
+        # The sentinel keeps the file's trailing newlines, which a command substitution drops.
+        description=$(cat -- "$description_file" && printf x) \
+            || die "cannot read $description_file"
+        description=${description%x}
+    fi
 
     meta=$(unzip -p "$zip" META-INF/com/android/metadata 2>/dev/null) \
         || die "cannot read META-INF/com/android/metadata from $name"
@@ -61,17 +75,20 @@ main() {
     mkdir -p "$out/api/v2/devices/$device"
     local target=$out/api/v2/devices/$device/builds
     python3 -I - "$target" "$device" "$version" "$type" "$ts" "$sdk" "$patch" "$size" "$sha" \
-        "$base$name" "$name" "$date" <<'PY'
+        "$base$name" "$name" "$date" "$description" <<'PY'
 import json
 import sys
 import time
 
-target, device, version, reltype, ts, sdk, patch, size, sha, url, name, date = sys.argv[1:]
+target, device, version, reltype, ts, sdk, patch, size, sha, url, name, date, description = sys.argv[1:]
 stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(ts)))
 entry = {
     "datetime": int(ts),
     "type": reltype,
     "version": version,
+    # The release text the Updater shows in the update row (tk-2645e6); left out when absent,
+    # so an entry without one reads exactly as before.
+    **({"description": description} if description else {}),
     "files": [{
         "filename": name,
         "os_patch_level": patch,

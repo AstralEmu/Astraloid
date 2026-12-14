@@ -115,7 +115,7 @@ def fresh():
 
 
 if method == "GET" and path == api + "/releases":
-    done([{k: r[k] for k in ("id", "tag_name", "draft")} for r in releases])
+    done([{k: r.get(k) for k in ("id", "tag_name", "draft", "body")} for r in releases])
 if method == "GET" and path.startswith(api + "/git/matching-refs/tags/"):
     prefix = path.rsplit("/", 1)[1]
     done([{"ref": "refs/tags/" + t} for t in tags if t.startswith(prefix)])
@@ -169,45 +169,81 @@ releases = {r["tag_name"]: r for r in state["releases"]}
 print(eval(sys.argv[2]))' "$GH_STATE" "$1"; }
 assets() { q "' '.join(sorted(a['name'] for a in releases['$1']['assets']))"; }
 digest_of() { q "[a['digest'] for a in releases['$1']['assets'] if a['name'] == '$2']"; }
+# The release text is built from the commits: a throwaway repository stands in for ours.
+git init -q "$tmp/relrepo"
+relcommit() { # <message>: prints the new commit
+    echo "$1" >> "$tmp/relrepo/log"
+    git -C "$tmp/relrepo" add log
+    git -C "$tmp/relrepo" -c user.name=t -c user.email=t@example.invalid commit -q -m "$1"
+    git -C "$tmp/relrepo" rev-parse HEAD
+}
+c1=$(relcommit "first change")
+c2=$(relcommit "second change")
+publish_in_repo() { ( cd "$tmp/relrepo" && PATH=$tmp/bin:$PATH "$publish" "$@" ); }
 n=0
-MODE='' TAG='' VERSION='' STAMP=''
+MODE='' TAG='' VERSION='' STAMP='' PREVIOUS=''
 run_release() { # <commit> <date> <run number>: what the release job does with a fresh build
     n=$((n + 1))
     make_build "$tmp/p$n" "$2"
-    PATH=$tmp/bin:$PATH "$publish" plan "$1" "$tmp/p$n" "$3" > "$tmp/plan"
+    publish_in_repo plan "$1" "$tmp/p$n" "$3" > "$tmp/plan"
     # shellcheck disable=SC1091
     source "$tmp/plan"
     "$stage" "$tmp/p$n" "$tmp/ps$n" "$VERSION" "$STAMP" > /dev/null
-    PATH=$tmp/bin:$PATH "$publish" publish "$tmp/ps$n" "$TAG" "$MODE" "$1" > /dev/null
+    publish_in_repo publish "$tmp/ps$n" "$TAG" "$MODE" "$1" "$PREVIOUS" > /dev/null
 }
 images='boot.img dtbo.img recovery.img vbmeta.img vendor_boot.img'
-run_release c1 20260801 1
+run_release "$c1" 20260801 1
 [ "$MODE $TAG $VERSION" = "new v1.0 1.0" ] || die "first release: $MODE $TAG $VERSION"
 [ "$(assets v1.0)" = "$(zip_of 20260801) $images" ] || die "first release assets: $(assets v1.0)"
 [ "$(q "releases['v1.0']['name']")" = 'Astraloid v1.0 (2026-08-01)' ] || die "release title"
-[ "$(q "releases['v1.0']['draft'], releases['v1.0']['target_commitish']")" = "(False, 'c1')" ] \
+[ "$(q "releases['v1.0']['draft'], releases['v1.0']['target_commitish']")" = "(False, '$c1')" ] \
     || die "the release is not published on its commit"
+# The release text is the commit subjects since the previous release, then the footer the plan
+# reads back; the first release says how many commits it shows.
+# The build of $c1 is the first one, so everything reachable from it is shown: one commit here.
+[ "$(q "releases['v1.0']['body'].splitlines()[0]")" = "Changes of this first Astraloid release (the last 1 commits):" ] \
+    || die "first release text: $(q "releases['v1.0']['body']")"
+[[ $(q "releases['v1.0']['body']") == *"* first change"* ]] \
+    || die "the commit subjects are missing from the release text: $(q "releases['v1.0']['body']")"
+[ "$(q "releases['v1.0']['body'].rstrip().splitlines()[-1]")" = "<!-- astraloid-release commit=$c1 -->" ] \
+    || die "the release text carries no machine-readable footer"
+# The plan reads the commit back from that footer: a rebuild of the same commit appends, and the
+# tag is not resolved through the API at all.
+PATH=$tmp/bin:$PATH publish_in_repo plan-version "$c1" > "$tmp/pv"
+grep -qx 'MODE=append' "$tmp/pv" || die "the plan did not read the commit from the release text: $(cat "$tmp/pv")"
+grep -qx "TAG=v1.0" "$tmp/pv" || die "plan-version tag: $(cat "$tmp/pv")"
+grep -qx "PREVIOUS=v1.0" "$tmp/pv" || die "plan-version previous: $(cat "$tmp/pv")"
+PATH=$tmp/bin:$PATH publish_in_repo plan-version "$c2" > "$tmp/pv"
+grep -qx 'MODE=new' "$tmp/pv" || die "a new commit must open a release: $(cat "$tmp/pv")"
+grep -qx "TAG=v1.1" "$tmp/pv" || die "plan-version next tag: $(cat "$tmp/pv")"
+# The text of a later build is what changed since the release that precedes it, nothing older.
+PATH=$tmp/bin:$PATH publish_in_repo describe "$c2" v1.0 > "$tmp/next-body"
+grep -qx 'Changes since v1.0:' "$tmp/next-body" || die "the new text has no header: $(cat "$tmp/next-body")"
+grep -qx '\* second change' "$tmp/next-body" || die "the new text misses the new commit: $(cat "$tmp/next-body")"
+if grep -q 'first change' "$tmp/next-body"; then die "the text repeats an older commit"; fi
+[ "$(tail -n 1 "$tmp/next-body")" = "<!-- astraloid-release commit=$c2 -->" ] \
+    || die "the new text carries no machine-readable footer: $(cat "$tmp/next-body")"
 # Rebuilds of the same commit add their zip only; the first build and 4 newest zips stay.
 run=1
 for d in 20260901 20261001 20261101 20261201 20261301; do
     run=$((run + 1))
-    run_release c1 "$d" "$run"
+    run_release "$c1" "$d" "$run"
     [ "$MODE $TAG" = "append v1.0" ] || die "rebuild: $MODE $TAG"
 done
 want="$(zip_of 20260801) $(zip_of 20261001) $(zip_of 20261101) $(zip_of 20261201) $(zip_of 20261301) $images"
 [ "$(assets v1.0)" = "$want" ] || die "retention: $(assets v1.0)"
 # A rerun of the same job replaces its zip and deletes nothing more.
-PATH=$tmp/bin:$PATH "$publish" publish "$tmp/ps$n" v1.0 append c1 > /dev/null
+( cd "$tmp/relrepo" && PATH=$tmp/bin:$PATH "$publish" publish "$tmp/ps$n" v1.0 append "$c1" - ) > /dev/null
 [ "$(assets v1.0)" = "$want" ] || die "a rerun changed the asset list"
 [ "$(assets astraloid)" = 20261213-boot.img ] || die "the old channel release was touched"
 # A new commit opens the next minor; a failed publication stays a draft and is filled again.
-if (GH_FAIL_UPLOAD=dtbo.img; export GH_FAIL_UPLOAD; run_release c2 20261302 7) 2> "$tmp/err"; then
+if (GH_FAIL_UPLOAD=dtbo.img; export GH_FAIL_UPLOAD; run_release "$c2" 20261302 7) 2> "$tmp/err"; then
     die "a failed upload passed"
 fi
 grep -q 'cannot upload dtbo.img' "$tmp/err" || die "failed upload: $(cat "$tmp/err")"
 [ "$(q "releases['v1.1']['draft']")" = True ] || die "a partial release was published"
 n=$((n + 1))
-run_release c2 20261302 7
+run_release "$c2" 20261302 7
 [ "$MODE $TAG" = "new v1.1" ] || die "new commit: $MODE $TAG"
 [ "$(q "[r['tag_name'] for r in state['releases']].count('v1.1'), releases['v1.1']['draft']")" = "(1, False)" ] \
     || die "the draft was not reused"
@@ -216,19 +252,20 @@ next_zip=astraloid-1.1-20261302-UNOFFICIAL-odin2thor.zip
 [ "$(assets v1.0)" = "$want" ] || die "a new release changed the previous one"
 # A same-day rebuild never replaces the zip of the first build.
 first=$(digest_of v1.1 "$next_zip")
-run_release c2 20261302 8
+run_release "$c2" 20261302 8
 [ "$MODE $STAMP" = "append 20261302.8" ] || die "same-day rebuild: $MODE $STAMP"
 [ "$(digest_of v1.1 "$next_zip")" = "$first" ] || die "the first zip changed"
 [[ $(assets v1.1) == *20261302.8-* ]] || die "the same-day rebuild is missing"
 # A new major starts at minor 0.
 echo 2 > "$ASTRALOID_MAJOR_FILE"
-run_release c2 20261303 9
+run_release "$c2" 20261303 9
 [ "$MODE $TAG" = "new v2.0" ] || die "new major: $MODE $TAG"
 echo zero > "$ASTRALOID_MAJOR_FILE"
-expect_failure "bad major" "positive integer" env PATH="$tmp/bin:$PATH" "$publish" plan c2 "$tmp/p$n" 1
+expect_failure "bad major" "positive integer" publish_in_repo plan "$c2" "$tmp/p$n" 1
 printf '{"last": 0, "tags": {}, "releases": []}' > "$tmp/empty.json"
 expect_failure "unknown release" "does not exist" env PATH="$tmp/bin:$PATH" GH_STATE="$tmp/empty.json" \
-    "$publish" publish "$tmp/ps1" v1.0 append c1
+    bash -c 'cd "$1" && shift && exec "$@"' _ "$tmp/relrepo" "$publish" \
+    publish "$tmp/ps1" v1.0 append "$c1" -
 # Assets are uploaded to uploads.github.com: the same path on api.github.com answers 404
 # (run 49118981453).
 grep -Eq -- '-X POST .*https://uploads.github.com/repos/AstralEmu/Astraloid/releases/[0-9]+/assets\?name=' "$GH_LOG" \
@@ -281,6 +318,25 @@ grep -Fq "github.event_name == 'schedule' ||" "$wf" \
 grep -Fq "inputs.signing == 'release'" "$wf" || die "a test-signed dispatch could publish"
 grep -Fq "grep -qx 'signing=release' dist/build-info.txt" "$wf" \
     || die "the release job does not verify the release signing"
+# The release text, the guard against a divergent tag and the feed's inputs.
+grep -Fq "scripts/release-publish.sh plan-version \"\$GITHUB_SHA\"" "$wf" \
+    || die "the ROM job does not resolve the release version it bakes"
+grep -Fq 'ASTRALOID_RELEASE_VERSION=' "$wf" || die "the ROM job passes no release version to the build"
+grep -Fq 'release=%s' "$wf" || die "build-info.txt does not record the baked release"
+grep -Fq 'the build baked release=' "$wf" || die "the release job does not refuse a tag the build did not bake"
+grep -Fq 'release-publish.sh describe' "$wf" || die "the release job builds no release text"
+# shellcheck disable=SC2016  # the searched text is literal, never expanded here
+grep -Fq '"$RUNNER_TEMP/release-body.md"' "$wf" || die "the release text does not reach the feed and the release"
+# shellcheck disable=SC2016  # the searched text is literal, never expanded here
+grep -Fq 'publish release-assets "$TAG" "$MODE" "$GITHUB_SHA" "$PREVIOUS"' "$wf" \
+    || die "the publication does not get the previous tag"
+# shellcheck disable=SC2016  # make syntax, matched literally
+grep -Fq 'ro.astraloid.release=$(ASTRALOID_RELEASE_VERSION)' "$root/overlay/product.mk" \
+    || die "the product does not carry the Astraloid release version"
+grep -Fq 'ASTRALOID_RELEASE_VERSION=' "$root/astraloid" \
+    || die "the entry point does not pass the release version into the container"
+grep -Fq 'ro\.astraloid\.release=' "$root/scripts/in-container.sh" \
+    || die "the build does not verify the baked release version"
 grep -Eq '^    needs: rom$' "$wf" || die "the release job does not wait for the ROM build"
 grep -Fq 'scripts/rom-needed.sh' "$wf" || die "markdown-only pushes are not detected"
 grep -Fq "needs.scope.outputs.rom == 'true'" "$wf" || die "the ROM job ignores the detection"
