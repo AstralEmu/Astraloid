@@ -151,9 +151,8 @@ do_build() {
     fi
     # The Updater shows this release version (ro.astraloid.release); the release job refuses to
     # publish a tag other than the one baked here, so a build that lost it stops now.
-    if [ -n "${ASTRALOID_RELEASE_VERSION:-}" ] \
-        && ! grep -qx "ro\.astraloid\.release=$ASTRALOID_RELEASE_VERSION" <<< "$product_props"; then
-        die "ro.astraloid.release is not $ASTRALOID_RELEASE_VERSION in PRODUCT_PRODUCT_PROPERTIES"
+    if [ -n "${ASTRALOID_RELEASE_VERSION:-}" ]; then
+        verify_release_property "$product_props" "$ASTRALOID_RELEASE_VERSION"
     fi
     m -j"$jobs" bacon
 }
