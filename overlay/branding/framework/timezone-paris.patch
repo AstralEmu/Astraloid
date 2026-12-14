@@ -1,16 +1,3 @@
-packages/SettingsLib/res/xml/timezones.xml | 1 +
- 1 file changed, 1 insertion(+)
-
---- Changes ---
-
-packages/SettingsLib/res/xml/timezones.xml
-  @@ -33,6 +33,7 @@
-  +    <timezone id="Europe/Paris"></timezone>
-       <timezone id="Europe/Madrid"></timezone>
-       <timezone id="Europe/Sarajevo"></timezone>
-       <timezone id="Europe/Warsaw"></timezone>
-  +1 -0
-
 diff --git a/packages/SettingsLib/res/xml/timezones.xml b/packages/SettingsLib/res/xml/timezones.xml
 --- a/packages/SettingsLib/res/xml/timezones.xml
 +++ b/packages/SettingsLib/res/xml/timezones.xml
@@ -18,7 +5,68 @@ diff --git a/packages/SettingsLib/res/xml/timezones.xml b/packages/SettingsLib/r
      <timezone id="Europe/Amsterdam"></timezone>
      <timezone id="Europe/Belgrade"></timezone>
      <timezone id="Europe/Brussels"></timezone>
-+    <timezone id="Europe/Paris"></timezone>
++    <timezone id="Europe/Paris" display_label="Paris"></timezone>
      <timezone id="Europe/Madrid"></timezone>
      <timezone id="Europe/Sarajevo"></timezone>
      <timezone id="Europe/Warsaw"></timezone>
+diff --git a/packages/SettingsLib/src/com/android/settingslib/datetime/ZoneGetter.java b/packages/SettingsLib/src/com/android/settingslib/datetime/ZoneGetter.java
+--- a/packages/SettingsLib/src/com/android/settingslib/datetime/ZoneGetter.java
++++ b/packages/SettingsLib/src/com/android/settingslib/datetime/ZoneGetter.java
+@@ -171,7 +171,13 @@
+         return map;
+     }
+ 
+-    private static List<String> readTimezonesToDisplay(Context context) {
++    /**
++     * Reads the zone ids of timezones.xml, in order. A zone may also carry a display_label
++     * attribute, recorded in {@code displayLabels}; a zone without it keeps the display
++     * name heuristic of {@link #getTimeZoneDisplayName}.
++     */
++    private static List<String> readTimezonesToDisplay(Context context,
++            Map<String, String> displayLabels) {
+         List<String> olsonIds = new ArrayList<String>();
+         try (XmlResourceParser xrp = context.getResources().getXml(R.xml.timezones)) {
+             while (xrp.next() != XmlResourceParser.START_TAG) {
+@@ -186,8 +192,12 @@
+                     xrp.next();
+                 }
+                 if (xrp.getName().equals(XMLTAG_TIMEZONE)) {
+-                    String olsonId = xrp.getAttributeValue(0);
++                    String olsonId = xrp.getAttributeValue(null, KEY_ID);
+                     olsonIds.add(olsonId);
++                    String displayLabel = xrp.getAttributeValue(null, KEY_DISPLAY_LABEL);
++                    if (displayLabel != null) {
++                        displayLabels.put(olsonId, displayLabel);
++                    }
+                 }
+                 while (xrp.getEventType() != XmlResourceParser.END_TAG) {
+                     xrp.next();
+@@ -227,6 +237,10 @@
+     private static CharSequence getTimeZoneDisplayName(Locale locale, ZoneGetterData data,
+             TimeZoneNames timeZoneNames, boolean useExemplarLocationForLocalNames, TimeZone tz,
+             String olsonId) {
++        final String displayLabel = data.displayLabels.get(olsonId);
++        if (displayLabel != null) {
++            return displayLabel;
++        }
+         final Date now = new Date();
+         final boolean isLocalZoneId = data.localZoneIds.contains(olsonId);
+         final boolean preferLongName = isLocalZoneId && !useExemplarLocationForLocalNames;
+@@ -394,13 +408,16 @@
+         public final CharSequence[] gmtOffsetTexts;
+         public final TimeZone[] timeZones;
+         public final Set<String> localZoneIds;
++        public final Map<String, String> displayLabels;
+         public final int zoneCount;
+ 
+         public ZoneGetterData(Context context) {
+             final Locale locale = context.getResources().getConfiguration().locale;
+             final TimeZoneFormat tzFormatter = TimeZoneFormat.getInstance(locale);
+             final Date now = new Date();
+-            final List<String> olsonIdsToDisplayList = readTimezonesToDisplay(context);
++            displayLabels = new HashMap<>();
++            final List<String> olsonIdsToDisplayList =
++                    readTimezonesToDisplay(context, displayLabels);
+ 
+             // Load all the data needed to display time zones
+             zoneCount = olsonIdsToDisplayList.size();
