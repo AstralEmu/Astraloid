@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 // Obtainium's defaults, as the Magisk module proved them (service.sh:8-36):
 // the list is grouped by category, checks daily, and the welcome screens are
-// already seen. The module's installer-identity keys are not shipped: this ROM
-// has neither root nor Shizuku, so Obtainium keeps its default installer.
+// already seen. Installs go through the preinstalled Shizuku service, without a
+// system confirmation, and declare the Play Store as installer, as the module.
 
 cc_binary {
     name: "astraloid-obtainium-prefs",

@@ -895,8 +895,12 @@ for want in 'flutter.categories' 'name="flutter.groupBy">category' \
     'name="flutter.firstRun" value="false"' 'name="flutter.googleVerificationWarningShown"'; do
     has "$prefs/obtainium-prefs.xml" "$want" "obtainium-prefs.xml"
 done
-lacks "$prefs/obtainium-prefs.xml" 'installMethod' "obtainium-prefs.xml (no root installer)"
-lacks "$prefs/obtainium-prefs.xml" 'rootPretendToBeGooglePlay' "obtainium-prefs.xml (no installer identity)"
+# Silent installs through the preinstalled Shizuku service, declared as the Play Store.
+has "$prefs/obtainium-prefs.xml" '<string name="flutter.installMethod">shizuku</string>' \
+    "obtainium-prefs.xml (Shizuku installer)"
+has "$prefs/obtainium-prefs.xml" '<boolean name="flutter.shizukuPretendToBeGooglePlay" value="true" />' \
+    "obtainium-prefs.xml (installer identity)"
+lacks "$prefs/obtainium-prefs.xml" 'rootPretendToBeGooglePlay' "obtainium-prefs.xml (no root on this ROM)"
 has "$prefs/obtainium-prefs.c" 'packages.list' "obtainium-prefs.c (UID from the package list)"
 has "$prefs/obtainium-prefs.c" 'getfilecon' "obtainium-prefs.c (data directory context)"
 has "$prefs/obtainium-prefs.c" 'setfscreatecon' "obtainium-prefs.c (creation context)"
