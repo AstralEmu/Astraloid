@@ -38,8 +38,22 @@ has "$ime" 'android.permission.WRITE_SETTINGS' 'preinstalled apps get WRITE_SETT
 has "$ime" 'suggestions_strip_pin_key' 'the button is in the keyboard strip'
 has "$ime" 'privileged: true' 'the settings provider only lets privileged apps write an unregistered system setting'
 has "$fw" 'WindowManagerInternal.SETTING_IME_PINNED_TO_SECONDARY_DISPLAY' 'both services observe the one setting name'
+has "$fw" '&& !(mDisplayId == mWmService.mPinnedImeDisplayId' \
+    'a re-pin: the pinned display, which has no input target of its own, is not told to hide'
+has "$fw" 'controlTarget.getWindow() == null' 'a re-pin: the empty control target of the pinned display hides nothing'
 has "$fw" 'reportImeRequestToPinnedHost' 'the hosting display is told when the field asks for the keyboard'
-for patch in "$fw" "$ime"; do
+# A keyboard on the bottom panel copies the focused field above its keys (tk-06cd10): only on a
+# secondary built-in panel, never for the floating keyboard, and NO_EXTRACT_UI does not hide it.
+mirror=$b/latinime/mirror-field-secondary-display.patch
+has "$mirror" 'display.getDisplayId() != Display.DEFAULT_DISPLAY' 'only off the default display'
+has "$mirror" 'DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN' 'only a built-in panel'
+has "$mirror" 'editorInfo.inputType == InputType.TYPE_NULL' 'a field that takes no text has no copy'
+has "$mirror" 'mIsFloatingKeyboardEnabled' 'the floating keyboard leaves the screen visible'
+has "$mirror" 'android.R.style.Theme_DeviceDefault_DayNight' 'the copy follows the light and dark theme'
+has "$mirror" 'android.R.attr.colorBackground' 'its background is a theme attribute'
+! grep -qE '^\+.*(#[0-9a-fA-F]{6}|0x[0-9a-fA-F]{8}|Color\.(WHITE|BLACK|GRAY))' "$mirror" || die 'the copy hardcodes a colour'
+has "$mirror" 'public void onUpdateExtractingVisibility' 'NO_EXTRACT_UI does not hide the copy'
+for patch in "$fw" "$ime" "$mirror"; do
     [ "$(tail -c 1 "$patch" | wc -l)" = 1 ] || die "$patch has no final newline"
 done
 
@@ -86,4 +100,5 @@ check_patch_head() { # <project> <patch>
 }
 check_patch_head "$tree/frameworks/base" "$fw"
 check_patch_head "$tree/packages/inputmethods/LatinIME" "$ime"
+check_patch_head "$tree/packages/inputmethods/LatinIME" "$mirror"
 printf 'ime-pin: ok\n'
