@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   CpuIcon,
@@ -42,6 +42,7 @@ declare global {
   interface Window {
     ThorBridge?: {
       getCpuTempC(): number
+      getStatusBarInset(): number
       getCpuFreqHz(): number
       getCpuUsagePct(): number
       getGpuBusyPct(): number
@@ -1317,7 +1318,19 @@ const FOCUS_LOCK_REV: Record<string, number> = { auto: 0, top: 1, bottom: 2 }
 
 // ── Main app (bottom-screen panel) ────────────────────────────────────────────
 
+// Room the system status bar takes at the top of the panel, 0 while it is hidden.
+const readStatusBarInset = () => window.ThorBridge?.getStatusBarInset() ?? 0
+const watchStatusBarInset = (changed: () => void) => {
+  window.addEventListener('statusBarInset', changed)
+  return () => window.removeEventListener('statusBarInset', changed)
+}
+
 function MainApp() {
+  const statusBarInset = useSyncExternalStore(
+    watchStatusBarInset,
+    readStatusBarInset,
+    readStatusBarInset,
+  )
   const [ctrl, setCtrl] = useState('nintendo')
   const [trig, setTrig] = useState('normal')
   const [fps, setFps] = useState('60Hz')
@@ -1551,15 +1564,21 @@ function MainApp() {
   ]
 
   return (
-    <div className="w-screen h-screen bg-background flex flex-col overflow-hidden">
+    <div
+      className="w-screen h-screen bg-background flex flex-col overflow-hidden"
+      style={{ paddingTop: statusBarInset }}
+    >
       <div className="flex-1 flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-1.5 border-b border-border shrink-0">
-          <span className="text-sm font-semibold font-mono text-foreground">{time}</span>
-          <div className="flex items-center gap-1 text-sm font-mono text-muted-foreground">
-            <HugeiconsIcon icon={BatteryCharging01Icon} size={18} color="currentColor" />
-            <span>{battery.level > 0 ? `${battery.level}%` : '—'}</span>
+        {/* The status bar already shows the time and the battery. */}
+        {statusBarInset === 0 && (
+          <div className="flex items-center justify-between px-5 py-1.5 border-b border-border shrink-0">
+            <span className="text-sm font-semibold font-mono text-foreground">{time}</span>
+            <div className="flex items-center gap-1 text-sm font-mono text-muted-foreground">
+              <HugeiconsIcon icon={BatteryCharging01Icon} size={18} color="currentColor" />
+              <span>{battery.level > 0 ? `${battery.level}%` : '—'}</span>
+            </div>
           </div>
-        </div>
+        )}
 
         <Tabs
           value={activeTab}
@@ -1823,7 +1842,7 @@ function MainApp() {
       {ledOpen && (
         <div
           className="fixed inset-0 z-50 flex flex-col justify-end"
-          style={{ background: 'rgba(0,0,0,0.6)' }}
+          style={{ background: 'rgba(0,0,0,0.6)', paddingTop: statusBarInset }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setLedOpen(false)
           }}
