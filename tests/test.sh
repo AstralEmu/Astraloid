@@ -255,7 +255,7 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/devloop/*.sh "$root"/tests/release/*.sh "$root"/tests/image/*.sh \
         "$root"/tests/docs/*.sh "$root"/tests/kernel/*.sh "$root"/tests/vold/*.sh \
         "$root"/tests/backup/*.sh \
-        "$root"/tests/branding/*.sh "$root"/tests/performance/*.sh \
+        "$root"/tests/branding/*.sh "$root"/tests/ime-pin/*.sh "$root"/tests/performance/*.sh \
         "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh \
         "$root"/tests/prune/*.sh "$root"/tests/shizuku/*.sh
 fi
@@ -294,6 +294,9 @@ bash "$root/tests/ota/test.sh"
 
 # Boot animation and launcher icon (L28).
 bash "$root/tests/branding/test.sh"
+
+# Keyboard pin button and the framework side (tk-ba0999).
+bash "$root/tests/ime-pin/test.sh"
 
 # Built product tree checked against the overlay (L26).
 bash "$root/tests/image/test.sh"
