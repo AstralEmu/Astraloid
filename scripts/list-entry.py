@@ -6,7 +6,10 @@ The entry carries no version: Obtainium resolves the latest stable release itsel
 on the device. An entry of the same id (from the emulation pack) is replaced.
 
 The source is a GitHub owner/name, or the https://gitlab.com/ URL of a project.
-An optional regular expression selects one APK among those of a release.
+An optional regular expression selects one APK among those of a release, and an
+optional note is shown with the app in Obtainium. A last argument "release" is for
+an APK whose version name does not follow the release tag: Obtainium then records
+the tag it installed instead of comparing it with the installed version name.
 """
 
 import json
@@ -32,11 +35,19 @@ def source(repo: str) -> tuple[str, str, str]:
 
 
 def entry(
-    app_id: str, repo: str, name: str, category: str, apk_filter: str = ""
+    app_id: str,
+    repo: str,
+    name: str,
+    category: str,
+    apk_filter: str = "",
+    about: str = "",
+    track: str = "",
 ) -> dict[str, object]:
     if not APP_ID.fullmatch(app_id):
         raise ValueError(f"unsafe app id: {app_id!r}")
     provider, url, author = source(repo)
+    if track not in ("", "release"):
+        raise ValueError(f"unknown version tracking: {track!r}")
     try:
         re.compile(apk_filter)
     except re.error as error:
@@ -57,7 +68,7 @@ def entry(
         "trackOnly": False,
         "versionExtractionRegEx": "",
         "matchGroupToUse": "",
-        "versionDetection": True,
+        "versionDetection": track != "release",
         "releaseDateAsVersion": False,
         "useVersionCodeAsOSVersion": False,
         "apkFilterRegEx": apk_filter,
@@ -69,7 +80,7 @@ def entry(
         "allowInsecure": False,
         "exemptFromBackgroundUpdates": False,
         "skipUpdateNotifications": False,
-        "about": "",
+        "about": about,
         "refreshBeforeDownload": True,
         "includeZips": False,
         "zippedApkFilterRegEx": "",
@@ -98,9 +109,9 @@ def entry(
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) not in (6, 7):
+    if len(argv) not in (6, 7, 8, 9):
         sys.stderr.write(
-            f"usage: {os.path.basename(argv[0])} <directory> <app id> <owner/name|gitlab URL> <name> <category> [APK regex]\n"
+            f"usage: {os.path.basename(argv[0])} <directory> <app id> <owner/name|gitlab URL> <name> <category> [APK regex] [note] [release]\n"
         )
         return 2
     directory, app_id, repo, name, category = argv[1:6]

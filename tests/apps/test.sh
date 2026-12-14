@@ -37,6 +37,7 @@ for var in OBTAINIUM_REPO OBTAINIUM_ASSET_PATTERN OBTAINIUM_LICENSE_PATH \
     PACK_REPO PACK_ASSET_PATTERN PACK_LICENSE_PATH \
     ARGOSY_REPO ARGOSY_ASSET_PATTERN ARGOSY_APP_ID \
     AURORA_STORE_URL AURORA_STORE_APP_ID AURORA_DROID_URL AURORA_DROID_APP_ID \
+    MICROG_GMS_URL MICROG_GMS_APP_ID MICROG_COMPANION_URL MICROG_COMPANION_APP_ID \
     SHIZUKU_REPO SHIZUKU_ASSET_PATTERN SHIZUKU_LICENSE_PATH SHIZUKU_NATIVE_LIBS; do
     has "$sources" "$var=" "apps.sources"
 done
@@ -160,9 +161,12 @@ if grep -Rin -e 'cocoon' "$apps"; then
     die "Cocoon must not be bundled in overlay/apps"
 fi
 
-# The old module installed the APK through the Play Store installer; the
-# overlay must not contain that command or package name.
-if grep -RIn -e 'com.android.vending' -e 'pm install' "$apps"; then
+# The old module installed the APK through the Play Store installer with `pm install`:
+# the overlay must not contain that command. The Play Store package name appears only
+# as the id of the microG Companion entry the owner asked for (tk-fc9de3).
+if grep -RIn -e 'pm install' "$apps" ||
+    grep -RIn -e 'com.android.vending' "$apps" |
+    grep -v ':MICROG_COMPANION_APP_ID=com\.android\.vending$'; then
     die "the old installer spoofing must not be reproduced"
 fi
 
@@ -528,6 +532,14 @@ for pair in com.aurora.store:AuroraStore com.aurora.adroid:auroradroid; do
     has "$aurora_entry" '"overrideSource": "GitLab"' "the ${pair%:*} entry"
     has "$aurora_entry" '"categories": ["Utilities"]' "the ${pair%:*} entry"
 done
+for id in com.google.android.gms com.android.vending; do
+    microg_entry=$tmp/dest/apps/$id.json
+    [ -f "$microg_entry" ] || die "the fetch did not list $id"
+    has "$microg_entry" '"url": "https://github.com/microg/GmsCore"' "the $id entry"
+    has "$microg_entry" 'Do not install if Google apps were added by hand.' "the $id entry"
+done
+has "$tmp/dest/apps/com.android.vending.json" '\"versionDetection\": false' \
+    "the companion entry (version tracked by release tag)"
 offer=$tmp/dest/obtainium-source-offer.txt
 [ -s "$offer" ] || die "the source offer was not generated"
 for want in "$tag" "https://github.com/ImranR98/Obtainium/tree/$tag" \

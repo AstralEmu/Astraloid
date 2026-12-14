@@ -43,6 +43,26 @@ AURORA_DROID_APP_ID=com.aurora.adroid
 AURORA_DROID_APP_NAME='Aurora Droid'
 AURORA_DROID_CATEGORY=Utilities
 
+# microG is listed like Aurora, never preinstalled: installing it is the user's
+# choice, and it conflicts with Google apps added by hand. The two APKs carry the
+# real package ids (fake signature built into LineageOS, debuggable builds only).
+# The filters take the official builds, not the -hw ones or the .asc files.
+MICROG_GMS_URL=microg/GmsCore
+MICROG_GMS_APK_FILTER='^com\.google\.android\.gms-[0-9]+\.apk$'
+MICROG_GMS_APP_ID=com.google.android.gms
+MICROG_GMS_APP_NAME='microG Services'
+MICROG_GMS_CATEGORY=Utilities
+MICROG_GMS_ABOUT='Optional microG. Do not install if Google apps were added by hand.'
+MICROG_COMPANION_URL=microg/GmsCore
+MICROG_COMPANION_APK_FILTER='^com\.android\.vending-[0-9]+\.apk$'
+MICROG_COMPANION_APP_ID=com.android.vending
+MICROG_COMPANION_APP_NAME='microG Companion'
+MICROG_COMPANION_CATEGORY=Utilities
+# The companion's version name never matches the GmsCore release tag: compared, it
+# would be reinstalled at every update check.
+MICROG_COMPANION_TRACK=release
+MICROG_COMPANION_ABOUT='Optional microG Companion. Do not install if Google apps were added by hand.'
+
 # Shizuku (thedjchi fork) is the ROM's privileged-ADB service: its server runs as
 # the shell user from an init service and apps reach it through binder. The fork
 # publishes one universal APK per release under an asset named after the tag; the

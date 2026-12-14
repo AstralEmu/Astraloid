@@ -67,6 +67,21 @@ def test_bad_source_or_filter_is_refused(
     assert not out.exists()
 
 
+def test_note_is_shown_with_the_app(script: Callable[[str], Any], tmp_path: Path) -> None:
+    argv = ["list-entry.py", str(tmp_path), "a.b", "owner/name", "N", "C", "", "Optional."]
+    assert script("list-entry.py").main(argv) == 0
+    data = json.loads((tmp_path / "a.b.json").read_text(encoding="utf-8"))
+    assert json.loads(data["additionalSettings"])["about"] == "Optional."
+
+
+def test_version_tracked_by_release_tag(script: Callable[[str], Any], tmp_path: Path) -> None:
+    argv = ["list-entry.py", str(tmp_path), "a.b", "owner/name", "N", "C", "", "", "release"]
+    assert script("list-entry.py").main(argv) == 0
+    data = json.loads((tmp_path / "a.b.json").read_text(encoding="utf-8"))
+    assert json.loads(data["additionalSettings"])["versionDetection"] is False
+    assert script("list-entry.py").main([*argv[:-1], "tag"]) == 1
+
+
 def test_unwritable_directory(script: Callable[[str], Any], tmp_path: Path) -> None:
     blocker = tmp_path / "file"
     blocker.write_text("", encoding="utf-8")

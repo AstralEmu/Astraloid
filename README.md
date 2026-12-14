@@ -142,7 +142,7 @@ once at first boot without a prompt (`overlay/apps/applist`); the wizard ends by
 keeps its own signature. Versions are never written by hand: `resolve-apps.sh` takes the latest release, and a
 download whose checksum does not match fails the build (`docs/apps.md`, `docs/Technique-Rolling-Release.md`).
 Cocoon is deliberately not bundled, its repository has no license. The Argosy launcher (`rommapp/argosy-launcher`) is added to the Obtainium list
-from `overlay/apps/apps.sources`, as are Aurora Store and Aurora Droid from their gitlab.com releases (nothing shipped), and Obtainium's notification permission is granted by
+from `overlay/apps/apps.sources`, as are Aurora Store and Aurora Droid from their gitlab.com releases, and optional microG (Services and Companion, never preinstalled) from github.com/microg (nothing of them shipped), and Obtainium's notification permission is granted by
 `overlay/apps/default-permissions-obtainium.xml` (`docs/apps.md`, tk-b4a0ab). Status: built, not yet verified on device.
 
 Shizuku (the thedjchi fork, Apache-2.0) is preinstalled and active with no setup: an init service starts its
