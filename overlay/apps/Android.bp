@@ -187,3 +187,13 @@ prebuilt_etc {
     filename_from_src: true,
     sub_dir: "licenses/shizuku",
 }
+
+// Config packs (tk-98547f): the mirror repositories Thor Assistant resolves.
+// Data only: the app reads it, no URL or version is compiled in.
+prebuilt_etc {
+    name: "config-packs-sources",
+    src: "config-packs.sources",
+    filename_from_src: true,
+    sub_dir: "astraloid",
+    product_specific: true,
+}

@@ -336,8 +336,91 @@ lacks "$ui" 'setFanMode' 'App.tsx (the module UI has no fan control)'
 while read -r method; do
     grep -Eq "public [A-Za-z]+(\[\])? $method\(" "$js" \
         || die "the UI calls $method, which the bridge does not implement"
-done < <(grep -oE 'bridge\(\)\?\.[A-Za-z]+|b\.(get|set)[A-Za-z]+' "$ui" \
+done < <(grep -rhoE 'bridge\(\)\?\.[A-Za-z]+|b\.(get|set)[A-Za-z]+' "$app/ui/src" \
     | sed -E 's/.*\.//' | sort -u)
+
+# ── Config packs (tk-98547f) ─────────────────────────────────────────────────
+# Host tests of the resolution, the archive, the three-way merge, the per-file
+# decision and the shared-storage store: the same classes the app runs.
+pack_work=$(mktemp -d "${TMPDIR:-/tmp}/thor-packs.XXXXXX")
+pack_src=$src
+javac -Xlint:all -Werror -J-Dpack.repo="$root" -d "$pack_work" \
+    "$pack_src/Json.java" "$pack_src/PackManifest.java" "$pack_src/PackDiff.java" \
+    "$pack_src/PackMerge.java" "$pack_src/PackApply.java" \
+    "$pack_src/PackArchive.java" "$pack_src/PackSources.java" "$pack_src/PackClient.java" \
+    "$pack_src/PackStore.java" \
+    "$root/tests/assistant/PackManifestTest.java" "$root/tests/assistant/PackDiffTest.java" \
+    "$root/tests/assistant/PackMergeTest.java" "$root/tests/assistant/PackApplyTest.java" \
+    "$root/tests/assistant/PackArchiveTest.java" "$root/tests/assistant/PackStoreTest.java" \
+    "$root/tests/assistant/PackClientTest.java" \
+    || die 'the config pack classes do not compile on the host'
+for pack_test in PackManifestTest PackDiffTest PackMergeTest PackApplyTest PackArchiveTest \
+        PackStoreTest PackClientTest; do
+    java -cp "$pack_work" -Dpack.repo="$root" "com.thor.assistant.$pack_test"
+done
+rm -rf "$pack_work"
+
+# The app resolves the packs and never hardcodes a repository, a URL or a version.
+[ -f "$pack_src/ConfigPacks.java" ] || die 'ConfigPacks.java is missing'
+has "$js" 'configPacks.refresh()' 'ThorJsBridge (packs)'
+has "$js" 'configPacks.apply(id)' 'ThorJsBridge (packs)'
+has "$js" 'configPacks.deny(id)' 'ThorJsBridge (packs)'
+has "$pack_src/ConfigPacks.java" '/product/etc/astraloid/config-packs.sources' 'ConfigPacks (sources file)'
+lacks "$pack_src/ConfigPacks.java" 'github.com/AstralEmu' 'ConfigPacks (no repository in code)'
+lacks "$pack_src/PackClient.java" 'AstralEmu/Astraloid-config-packs' 'PackClient (no repository in code)'
+has "$app/AndroidManifest.xml" 'android.permission.INTERNET' 'manifest (pack download)'
+has "$pack_src/ConfigPacks.java" 'registerCallback(callback)' 'ConfigPacks (install callback)'
+has "$pack_src/ConfigPacks.java" 'onPackageAdded' 'ConfigPacks (auto-apply on install)'
+# The merge keeps three versions per file: base (what the last pack applied,
+# with its digest), ours (on disk), theirs (the new pack).
+has "$pack_src/ConfigPacks.java" 'PackApply.plan(snapshot, ours, wanted)' 'ConfigPacks (three-way plan)'
+has "$pack_src/ConfigPacks.java" 'store.readBase(id, dest, record.sha256)' 'ConfigPacks (base verified by digest)'
+has "$pack_src/ConfigPacks.java" 'store.writeBase(id, entry.dest, result.base)' 'ConfigPacks (base snapshot written)'
+has "$pack_src/ConfigPacks.java" 'PackStore.sha256(result.base)' 'ConfigPacks (only the applied lines become the base)'
+has "$pack_src/PackMerge.java" 'nextBase' 'PackMerge (the next base snapshot)'
+lacks "$pack_src/ConfigPacks.java" 'setHunk' 'ConfigPacks (no per-line choice)'
+
+# Report UI: a read-only report of what the merge did per file (lines kept,
+# updated, added), icon-only apply-all / deny-all, no per-line prompt, and the
+# v1 limit on screen. No colour is written in the component.
+view=$app/ui/src/components/config-packs.tsx
+i18n=$app/ui/src/lib/i18n.ts
+[ -f "$view" ] || die 'the config pack view is missing'
+for want in \
+    "t('pack.applyAll')" "t('pack.denyAll')" "t('pack.kept')" "t('pack.updated')" \
+    "t('pack.added')" "t('pack.limit')" 'text-pack-del' 'text-pack-add' \
+    'applyConfigPack(' 'denyConfigPack(' 'aria-label=' 'tFile(file.status)'; do
+    has "$view" "$want" 'config-packs.tsx'
+done
+lacks "$view" 'setConfigPackHunk' 'config-packs.tsx (no per-line choice)'
+lacks "$view" "segment" 'config-packs.tsx (no line segments on screen)'
+lacks "$view" 'side-by-side' 'config-packs.tsx (read-only report)'
+if grep -nE '#[0-9a-fA-F]{3,8}|hsl\(' "$view"; then
+    die 'config-packs.tsx writes a colour instead of a theme token'
+fi
+has "$app/ui/src/index.css" '--color-pack-add: var(--pack-add);' 'index.css (theme token)'
+has "$app/ui/src/index.css" '--color-pack-del: var(--pack-del);' 'index.css (theme token)'
+has "$i18n" "'pack.applyAll':" 'i18n (English key)'
+has "$i18n" "'pack.file.large':" 'i18n (too-large outcome)'
+has "$i18n" 'Tout appliquer' 'i18n (French)'
+python3 - "$i18n" "$view" <<'PY'
+import sys
+for path in sys.argv[1:]:
+    data = open(path, 'rb').read()
+    try:
+        data.decode('ascii')
+    except UnicodeDecodeError:
+        raise SystemExit(path + ': accented characters must use \\uXXXX escapes')
+PY
+
+# The docs state the format, the conflict choice and the v1 limit.
+packs_doc=$root/docs/Technique-Config-Packs.md
+[ -f "$packs_doc" ] || die 'docs/Technique-Config-Packs.md is missing'
+for want in 'pack.json' 'config-packs.sources' 'SHA-256' 'shared storage' \
+    '/data/data' 'out of scope' 'LauncherApps' 'three-way' 'base snapshot' \
+    'tests/assistant/PackManifestTest.java'; do
+    has "$packs_doc" "$want" 'docs/Technique-Config-Packs.md'
+done
 
 # Display mode: black window per disabled panel, backlight off, AYN restore.
 screens=$src/ThorScreenControls.java

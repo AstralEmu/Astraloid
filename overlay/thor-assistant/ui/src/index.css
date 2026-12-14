@@ -27,6 +27,10 @@
   --ring: hsl(192, 8%, 64%);
   --radius: 0.625rem;
   --primary-vivid: hsl(176, 100%, 23%);
+  /* Config pack diff (tk-98547f): the lines a pack replaces and the lines it
+     adds, on the normal themed text. */
+  --pack-add: hsl(145, 63%, 38%);
+  --pack-del: hsl(0, 72%, 48%);
 }
 
 .dark {
@@ -50,6 +54,8 @@
   --ring: hsl(191, 9%, 44%);
   --primary-vivid: hsl(174, 100%, 37%);
   --primary-vivid-fg: hsl(179, 92%, 10%);
+  --pack-add: hsl(145, 60%, 55%);
+  --pack-del: hsl(0, 80%, 66%);
 }
 
 @theme inline {
@@ -57,6 +63,8 @@
   --font-heading: 'Geist Mono Variable', monospace;
   --font-mono: 'Geist Mono Variable', monospace;
   --color-primary-vivid: var(--primary-vivid);
+  --color-pack-add: var(--pack-add);
+  --color-pack-del: var(--pack-del);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);

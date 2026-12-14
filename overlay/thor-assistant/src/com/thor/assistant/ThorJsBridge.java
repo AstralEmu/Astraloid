@@ -20,6 +20,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 
 public class ThorJsBridge {
 
@@ -56,6 +57,7 @@ public class ThorJsBridge {
 
     private ThorMappingEngine mappingEngine;
     private ThorTopOverlay    topOverlay;
+    private ConfigPacks       configPacks;
     private final ThorScreenControls screens;
     private final ThorBottomVolume  bottomVolume;
     private volatile String   overlayTargetPkg = null;
@@ -69,6 +71,52 @@ public class ThorJsBridge {
 
     public void setMappingEngine(ThorMappingEngine engine) { this.mappingEngine = engine; }
     public void setTopOverlay(ThorTopOverlay overlay)      { this.topOverlay    = overlay; }
+    public void setConfigPacks(ConfigPacks packs)          { this.configPacks   = packs; }
+
+    // ── Config packs (tk-98547f) ─────────────────────────────────────────────
+    // The React side reads the per-file report of the three-way merge and
+    // applies or denies the whole pack; no line is chosen by hand.
+
+    @JavascriptInterface
+    public String getConfigPacks() {
+        return configPacks == null ? "[]" : configPacks.statusJson();
+    }
+
+    @JavascriptInterface
+    public String getConfigPack(String id) {
+        return configPacks == null ? "{}" : configPacks.detailJson(id);
+    }
+
+    @JavascriptInterface
+    public boolean refreshConfigPacks() {
+        return configPacks != null && configPacks.refresh();
+    }
+
+    @JavascriptInterface
+    public boolean applyConfigPack(String id) {
+        return configPacks != null && configPacks.apply(id);
+    }
+
+    @JavascriptInterface
+    public boolean denyConfigPack(String id) {
+        return configPacks != null && configPacks.deny(id);
+    }
+
+    @JavascriptInterface
+    public boolean getConfigPackAuto() {
+        return configPacks == null || configPacks.autoApply();
+    }
+
+    @JavascriptInterface
+    public void setConfigPackAuto(boolean enabled) {
+        if (configPacks != null) configPacks.setAutoApply(enabled);
+    }
+
+    /** BCP-47 tag of the device locale, for the UI dictionary (fr/en). */
+    @JavascriptInterface
+    public String getLanguage() {
+        return Locale.getDefault().toLanguageTag();
+    }
 
     // ── Hardware ─────────────────────────────────────────────────────────────
 

@@ -19,6 +19,7 @@ PRODUCT_PACKAGES += \
     shizuku_librish \
     shizuku_libshizuku \
     astraloid-shizuku \
+    config-packs-sources \
     default-permissions-shizuku \
     privapp-permissions-shizuku \
     Shizuku-LICENSE \
