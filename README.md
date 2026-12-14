@@ -126,7 +126,12 @@ of radius 4 px on every real panel, and returns to (0, 0) on shutdown, with no n
 
 - Long press on a launcher offers "Top screen" and "Bottom screen" for the app; a tap still launches on the touched
   screen (`overlay/branding/launcher/screen-choice.patch`, `docs/Technique-Displays.md`). Built, not yet verified
-  on device; moving an already running task is not covered.
+  on device.
+- Recents open on the top screen only and list the tasks of both screens; each card offers "Move to top screen" or
+  "Move to bottom screen", which reparents the running task to the other screen instead of restarting it, and the
+  AYN hold opens that same list from either screen
+  (`overlay/branding/launcher/recents-both-panels.patch`, `docs/Technique-Displays.md`). Built, not yet verified
+  on device.
 - The default wallpaper is centred on the bottom screen (`overlay/branding/framework/wallpaper-offset.patch`,
   `docs/branding.md`). Verified on the console in ROM `c02e22c`: `dumpsys window wallpaper`
   reports `mWallpaperX=0.5` on display 1 and the logo sits at the panel centre.
