@@ -1,0 +1,384 @@
+--- a/quickstep/res/values/strings.xml
++++ b/quickstep/res/values/strings.xml
+@@ -28,6 +28,10 @@
+     <string name="recent_task_option_freeform">Freeform</string>
+     <!-- Title and content description for an option to enter desktop windowing mode for a given app -->
+     <string name="recent_task_option_desktop">Desktop</string>
++    <!-- Recents menu entry: send the running app to the upper panel. [CHAR_LIMIT=30] -->
++    <string name="move_to_top_screen">Move to top screen</string>
++    <!-- Recents menu entry: send the running app to the lower panel. [CHAR_LIMIT=30] -->
++    <string name="move_to_bottom_screen">Move to bottom screen</string>
+     <string name="recent_split_task_option_desktop">Desktop for %1$s</string>
+     <!-- Title and content description for an option to move app to external display. -->
+     <string name="recent_task_option_external_display">Move to external display</string>
+--- a/quickstep/res/values-fr/strings.xml
++++ b/quickstep/res/values-fr/strings.xml
+@@ -189,0 +190,2 @@
++    <string name="move_to_top_screen">Envoyer sur l\u2019\u00e9cran du haut</string>
++    <string name="move_to_bottom_screen">Envoyer sur l\u2019\u00e9cran du bas</string>
+--- a/quickstep/src/com/android/launcher3/dagger/Modules.kt
++++ b/quickstep/src/com/android/launcher3/dagger/Modules.kt
+@@ -336,6 +336,7 @@
+     ): List<TaskShortcutFactory> =
+         listOf(
+             TaskShortcutFactory.APP_INFO,
++            TaskShortcutFactory.MOVE_TO_SCREEN,
+             TaskShortcutFactory.SPLIT_SELECT,
+             TaskShortcutFactory.PIN,
+             TaskShortcutFactory.INSTALL,
+--- a/quickstep/src/com/android/quickstep/OverviewCommandHelper.kt
++++ b/quickstep/src/com/android/quickstep/OverviewCommandHelper.kt
+@@ -20,8 +20,10 @@
+ import android.annotation.ElapsedRealtimeLong
+ import android.content.Intent
+ import android.graphics.PointF
++import android.hardware.display.DisplayManager
+ import android.os.Trace
+ import android.util.Log
++import android.view.Display
+ import android.view.Display.DEFAULT_DISPLAY
+ import android.view.KeyEvent
+ import android.view.View
+@@ -60,6 +62,7 @@
+ import com.android.quickstep.fallback.toRecentsState
+ import com.android.quickstep.util.ActiveGestureLog
+ import com.android.quickstep.util.ActiveGestureProtoLogProxy
++import com.android.quickstep.util.PanelRouting
+ import com.android.quickstep.views.DesktopTaskView
+ import com.android.quickstep.views.KeyboardFocusTask
+ import com.android.quickstep.views.RecentsView
+@@ -139,7 +142,7 @@
+         val command =
+             CommandInfo(
+                 type,
+-                displayId = displayId,
++                displayId = recentsDisplayId(type, displayId),
+                 createTime = elapsedRealtime(),
+                 isLastOfBatch = isLastOfBatch,
+                 statusChangedCallback = this::onCommandStatusChanged,
+@@ -159,10 +162,12 @@
+ 
+     @BinderThread
+     fun addCommandsForDisplays(type: CommandType, displayIds: IntArray): CommandInfo? {
+-        if (displayIds.isEmpty()) return null
++        // Two panels may map to the same recents: one command each, or it would toggle twice.
++        val targets = displayIds.map { recentsDisplayId(type, it) }.distinct()
++        if (targets.isEmpty()) return null
+         var lastCommand: CommandInfo? = null
+-        displayIds.forEachIndexed({ i, displayId ->
+-            lastCommand = addCommand(type, displayId, i == displayIds.size - 1)
++        targets.forEachIndexed({ i, displayId ->
++            lastCommand = addCommand(type, displayId, i == targets.size - 1)
+         })
+         return lastCommand
+     }
+@@ -180,6 +185,16 @@
+                 .toIntArray(),
+         )
+ 
++    /** Recents never open on the lower panel; home stays on the panel that asks for it. */
++    private fun recentsDisplayId(type: CommandType, displayId: Int): Int =
++        if (type == HOME) {
++            displayId
++        } else {
++            PanelRouting.recentsDisplay(displayId, DEFAULT_DISPLAY) {
++                displayRepository.getDisplay(it)?.type == Display.TYPE_INTERNAL
++            }
++        }
++
+     fun canStartHomeSafely(): Boolean =
+         commandQueue.isEmpty() ||
+             commandQueue.first().type == HOME ||
+--- a/quickstep/src/com/android/quickstep/RecentsFilterState.java
++++ b/quickstep/src/com/android/quickstep/RecentsFilterState.java
+@@ -16,6 +16,9 @@
+ 
+ package com.android.quickstep;
+ 
++import android.content.Context;
++
++import com.android.quickstep.util.BuiltInPanels;
+ import com.android.quickstep.util.GroupTask;
+ 
+ import java.util.function.Predicate;
+@@ -34,4 +37,10 @@
+     public static Predicate<GroupTask> getDisplayIdFilter(int displayId) {
+         return groupTask -> groupTask.matchesDisplayId(displayId);
+     }
++
++    /** The tasks a recents view lists: the top panel also lists the other built in one. */
++    public static Predicate<GroupTask> getPanelFilter(Context context, int displayId) {
++        return groupTask -> BuiltInPanels.isListedOn(context, displayId,
++                groupTask.getDisplayId());
++    }
+ }
+--- a/quickstep/src/com/android/quickstep/TaskShortcutFactory.java
++++ b/quickstep/src/com/android/quickstep/TaskShortcutFactory.java
+@@ -48,6 +48,8 @@
+ import com.android.launcher3.util.SplitConfigurationOptions;
+ import com.android.launcher3.util.SplitConfigurationOptions.SplitPositionOption;
+ import com.android.quickstep.orientation.RecentsPagedOrientationHandler;
++import com.android.quickstep.util.BuiltInPanels;
++import com.android.quickstep.util.PanelRouting;
+ import com.android.quickstep.views.GroupedTaskView;
+ import com.android.quickstep.views.RecentsView;
+ import com.android.quickstep.views.RecentsViewContainer;
+@@ -124,6 +126,46 @@
+         }
+     };
+ 
++    /** Sends a running app from one built in panel to the other. */
++    TaskShortcutFactory MOVE_TO_SCREEN = new TaskShortcutFactory() {
++        @Override
++        public List<SystemShortcut> getShortcuts(RecentsViewContainer container,
++                TaskContainer taskContainer) {
++            if (container.asContext().getDisplayId() != DEFAULT_DISPLAY) {
++                return null;
++            }
++            int target = BuiltInPanels.moveTarget(container.asContext(),
++                    taskContainer.getTask().key.displayId);
++            if (target == PanelRouting.NONE) {
++                return null;
++            }
++            return Collections.singletonList(
++                    new MoveToScreenSystemShortcut(container, taskContainer, target));
++        }
++    };
++
++    class MoveToScreenSystemShortcut extends SystemShortcut<RecentsViewContainer> {
++        private final TaskContainer mTaskContainer;
++        private final int mDisplayId;
++
++        public MoveToScreenSystemShortcut(RecentsViewContainer container,
++                TaskContainer taskContainer, int displayId) {
++            super(R.drawable.splitscreen_24px,
++                    displayId == DEFAULT_DISPLAY
++                            ? R.string.move_to_top_screen : R.string.move_to_bottom_screen,
++                    container, taskContainer.getItemInfo(), taskContainer.getTaskView());
++            mTaskContainer = taskContainer;
++            mDisplayId = displayId;
++        }
++
++        @Override
++        public void onClick(View view) {
++            dismissTaskMenuView();
++            RecentsView recentsView = mTarget.getOverviewPanel();
++            recentsView.moveTaskToPanel(mTaskContainer, mDisplayId);
++        }
++    }
++
+     class SplitSelectSystemShortcut extends SystemShortcut {
+         private final TaskContainer mTaskContainer;
+         private final SplitPositionOption mSplitPositionOption;
+--- /dev/null
++++ b/quickstep/src/com/android/quickstep/util/BuiltInPanels.java
+@@ -0,0 +1,51 @@
++/*
++ * Copyright (C) 2026 The Astraloid Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.quickstep.util;
++
++import static android.view.Display.DEFAULT_DISPLAY;
++
++import android.content.Context;
++import android.hardware.display.DisplayManager;
++import android.view.Display;
++
++import java.util.Arrays;
++
++/** {@link PanelRouting} on the displays of this device. */
++public final class BuiltInPanels {
++    private BuiltInPanels() {}
++
++    private static boolean isBuiltIn(DisplayManager manager, int displayId) {
++        Display display = manager.getDisplay(displayId);
++        return display != null && display.getType() == Display.TYPE_INTERNAL;
++    }
++
++    /** See {@link PanelRouting#isListedOn}. */
++    public static boolean isListedOn(Context context, int container, int task) {
++        DisplayManager manager = context.getSystemService(DisplayManager.class);
++        return PanelRouting.isListedOn(container, task, DEFAULT_DISPLAY,
++                id -> isBuiltIn(manager, id));
++    }
++
++    /** See {@link PanelRouting#moveTarget}. */
++    public static int moveTarget(Context context, int task) {
++        DisplayManager manager = context.getSystemService(DisplayManager.class);
++        int[] displays = Arrays.stream(manager.getDisplays())
++                .mapToInt(Display::getDisplayId).toArray();
++        return PanelRouting.moveTarget(task, DEFAULT_DISPLAY, displays,
++                id -> isBuiltIn(manager, id));
++    }
++}
+--- /dev/null
++++ b/quickstep/src/com/android/quickstep/util/PanelRouting.java
+@@ -0,0 +1,59 @@
++/*
++ * Copyright (C) 2026 The Astraloid Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.quickstep.util;
++
++import java.util.function.IntPredicate;
++
++/**
++ * Which panel shows recents and which tasks it lists. The default display is the top panel; a
++ * panel is built in when {@code builtIn} says so. Free of Android classes: tested on the host.
++ */
++public final class PanelRouting {
++    /** No panel to move to. */
++    public static final int NONE = -1;
++
++    private PanelRouting() {}
++
++    private static boolean isSecondPanel(int id, int main, IntPredicate builtIn) {
++        return id >= 0 && id != main && builtIn.test(id);
++    }
++
++    /** Whether the recents of {@code container} list a task of {@code task}. */
++    public static boolean isListedOn(int container, int task, int main, IntPredicate builtIn) {
++        int display = task < 0 ? main : task;
++        return display == container || (container == main && isSecondPanel(display, main, builtIn));
++    }
++
++    /** The display that opens recents when {@code requested} asks for it. */
++    public static int recentsDisplay(int requested, int main, IntPredicate builtIn) {
++        return isSecondPanel(requested, main, builtIn) ? main : requested;
++    }
++
++    /** The other panel for a task of {@code task}, or {@link #NONE}. */
++    public static int moveTarget(int task, int main, int[] displays, IntPredicate builtIn) {
++        int display = task < 0 ? main : task;
++        if (display != main) {
++            return isSecondPanel(display, main, builtIn) ? main : NONE;
++        }
++        for (int id : displays) {
++            if (isSecondPanel(id, main, builtIn)) {
++                return id;
++            }
++        }
++        return NONE;
++    }
++}
+--- a/quickstep/src/com/android/quickstep/views/RecentsView.java
++++ b/quickstep/src/com/android/quickstep/views/RecentsView.java
+@@ -79,6 +79,7 @@
+ import android.animation.ValueAnimator;
+ import android.annotation.SuppressLint;
+ import android.app.ActivityManager;
++import android.app.ActivityOptions;
+ import android.content.Context;
+ import android.content.Intent;
+ import android.content.LocusId;
+@@ -106,6 +107,7 @@
+ import android.util.FloatProperty;
+ import android.util.Log;
+ import android.util.Pair;
++import android.view.Display;
+ import android.view.HapticFeedbackConstants;
+ import android.view.InputDevice;
+ import android.view.KeyEvent;
+@@ -203,6 +205,7 @@
+ import com.android.quickstep.util.ActiveGestureLog;
+ import com.android.quickstep.util.ActiveGestureProtoLogProxy;
+ import com.android.quickstep.util.AnimUtils;
++import com.android.quickstep.util.BuiltInPanels;
+ import com.android.quickstep.util.DesktopTask;
+ import com.android.quickstep.util.FontUtils;
+ import com.android.quickstep.util.GroupTask;
+@@ -643,7 +646,8 @@
+                                 if (taskRemoved) {
+                                     dismissTask(taskId, /* removeTask= */false);
+                                 }
+-                            }, RecentsFilterState.getDisplayIdFilter(mContainer.getDisplayId()));
++                            }, RecentsFilterState.getPanelFilter(
++                                    getContext(), mContainer.getDisplayId()));
+                         }
+                     }));
+         }
+@@ -655,7 +659,8 @@
+                 return;
+             }
+             final int mappedDisplayId = mRecentsModel.getRecentsDisplayId(newDisplayId);
+-            if (mappedDisplayId != mContainer.getDisplayId()) {
++            if (!BuiltInPanels.isListedOn(getContext(), mContainer.getDisplayId(),
++                    mappedDisplayId)) {
+                 dismissTask(taskId, /* removeTask= */ false);
+             }
+         }
+@@ -2636,7 +2641,8 @@
+         if (!mRecentsModel.isTaskListValid(mAppliedTaskListChangeId)) {
+             mRecentsModel.getTasks(
+                     this::applyLoadPlan,
+-                    RecentsFilterState.getDisplayIdFilter(mContainer.getDisplayId()));
++                    RecentsFilterState.getPanelFilter(
++                                    getContext(), mContainer.getDisplayId()));
+             Log.d(TAG, "reloadIfNeeded - getTasks: " + mAppliedTaskListChangeId);
+             mRecentsViewModel.refreshAllTaskData();
+         } else {
+@@ -5905,6 +5911,27 @@
+     }
+ 
+     /**
++     * Moves the task to the other panel without removing it, then shows home on the top panel
++     * when the task left it.
++     */
++    public void moveTaskToPanel(TaskContainer taskContainer, int displayId) {
++        switchToScreenshot(() -> finishRecentsAnimation(/* toHome= */ true,
++                /* shouldPip= */ false, () -> {
++                    ActivityOptions options = ActivityOptions.makeBasic();
++                    options.setLaunchDisplayId(displayId);
++                    options.setLaunchWindowingMode(WINDOWING_MODE_FULLSCREEN);
++                    if (!ActivityManagerWrapper.getInstance().startActivityFromRecents(
++                            taskContainer.getTask().key, options)) {
++                        Log.w(TAG, "Unable to move the task to display " + displayId);
++                        Toast.makeText(getContext(), R.string.activity_not_found,
++                                Toast.LENGTH_SHORT).show();
++                    } else if (displayId != Display.DEFAULT_DISPLAY) {
++                        startHome();
++                    }
++                }));
++    }
++
++    /**
+      * Move the provided task into external display and invoke {@code successCallback} if succeeded.
+      */
+     public void moveTaskToExternalDisplay(TaskContainer taskContainer,
+--- a/quickstep/src/com/android/quickstep/views/TaskView.kt
++++ b/quickstep/src/com/android/quickstep/views/TaskView.kt
+@@ -1526,7 +1526,8 @@
+                     failureListener.onTransitionFinished()
+                 }
+                 .apply {
+-                    launchDisplayId = display?.displayId ?: Display.DEFAULT_DISPLAY
++                    // A task of the other panel is listed too: it stays on its own.
++                    launchDisplayId = this@TaskView.displayId
+                     if (isQuickSwitch) {
+                         setFreezeRecentTasksReordering()
+                     }
