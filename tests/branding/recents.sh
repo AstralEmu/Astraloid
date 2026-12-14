@@ -24,6 +24,11 @@ has 'RecentsFilterState.getPanelFilter(' 'the top list does not include the othe
 has 'BuiltInPanels.isListedOn(' 'a moved card would leave the list'
 has 'TaskShortcutFactory.MOVE_TO_SCREEN,' 'the move action is not registered'
 has 'recentsDisplayId(type, displayId)' 'recents could open on the lower panel'
+# The moved app keeps running: the task is reparented to the other panel, never restarted.
+has 'options.setLaunchDisplayId(displayId)' 'the move would not target the other panel'
+has 'startActivityFromRecents(' 'the move would restart the app instead of moving its task'
+# A card of the other panel, listed in the top recents, opens on its own panel.
+has 'launchDisplayId = this@TaskView.displayId' 'a card would open on the panel that lists it'
 for values in values values-fr; do
     for id in move_to_top_screen move_to_bottom_screen; do
         # A label appended at the end of the file lands after the closing root: aapt2 then
