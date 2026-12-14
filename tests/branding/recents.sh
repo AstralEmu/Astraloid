@@ -26,9 +26,15 @@ has 'TaskShortcutFactory.MOVE_TO_SCREEN,' 'the move action is not registered'
 has 'recentsDisplayId(type, displayId)' 'recents could open on the lower panel'
 for values in values values-fr; do
     for id in move_to_top_screen move_to_bottom_screen; do
+        # A label appended at the end of the file lands after the closing root: aapt2 then
+        # drops it and the panel keeps the English wording. A line is inside the root only
+        # when the hunk shows context after it, so an append with no trailing context is out.
         awk -v file="+++ b/quickstep/res/$values/strings.xml" -v id="name=\"$id\"" \
-            '/^\+\+\+ / { here = ($0 == file) } here && /^\+/ && index($0, id) { found = 1 }
-             END { exit !found }' "$patch" || die "missing label $id in $values"
+            '/^\+\+\+ / { here = ($0 == file); next }
+             here && /^\+/ && index($0, id) && !added { added = NR }
+             here && /^ / && added && !after { after = NR }
+             END { exit !(added && after) }' "$patch" \
+            || die "$id in $values is appended after the closing root"
     done
 done
 if grep -qE '^\+.*([Dd]isplayId(\(\))?) *[=!]= *[0-9]' "$patch"; then
@@ -46,6 +52,20 @@ if [ -e "$launcher/.git" ]; then
             git -C "$launcher" show "HEAD:$path" >"$head/$path"
         fi
     done < <(sed -n 's|^+++ b/||p' "$patch")
-    git -C "$head" apply --check "$patch" || die 'the patch no longer applies to the synced tree'
+    git -C "$head" apply "$patch" || die 'the patch no longer applies to the synced tree'
+    # The applied strings must parse: a well-formedness error would ship English in French.
+    command -v python3 >/dev/null || die 'python3 is required to read the patched strings'
+    python3 - "$head" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+head = sys.argv[1]
+for values in ("values", "values-fr"):
+    path = f"{head}/quickstep/res/{values}/strings.xml"
+    names = [entry.get("name") for entry in ET.parse(path).getroot()]
+    for name in ("move_to_top_screen", "move_to_bottom_screen"):
+        if names.count(name) != 1:
+            raise SystemExit(f"recents: {values}/strings.xml: {name} is not a resource")
+PY
 fi
 echo 'recents: ok'
