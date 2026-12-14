@@ -59,6 +59,9 @@ constexpr const char* kServiceName = "thor.input";
 constexpr size_t kMaxQueuedLines = 4096;
 constexpr auto kTickPeriod = std::chrono::milliseconds(16);
 constexpr auto kReconnectPeriod = std::chrono::seconds(1);
+/* A layout reload is 'l' followed by one transaction per entry: wait this long
+ * before removing the keyboard so a reload does not unplug and replug it. */
+constexpr auto kKeyboardLinger = std::chrono::milliseconds(200);
 
 /* Linux input/uinput ioctls, derived from the ABI structs in input.h instead of
  * hardcoded numbers so the values stay correct if the struct layout is checked
@@ -72,6 +75,8 @@ constexpr auto kReconnectPeriod = std::chrono::seconds(1);
 #define THOR_UI_SET_RELBIT _IOW(0x55, 102, int)
 #define THOR_UI_SET_ABSBIT _IOW(0x55, 103, int)
 #define THOR_UI_SET_PROPBIT _IOW(0x55, 110, int)
+#define THOR_EVIOCGID \
+    _IOC(_IOC_READ, 'E', 0x02, sizeof(struct input_id))
 #define THOR_EVIOCGNAME(len) _IOC(_IOC_READ, 'E', 0x06, (len))
 #define THOR_EVIOCGBIT(ev, len) _IOC(_IOC_READ, 'E', 0x20 + (ev), (len))
 #define THOR_EVIOCGABS(code) \
@@ -125,6 +130,9 @@ void copy_caps(struct pad_caps* dst, const struct pad_caps* src) {
 }
 
 bool caps_equal(const struct pad_caps* a, const struct pad_caps* b) {
+    /* The identity configures the virtual device: a changed pad rebuilds it. */
+    if (std::memcmp(&a->id, &b->id, sizeof(a->id)) != 0) return false;
+    if (std::strcmp(a->name, b->name) != 0) return false;
     if (a->axis_count != b->axis_count) return false;
     if (std::memcmp(a->keybits, b->keybits, CAP_BYTES) != 0) return false;
     if (std::memcmp(a->absbits, b->absbits, CAP_BYTES) != 0) return false;
@@ -139,14 +147,22 @@ bool caps_equal(const struct pad_caps* a, const struct pad_caps* b) {
     return true;
 }
 
-int dev_setup(int fd, u16 vendor, u16 product, const char* name) {
+/* Identity of the virtual devices this daemon owns (not the gamepad mirror). */
+void virtual_id(u16 vendor, u16 product, struct input_id* id) {
+    zero_bytes(id, sizeof(*id));
+    id->bustype = BUS_VIRTUAL;
+    id->vendor = vendor;
+    id->product = product;
+    id->version = 1;
+}
+
+int dev_setup(int fd, const struct input_id* id, const char* name) {
     struct uinput_setup setup;
     zero_bytes(&setup, sizeof(setup));
-    setup.id.bustype = BUS_VIRTUAL;
-    setup.id.vendor = vendor;
-    setup.id.product = product;
-    setup.id.version = 1;
-    std::snprintf(setup.name, sizeof(setup.name), "%s", name);
+    setup.id = *id;
+    /* uinput_setup.name holds 80 bytes; a longer source name is truncated. */
+    std::snprintf(setup.name, sizeof(setup.name), "%.*s",
+                  static_cast<int>(sizeof(setup.name)) - 1, name);
     setup.ff_effects_max = 0;
     return ioctl(fd, THOR_UI_DEV_SETUP, &setup);
 }
@@ -208,7 +224,9 @@ int touch_open(int raw_width, int raw_height) {
         return -1;
     }
 
-    if (dev_setup(g_touch_fd, 0x5448, 0x0001, "Thor Virtual Touchscreen") < 0) {
+    struct input_id touch_id;
+    virtual_id(0x5448, 0x0001, &touch_id);
+    if (dev_setup(g_touch_fd, &touch_id, "Thor Virtual Touchscreen") < 0) {
         ALOGE("cannot configure the virtual touchscreen: %s", std::strerror(errno));
         close_device(&g_touch_fd);
         return -1;
@@ -250,7 +268,17 @@ int gp_create(const struct pad_caps* caps) {
     for (int i = 0; i < axis_count; i++) {
         if (ioctl(g_gp_fd, THOR_UI_SET_ABSBIT, axes[i].code) < 0) abs_failures++;
     }
-    if (dev_setup(g_gp_fd, 0x5448, 0x0002, "Thor Virtual Gamepad") < 0) {
+    /* The remap must act as the built-in pad: a different name or input_id is a
+     * different controller for Android, games and emulators, which then drop
+     * their built-in mapping. Mirror the source identity. uinput cannot set
+     * uniq or phys, so only those two stay empty. */
+    struct input_id gp_id = caps->id;
+    if (gp_id.bustype == 0 && gp_id.vendor == 0 && gp_id.product == 0) {
+        virtual_id(0x5448, 0x0002, &gp_id);
+    }
+    const char* gp_name =
+            caps->name[0] != '\0' ? caps->name : "Thor Virtual Gamepad";
+    if (dev_setup(g_gp_fd, &gp_id, gp_name) < 0) {
         ALOGE("cannot configure the virtual gamepad: %s", std::strerror(errno));
         close_device(&g_gp_fd);
         return -1;
@@ -274,7 +302,9 @@ void gp_destroy() {
     close_device(&g_gp_fd);
 }
 
-/* Virtual keyboard for key-mapping mode. */
+/* Virtual keyboard for key-mapping mode. Android treats it as a hardware
+ * keyboard (configuration change, no touch keyboard by default), so it only
+ * exists while the loaded layout binds a key. */
 int kb_open() {
     g_kb_fd = open_uinput();
     if (g_kb_fd < 0) return -1;
@@ -283,7 +313,9 @@ int kb_open() {
     for (int code = 1; code <= KEY_MAX; code++) {
         ioctl(g_kb_fd, THOR_UI_SET_KEYBIT, code);
     }
-    if (dev_setup(g_kb_fd, 0x5448, 0x0003, "Thor Virtual Keyboard") < 0) {
+    struct input_id kb_id;
+    virtual_id(0x5448, 0x0003, &kb_id);
+    if (dev_setup(g_kb_fd, &kb_id, "Thor Virtual Keyboard") < 0) {
         close_device(&g_kb_fd);
         return -1;
     }
@@ -313,7 +345,9 @@ int ms_open() {
     for (int code : {REL_X, REL_Y, REL_WHEEL}) {
         ioctl(g_ms_fd, THOR_UI_SET_RELBIT, code);
     }
-    if (dev_setup(g_ms_fd, 0x5448, 0x0004, "Thor Virtual Mouse") < 0) {
+    struct input_id ms_id;
+    virtual_id(0x5448, 0x0004, &ms_id);
+    if (dev_setup(g_ms_fd, &ms_id, "Thor Virtual Mouse") < 0) {
         close_device(&g_ms_fd);
         return -1;
     }
@@ -334,6 +368,7 @@ void pad_query_caps(int fd, struct pad_caps* caps) {
     zero_bytes(caps, sizeof(*caps));
     ioctl(fd, THOR_EVIOCGNAME(sizeof(caps->name)), caps->name);
     caps->name[sizeof(caps->name) - 1] = 0;
+    ioctl(fd, THOR_EVIOCGID, &caps->id);
     ioctl(fd, THOR_EVIOCGBIT(EV_KEY, CAP_BYTES), caps->keybits);
     ioctl(fd, THOR_EVIOCGBIT(EV_ABS, CAP_BYTES), caps->absbits);
 
@@ -424,6 +459,7 @@ private:
     void try_reconnect();
     void prime_abs_entries();
     void set_grab(int on);
+    void sync_keyboard(bool commands_applied);
     void destroy_devices();
 
     std::mutex state_mutex_;
@@ -443,6 +479,8 @@ private:
     std::string pad_path_;
     struct pad_caps pad_caps_;
     std::chrono::steady_clock::time_point next_reconnect_;
+    bool keyboard_unused_ = false;
+    std::chrono::steady_clock::time_point keyboard_deadline_;
 };
 
 MappingSession::StartResult MappingSession::start(const std::string& event_path,
@@ -464,7 +502,6 @@ MappingSession::StartResult MappingSession::start(const std::string& event_path,
         return StartResult::kNoDevices;
     }
     mapping_.have_touch = 1;
-    mapping_.have_kb = kb_open() == 0;
     mapping_.have_ms = ms_open() == 0;
 
     explicit_path_ = event_path;
@@ -493,6 +530,7 @@ MappingSession::StartResult MappingSession::start(const std::string& event_path,
     }
     quit_ = false;
     grabbed_ = 0;
+    keyboard_unused_ = false;
     stop_requested_ = false;
     stopping_ = false;
     next_reconnect_ = std::chrono::steady_clock::now() + kReconnectPeriod;
@@ -549,6 +587,7 @@ void MappingSession::loop() {
             }
         }
         if (quit_ || stop_requested_.load()) break;
+        sync_keyboard(!pending.empty());
 
         auto now = std::chrono::steady_clock::now();
         if (pad_fd_ < 0 && now >= next_reconnect_) {
@@ -678,6 +717,28 @@ void MappingSession::set_grab(int on) {
     grabbed_ = mapping_.grab_want;
 }
 
+/* Creation is attempted only after new commands, so a failing uinput is not
+ * retried (and logged) on every tick. */
+void MappingSession::sync_keyboard(bool commands_applied) {
+    if (mapping_needs_keyboard(&mapping_)) {
+        keyboard_unused_ = false;
+        if (g_kb_fd >= 0 || !commands_applied) return;
+        mapping_.have_kb = kb_open() == 0;
+        if (!mapping_.have_kb) ALOGW("cannot create the virtual keyboard");
+        return;
+    }
+    if (g_kb_fd < 0) return;
+    auto now = std::chrono::steady_clock::now();
+    if (!keyboard_unused_) {
+        keyboard_unused_ = true;
+        keyboard_deadline_ = now + kKeyboardLinger;
+    } else if (now >= keyboard_deadline_) {
+        kb_destroy();
+        mapping_.have_kb = 0;
+        keyboard_unused_ = false;
+    }
+}
+
 void MappingSession::destroy_devices() {
     touch_destroy();
     gp_destroy();
@@ -687,9 +748,11 @@ void MappingSession::destroy_devices() {
     grabbed_ = 0;
 }
 
-class ThorInputService final : public thor::input::BnThorInput {
+class ThorInputService final : public thor::input::BnThorInput,
+                               public android::IBinder::DeathRecipient {
 public:
-    android::binder::Status start(const std::string& event_path, int32_t width,
+    android::binder::Status start(const android::sp<android::IBinder>& client,
+                                  const std::string& event_path, int32_t width,
                                   int32_t height) override {
         android::binder::Status permission = require_permission();
         if (!permission.isOk()) return permission;
@@ -705,8 +768,23 @@ public:
                     "panel dimensions out of range");
         }
 
+        if (client == nullptr) {
+            return android::binder::Status::fromExceptionCode(
+                    android::binder::Status::EX_ILLEGAL_ARGUMENT,
+                    "a client token is required");
+        }
+
+        std::lock_guard<std::mutex> lock(client_mutex_);
         switch (session_.start(event_path, width, height)) {
             case MappingSession::StartResult::kOk:
+                release_client();
+                if (client->linkToDeath(this) != android::OK) {
+                    session_.stop();
+                    return android::binder::Status::fromExceptionCode(
+                            android::binder::Status::EX_ILLEGAL_STATE,
+                            "cannot watch the client process");
+                }
+                client_ = client;
                 return android::binder::Status::ok();
             case MappingSession::StartResult::kAlreadyRunning:
                 return android::binder::Status::fromExceptionCode(
@@ -748,7 +826,9 @@ public:
     android::binder::Status stop() override {
         android::binder::Status permission = require_permission();
         if (!permission.isOk()) return permission;
+        std::lock_guard<std::mutex> lock(client_mutex_);
         session_.stop();
+        release_client();
         return android::binder::Status::ok();
     }
 
@@ -759,7 +839,24 @@ public:
         return android::binder::Status::ok();
     }
 
+    /* A client that dies without stop() must not leave the pad grabbed and the
+     * virtual devices plugged. A late notice from a replaced client is ignored. */
+    void binderDied(const android::wp<android::IBinder>& who) override {
+        std::lock_guard<std::mutex> lock(client_mutex_);
+        if (client_ == nullptr || who != android::wp<android::IBinder>(client_)) return;
+        ALOGW("client died; stopping its mapping session");
+        session_.stop();
+        client_ = nullptr;
+    }
+
 private:
+    /* Caller holds client_mutex_. */
+    void release_client() {
+        if (client_ == nullptr) return;
+        client_->unlinkToDeath(this);
+        client_ = nullptr;
+    }
+
     static android::binder::Status require_permission() {
         pid_t pid = android::IPCThreadState::self()->getCallingPid();
         uid_t uid = android::IPCThreadState::self()->getCallingUid();
@@ -772,6 +869,8 @@ private:
                 "com.thor.assistant.permission.CONTROL_INPUT is required");
     }
 
+    std::mutex client_mutex_;
+    android::sp<android::IBinder> client_;
     MappingSession session_;
 };
 

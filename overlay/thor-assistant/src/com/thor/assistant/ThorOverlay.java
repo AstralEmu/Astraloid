@@ -34,7 +34,6 @@ public class ThorOverlay {
     private boolean initialized = false;
     private boolean attached = false;
     private boolean pageLoaded = false;
-    private boolean whiteActive = false;
 
     public ThorOverlay(Context context) {
         this.context = context;
@@ -99,6 +98,11 @@ public class ThorOverlay {
             FLAG_LAYOUT_IN_SCREEN | FLAG_HARDWARE_ACCELERATED | FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
+        /* Cover the whole panel: a window that fits the system bars stops at
+           the transparent gesture navigation bar and the app behind shows
+           through (tk-f30e33). */
+        params.setFitInsetsTypes(0);
+        params.setFitInsetsSides(0);
 
         windowManager.addView(webView, params);
         attached = true;
@@ -125,18 +129,24 @@ public class ThorOverlay {
     public void hide() {
         if (!attached) return;
         try { windowManager.removeView(webView); } catch (Exception ignored) {}
-        attached = false;
+        /* A WebView re-added after removeView paints nothing: its Chromium
+           renderer dies with the detached view and never comes back, so the
+           panel shows the app behind it after a dream cycle (console 156ea02,
+           tk-bfe1ef). Destroy it and let show() build a fresh view, the way
+           ThorTopOverlay does for its edit window. */
+        if (webView != null) webView.destroy();
+        webView       = null;
+        windowManager = null;
+        windowContext = null;
+        attached      = false;
+        initialized   = false;
+        pageLoaded    = false;
+        Log.i(TAG, "overlay hidden");
     }
 
     public void toggle() {
         if (attached) hide();
         else show();
-    }
-
-    public void navigateTo(String url) {
-        show();
-        final WebView w = webView;
-        if (w != null) w.post(() -> w.loadUrl(url));
     }
 
     public void notifyForeground(String pkg) {
@@ -145,7 +155,11 @@ public class ThorOverlay {
         String escaped = pkg.replace("'", "\\'");
         String js = String.format(Locale.ROOT,
             "window.dispatchEvent(new CustomEvent('foregroundApp',{detail:'%s'}))", escaped);
-        new Handler(Looper.getMainLooper()).post(() -> webView.evaluateJavascript(js, null));
+        // hide() destroys the view; a queued event must not touch it.
+        final WebView w = webView;
+        new Handler(Looper.getMainLooper()).post(() -> {
+            if (w != null && w == webView) w.evaluateJavascript(js, null);
+        });
     }
 
     static class ThorOverlayHider implements Runnable {
@@ -154,13 +168,4 @@ public class ThorOverlay {
         @Override public void run() { overlay.hide(); }
     }
 
-    public void setWhiteActive(boolean active) { whiteActive = active; }
-    public boolean isWhiteActive() { return whiteActive; }
-
-    /** Cancels OLED white mode on the bottom screen and returns to the normal overlay. */
-    public void stopWhiteMode() {
-        if (!whiteActive) return;
-        whiteActive = false;
-        navigateTo("file:///android_asset/assistant.html");
-    }
 }

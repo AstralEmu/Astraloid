@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.astraloid.shizukutile">
+
+    <uses-sdk android:minSdkVersion="31" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_shizuku"
+        android:label="@string/app_name">
+
+        <!-- No LAUNCHER intent filter: the only entry point is the Settings
+             homepage tile (category com.android.settings.category.ia.homepage,
+             frameworks/base/packages/SettingsLib/src/com/android/settingslib/
+             drawer/CategoryKey.java). The activity opens the manager and
+             finishes; it shows nothing. -->
+        <activity
+            android:name=".ShizukuSettingsActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/tile_title"
+            android:noHistory="true">
+            <!-- TileUtils queries EXTRA_SETTINGS WITH the category of the tile: an
+                 intent filter must declare that category too, or the query never
+                 matches it and Settings draws the section header with no row
+                 (proven on the console 2026-12-13: pm query-activities with the
+                 category found nothing, without it found this activity). -->
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+                <category android:name="com.android.settings.category.ia.homepage" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.homepage" />
+            <!-- Row look, every key proven in the synced tree
+                 (frameworks/base/packages/SettingsLib/Tile/.../TileUtils.java,
+                 packages/apps/Settings/.../DashboardFeatureProviderImpl.java):
+                 - com.android.settings.group_key (NOT ...drawer.group_key, a name
+                   nothing reads: the first attempt left the row flat, outside any
+                   card, proven on the console 2026-12-14) puts the row inside the
+                   existing card; DashboardFragment adds it to the category when the
+                   key names a PreferenceCategory.
+                 - com.android.settings.icon: without it Tile.getIcon() returns null
+                   and the row has no icon at all; the activity icon is never used.
+                 - icon_color_scheme: the expressive homepage draws the icon as a
+                   tinted glyph on a round background of that scheme; the system card
+                   rows (System, About) use grey.
+                 - order: bigger comes closer to the top, About is -10, so 0 puts the
+                   row last of the card. -->
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="top_level_system_info_category" />
+            <meta-data
+                android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_shizuku" />
+            <meta-data
+                android:name="com.android.settings.icon_color_scheme"
+                android:value="grey" />
+            <meta-data
+                android:name="com.android.settings.order"
+                android:value="0" />
+            <meta-data
+                android:name="com.android.settings.summary"
+                android:resource="@string/tile_summary" />
+        </activity>
+    </application>
+</manifest>

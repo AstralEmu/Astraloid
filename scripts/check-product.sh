@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Verify a built product tree against the overlay (L26): every file an overlay
+# module installs, as derived from its Android.bp by scripts/module-info.py, must
+# be present at the derived path, and the branded boot animation must have
+# replaced the upstream one. Nothing here names a module or a path by hand.
+# Usage: check-product.sh <product-out-dir> [repository]
+set -euo pipefail
+repo_dir=$(cd "${2:-$(dirname "${BASH_SOURCE[0]}")/..}" && pwd)
+# shellcheck source=scripts/lib.sh
+source "$repo_dir/scripts/lib.sh"
+
+out=${1:-}
+[ -n "$out" ] || die "usage: check-product.sh <product-out-dir> [repository]"
+[ -d "$out" ] || die "no such product output directory: $out"
+
+info=$repo_dir/scripts/module-info.py
+modules=$(python3 "$info" "$repo_dir" --list) || die "cannot list the overlay modules"
+checked=0
+for module in $modules; do
+    records=$(python3 "$info" "$repo_dir" "$module") \
+        || die "cannot resolve the overlay module $module"
+    while IFS=$'\t' read -r key _ path; do
+        [ "$key" = INSTALL ] || continue
+        checked=$((checked + 1))
+        [ -f "$out$path" ] || die "$module: $path is missing from the built image"
+    done <<< "$records"
+done
+(( checked > 0 )) || die "the overlay installs no file: nothing to check"
+
+# Branding: the installed animation is a copy of the artwork, not the upstream one.
+source_zip=$repo_dir/overlay/branding/bootanimation.zip
+built_zip=$out/product/media/bootanimation.zip
+[ -f "$built_zip" ] || die "the boot animation is missing from the built image"
+[ "$(sha256sum -- "$built_zip" | cut -d' ' -f1)" = "$(sha256sum -- "$source_zip" | cut -d' ' -f1)" ] \
+    || die "product/media/bootanimation.zip is not the Astraloid animation: TARGET_BOOTANIMATION did not apply"
+
+# Recovery: the built ramdisk carries the Astraloid pictures, byte for byte. Only one
+# density is installed, so a built picture must equal one of our versions of that name.
+art=$repo_dir/overlay/branding/recovery
+images=$out/recovery/root/res/images
+[ -d "$art" ] || die "overlay/branding/recovery is missing"
+[ -d "$images" ] || die "the recovery ramdisk has no images directory"
+branded=0
+for built_picture in "$images"/*.png; do
+    name=${built_picture##*/}
+    ours=$(sha256sum -- "$art"/res-*/"$name" 2>/dev/null | cut -d' ' -f1) || continue
+    [ -n "$ours" ] || continue
+    got=$(sha256sum -- "$built_picture" | cut -d' ' -f1)
+    grep -qx -- "$got" <<< "$ours" || die "the recovery picture $name is not the Astraloid one"
+    branded=$((branded + 1))
+done
+(( branded > 0 )) || die "the build installed no Astraloid recovery picture"
+
+aapt2=${AAPT2:-$out/../../../host/linux-x86/bin/aapt2}
+[ -x "$aapt2" ] || die "aapt2 not found at $aapt2: set AAPT2"
+
+# First-boot palette: the built framework overlay seeds Material You from the home wallpaper.
+# LineageOS ships a fixed teal seed in its own vendor overlay; if it wins, the wizard and the
+# system UI open teal until the wallpaper palette replaces it (docs/defaults.md).
+defaults_path=$(python3 "$info" "$repo_dir" AstraloidDefaultsOverlay | awk -F'\t' '$1 == "INSTALL" {print $3; exit}')
+[ -n "$defaults_path" ] || die "AstraloidDefaultsOverlay installs nothing"
+theme=$("$aapt2" dump resources "$out$defaults_path" | sed -n '/array\/theming_defaults/,/^$/p')
+grep -Fq 'TONAL_SPOT|home_wallpaper' <<< "$theme" \
+    || die "the built overlay does not seed the palette from the home wallpaper: the first boot would wear the LineageOS colours"
+
+# Setup wizard: every fixed colour of the upstream brand is replaced (sources and built APKs),
+# and nothing the wallpaper decides is frozen.
+if [ -d "$repo_dir/overlay/branding/setupwizard" ]; then
+    tree=${TREE:-$out/../../../..}
+    wizard_src=$tree/packages/apps/SetupWizard
+    [ -d "$wizard_src" ] || die "no setup wizard sources at $wizard_src: set TREE"
+    python3 "$repo_dir/scripts/wizard-colors.py" audit "$wizard_src" \
+        "$repo_dir/overlay/branding/setupwizard/res" \
+        || die "the setup wizard sources have a fixed colour the overlay does not replace"
+    python3 "$repo_dir/scripts/wizard-colors.py" check "$aapt2" "$out/system/framework/framework-res.apk" \
+        "$out/system_ext/priv-app/LineageSetupWizard/LineageSetupWizard.apk" \
+        "$out/system_ext/overlay/AstraloidSetupWizardOverlay.apk" \
+        || die "the setup wizard colours are not the Astraloid ones"
+fi
+
+# The images the release publishes must all exist.
+for image in boot dtbo vbmeta vendor_boot recovery; do
+    [ -s "$out/$image.img" ] || die "the build produced no $image.img"
+done
+
+# The overlay only counts if the product configuration consumed it.
+grep -q 'ro\.astraloid\.version' "$out/product/etc/build.prop" \
+    || die "ro.astraloid.version is missing from product/etc/build.prop: the overlay product fragment was not inherited"
+
+printf 'image: %d overlay files present, Astraloid boot animation and recovery in place\n' "$checked"

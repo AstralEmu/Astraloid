@@ -1,13 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Single entry point for local builds and CI: ./astraloid [sync|build|all]
+# Single entry point for local builds and CI: ./astraloid [sync|build|all|precheck|stop|module <name>|deploy <name>]
 set -euo pipefail
 repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=scripts/lib.sh
 source "$repo_dir/scripts/lib.sh"
 
 step=${1:-all}
-case $step in sync|build|all|precheck) ;; *) die "usage: $0 [sync|build|all|precheck]" ;; esac
+extra=()
+case $step in
+    sync|build|all|precheck|stop) ;;
+    module)
+        [ "$#" -eq 2 ] || die "usage: $0 module <module>"
+        module_info "$repo_dir" "$2" >/dev/null || exit 1
+        extra=("$2")
+        ;;
+    deploy)
+        [ "$#" -eq 2 ] || die "usage: $0 deploy <module>"
+        exec bash "$repo_dir/scripts/deploy-module.sh" "$2"
+        ;;
+    *) die "usage: $0 [sync|build|all|precheck|stop|module <module>|deploy <module>]" ;;
+esac
 
 # CI sets ASTRALOID_REQUIRE_PERSISTENT_HOME=1: a self-hosted build must reuse
 # its 400 GB tree instead of silently starting from an ephemeral cache.
@@ -15,12 +28,32 @@ if [ -z "${ASTRALOID_HOME:-}" ]; then
     if [ "${ASTRALOID_REQUIRE_PERSISTENT_HOME:-0}" = 1 ]; then
         die "ASTRALOID_HOME must point to a persistent directory (CI: set the ASTRALOID_HOME repository variable)"
     fi
-    ASTRALOID_HOME=${XDG_CACHE_HOME:-$HOME/.cache}/astraloid
+    ASTRALOID_HOME=$(default_astraloid_home)
 fi
 case $ASTRALOID_HOME in
     /*) ;;
     *) die "ASTRALOID_HOME must be an absolute path: $ASTRALOID_HOME" ;;
 esac
+container=$(build_container_name "$ASTRALOID_HOME")
+
+# The container outlives its client when the client is killed (a cancelled CI job kills
+# the processes of the job, not the container), and then keeps writing to the tree.
+if [ "$step" = stop ]; then
+    engine=${CONTAINER_ENGINE:-}
+    if [ -z "$engine" ]; then
+        for candidate in podman docker; do
+            command -v "$candidate" >/dev/null && { engine=$candidate; break; }
+        done
+    fi
+    [ -n "$engine" ] || die "podman or docker is required"
+    if "$engine" container inspect "$container" >/dev/null 2>&1; then
+        "$engine" rm -f "$container" >/dev/null || die "cannot remove the build container $container"
+        printf 'stopped: removed the build container %s\n' "$container"
+    else
+        printf 'stopped: no build container for %s\n' "$ASTRALOID_HOME"
+    fi
+    exit 0
+fi
 
 mkdir -p "$ASTRALOID_HOME/tree" "$ASTRALOID_HOME/home" \
     || die "cannot create ASTRALOID_HOME at $ASTRALOID_HOME"
@@ -30,6 +63,12 @@ default_disk=400
 [ -d "$ASTRALOID_HOME/tree/out" ] && default_disk=50
 min_disk=${ASTRALOID_MIN_DISK_GIB:-$default_disk}
 check_disk_space "$ASTRALOID_HOME" "$min_disk"
+# Resolved before anything long starts; a sync signs nothing.
+signing=()
+if [ "$step" != sync ]; then
+    signing_lines=$(signing_args "$repo_dir" "$ASTRALOID_HOME/tree") || exit 1
+    mapfile -t signing <<< "$signing_lines"
+fi
 if [ "$step" = precheck ]; then
     printf 'precheck: %s has %s GiB free, %s GiB required\n' \
         "$ASTRALOID_HOME" "$(free_space_gib "$ASTRALOID_HOME")" "$min_disk"
@@ -48,6 +87,7 @@ image=astraloid-build
 podman_args=()
 [[ $("$engine" --version) == podman* ]] && podman_args=(--http-proxy=false)
 mapfile -t proxy_args < <(container_proxy_args)
+mapfile -t docs_args < <(docs_mount_args "$repo_dir")
 "$engine" build "${podman_args[@]}" -t "$image" -f "$repo_dir/container/Containerfile" "$repo_dir/container"
 
 if [[ $("$engine" --version) == podman* ]]; then
@@ -58,26 +98,57 @@ fi
 
 # Leave half of the machine to its user unless told otherwise.
 cpus=${ASTRALOID_CPUS:-$(( ($(nproc) + 1) / 2 ))}
+# Optional memory cap: the Soong analysis alone peaked at 42 GiB, and without a cap an
+# out-of-memory killer picks the user's applications. With a cap the pages above it go
+# to swap and the rest of the machine keeps its memory. Unset: no cap (CI servers).
+memory_args=()
+if [ -n "${ASTRALOID_MEMORY_GIB:-}" ]; then
+    [[ $ASTRALOID_MEMORY_GIB =~ ^[1-9][0-9]*$ ]] || die "ASTRALOID_MEMORY_GIB must be a positive integer: $ASTRALOID_MEMORY_GIB"
+    memory_args=(--memory "${ASTRALOID_MEMORY_GIB}g" --memory-swap "$(( ASTRALOID_MEMORY_GIB * 2 ))g")
+fi
+
+# Compiler cache: the host's CCACHE_DIR when it sets one (the CI runner does), otherwise a directory in
+# ASTRALOID_HOME. Our default size only applies to our own directory.
+ccache_host=${CCACHE_DIR:-$ASTRALOID_HOME/ccache}
+[[ $ccache_host = /* ]] || die "CCACHE_DIR must be an absolute path: $ccache_host"
+mkdir -p "$ccache_host" || die "cannot create the ccache directory $ccache_host"
+ccache_gib=${ASTRALOID_CCACHE_GIB:-}
+[ -n "$ccache_gib" ] || [ -n "${CCACHE_DIR:-}" ] || ccache_gib=50
 
 version=$(git -C "$repo_dir" describe --always --dirty)
+# An already resolved pin of the preinstalled apps (offline or reproducible build).
+pin_args=()
+if [ -n "${APPS_PIN:-}" ]; then
+    [[ $APPS_PIN = /* && -f $APPS_PIN ]] || die "APPS_PIN must be the absolute path of a resolved.pin: $APPS_PIN"
+    pin_args=(-v "$APPS_PIN:/apps.pin:ro" -e APPS_PIN=/apps.pin)
+fi
+# A GitHub token of the host, when there is one, authenticates the app resolver's API calls.
+# The bare -e forwards the value from the environment: it is not on the command line.
+token_args=()
+[ -z "${GITHUB_TOKEN:-}" ] || token_args=(-e GITHUB_TOKEN)
 # A sleeping machine stops the build: hold a sleep lock for as long as it runs.
 awake=()
 if command -v systemd-inhibit >/dev/null && systemd-inhibit --what=sleep:idle true 2>/dev/null; then
     awake=(systemd-inhibit --what=sleep:idle --who=astraloid "--why=ROM ${step} running")
 fi
 
-exec "${awake[@]}" "$engine" run --rm --init "${user_args[@]}" "${proxy_args[@]}" \
+exec "${awake[@]}" "$engine" run --rm --init --name "$container" "${user_args[@]}" "${proxy_args[@]}" \
     --security-opt label=disable \
-    --cpus "$cpus" --cpu-shares 256 \
+    --cpus "$cpus" --cpu-shares 256 "${memory_args[@]}" \
     -v "$repo_dir:/astraloid:ro" \
+    "${docs_args[@]}" "${pin_args[@]}" "${token_args[@]}" "${signing[@]}" \
     -v "$ASTRALOID_HOME/tree:/tree" \
     -v "$ASTRALOID_HOME/home:/home/build" \
     -e HOME=/home/build -e USER=build \
     -e ASTRALOID_VERSION="$version" \
     -e ASTRALOID_BRANCH="${ASTRALOID_BRANCH:-lineage-24.0}" \
-    -e ASTRALOID_DEVICE="${ASTRALOID_DEVICE:-odin2thor}" \
+    -e ASTRALOID_DEVICE="$(default_device)" \
     -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}" \
-    -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-8}" \
+    -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-4}" \
+    -v "$ccache_host:/ccache" -e CCACHE_DIR=/ccache \
+    -e ASTRALOID_CCACHE_GIB="$ccache_gib" \
+    -e ASTRALOID_SYNC_ATTEMPTS="${ASTRALOID_SYNC_ATTEMPTS:-8}" \
+    -e ASTRALOID_SYNC_RETRY_DELAY="${ASTRALOID_SYNC_RETRY_DELAY:-60}" \
     -e ASTRALOID_JOBS="${ASTRALOID_JOBS:-}" \
     -e ASTRALOID_CPUS="$cpus" \
-    "$image" /astraloid/scripts/in-container.sh "$step"
+    "$image" /astraloid/scripts/in-container.sh "$step" "${extra[@]}"

@@ -39,6 +39,82 @@ cmp "$root/overlay/product.mk" "$tmp/tree/vendor/extra/product.mk"
 cmp "$root/manifests/astraloid.xml" "$tmp/tree/.repo/local_manifests/astraloid.xml"
 python3 -c 'import sys, xml.dom.minidom; xml.dom.minidom.parse(sys.argv[1])' "$root/manifests/astraloid.xml"
 
+# Network retries: a command that fails twice then succeeds is retried; a permanent failure is fatal.
+cat > "$tmp/flaky.sh" <<'SH'
+n=$(cat "$1" 2>/dev/null || echo 0)
+echo $((n + 1)) > "$1"
+[ "$n" -ge "$2" ]
+SH
+rm -f "$tmp/count"
+retry_network 5 0 bash "$tmp/flaky.sh" "$tmp/count" 2 2>/dev/null
+check "attempts used" "$(cat "$tmp/count")" 3
+rm -f "$tmp/count"
+expect_failure "permanent network failure" "failed after 3 attempts" \
+    retry_network 3 0 bash "$tmp/flaky.sh" "$tmp/count" 99
+check "attempts bounded" "$(cat "$tmp/count")" 3
+
+# Broken project git directories left by an aborted sync are removed, valid ones are kept.
+mkdir -p "$tmp/tree-gits/.repo/projects/prebuilts" "$tmp/tree-gits/.repo/project-objects/prebuilts"
+git init -q --bare "$tmp/tree-gits/.repo/projects/prebuilts/good.git"
+git init -q --bare "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git"
+mkdir "$tmp/tree-gits/.repo/projects/prebuilts/empty.git"
+mkdir -p "$tmp/tree-gits/.repo/project-objects/prebuilts/half.git/objects"
+remove_broken_project_gits "$tmp/tree-gits" 2>/dev/null
+[ ! -e "$tmp/tree-gits/.repo/projects/prebuilts/empty.git" ] || die "an empty project git directory was kept"
+[ ! -e "$tmp/tree-gits/.repo/project-objects/prebuilts/half.git" ] || die "a half-created object directory was kept"
+[ -f "$tmp/tree-gits/.repo/projects/prebuilts/good.git/HEAD" ] || die "a valid project git directory was removed"
+[ -f "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git/HEAD" ] || die "a valid object directory was removed"
+remove_broken_project_gits "$tmp/no-such-tree"
+
+# Lock files left by a killed sync are removed before the next attempt; nothing else is touched.
+touch "$tmp/tree-gits/.repo/projects/prebuilts/good.git/shallow.lock" \
+    "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git/index.lock"
+remove_stale_locks "$tmp/tree-gits" 2>/dev/null
+[ ! -e "$tmp/tree-gits/.repo/projects/prebuilts/good.git/shallow.lock" ] || die "a stale lock was kept"
+[ ! -e "$tmp/tree-gits/.repo/project-objects/prebuilts/good.git/index.lock" ] || die "a stale object lock was kept"
+[ -f "$tmp/tree-gits/.repo/projects/prebuilts/good.git/HEAD" ] || die "the lock cleanup removed a valid project git directory"
+remove_stale_locks "$tmp/no-such-tree"
+
+# The build container mounts only the repository: the docs/ symlink must be given a
+# mount of its target at the path the link names, or the build cannot read the wiki.
+mkdir -p "$tmp/wiki-src" "$tmp/repo-with-docs"
+ln -s ../wiki-src "$tmp/repo-with-docs/docs"
+check "docs mount" "$(docs_mount_args "$tmp/repo-with-docs" | tr '\n' ' ')" "-v $tmp/wiki-src:/wiki-src:ro "
+check "no docs mount" "$(docs_mount_args "$tmp")" ""
+mkdir -p "$tmp/repo-dangling"; ln -s ../no-such-wiki "$tmp/repo-dangling/docs"
+expect_failure "dangling docs symlink" "points to a missing directory" \
+    docs_mount_args "$tmp/repo-dangling"
+
+# ccache: enabled with the requested size, refused when absent or when the size is not a number.
+mkdir -p "$tmp/ccbin"
+cat > "$tmp/ccbin/ccache" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$CC_LOG"
+SH
+chmod +x "$tmp/ccbin/ccache"
+cat > "$tmp/cc-enabled.sh" <<'SH'
+source "$1"
+setup_ccache 7
+printf '%s %s %s' "$USE_CCACHE" "$CCACHE_EXEC" "$CCACHE_DIR"
+SH
+cc_out=$(env -u CCACHE_DIR -u CCACHE_EXEC CC_LOG="$tmp/cc.log" HOME="$tmp/cchome" PATH="$tmp/ccbin:$PATH" bash "$tmp/cc-enabled.sh" "$root/scripts/lib.sh")
+check "ccache environment" "$cc_out" "1 $tmp/ccbin/ccache $tmp/cchome/.ccache"
+check "ccache size" "$(cat "$tmp/cc.log")" "--max-size 7G"
+: > "$tmp/cc.log"
+cat > "$tmp/cc-empty.sh" <<'SH'
+source "$1"
+setup_ccache ""
+SH
+env -u CCACHE_DIR CC_LOG="$tmp/cc.log" HOME="$tmp/cchome" PATH="$tmp/ccbin:$PATH" bash "$tmp/cc-empty.sh" "$root/scripts/lib.sh"
+check "ccache size untouched when empty" "$(wc -c < "$tmp/cc.log")" 0
+expect_failure "ccache size not a number" "positive number of GiB" setup_ccache seven
+cat > "$tmp/cc-missing.sh" <<'SH'
+source "$1"
+setup_ccache 7
+SH
+expect_failure "ccache missing" "ccache is not installed" \
+    env PATH="$tmp/no-such-bin" /usr/bin/bash "$tmp/cc-missing.sh" "$root/scripts/lib.sh"
+
 cat > "$tmp/proxy-check.sh" <<'SH'
 source "$1"
 container_proxy_args
@@ -48,7 +124,11 @@ proxies=$(env -i HTTPS_PROXY=http://127.0.0.1:8899 http_proxy=http://proxy.lan:3
 check "loopback proxy dropped" "$proxies" $'-e\nhttp_proxy=http://proxy.lan:3128'
 
 # Disk precheck: a passing path, a clear failure, and the CI home policy.
-ASTRALOID_HOME="$tmp/home" ASTRALOID_MIN_DISK_GIB=0 "$root/astraloid" precheck >/dev/null
+# A release precheck needs signing keys: placeholders, never the real ones.
+mkdir -p "$tmp/keys"
+for f in keys.mk releasekey.pk8 releasekey.x509.pem; do echo placeholder > "$tmp/keys/$f"; done
+ASTRALOID_HOME="$tmp/home" ASTRALOID_MIN_DISK_GIB=0 ASTRALOID_KEYS_DIR="$tmp/keys" \
+    "$root/astraloid" precheck >/dev/null
 expect_failure "disk precheck" "not enough disk space in $tmp/home" \
     env ASTRALOID_HOME="$tmp/home" ASTRALOID_MIN_DISK_GIB=999999999 "$root/astraloid" precheck
 expect_failure "persistent home required" "ASTRALOID_HOME must point to a persistent directory" \
@@ -67,6 +147,26 @@ expect_failure "overlay include" "LineageOS no longer includes vendor/extra" \
     verify_overlay_include "$tmp/tree-lineage"
 expect_failure "missing vendor/lineage" "vendor/lineage is missing" \
     verify_overlay_include "$tmp/empty-tree"
+
+# Build container of a tree: "stop" removes it by name, and only when it exists.
+cat > "$tmp/engine" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$ENGINE_LOG"
+[ "$1 $2" != "container inspect" ] || [ -e "$ENGINE_RUNNING" ]
+SH
+chmod +x "$tmp/engine"
+name=$(build_container_name "$tmp/home")
+[ "$name" != "$(build_container_name "$tmp/other-home")" ] || die "two trees share a container name"
+: > "$tmp/engine.log"
+: > "$tmp/running"
+ENGINE_LOG=$tmp/engine.log ENGINE_RUNNING=$tmp/running CONTAINER_ENGINE=$tmp/engine ASTRALOID_HOME=$tmp/home \
+    "$root/astraloid" stop >/dev/null
+grep -qx "rm -f $name" "$tmp/engine.log" || die "stop did not remove the build container"
+: > "$tmp/engine.log"
+ENGINE_LOG=$tmp/engine.log ENGINE_RUNNING=$tmp/absent CONTAINER_ENGINE=$tmp/engine ASTRALOID_HOME=$tmp/home \
+    "$root/astraloid" stop >/dev/null
+if grep -q '^rm ' "$tmp/engine.log"; then die "stop removed a container that does not exist"; fi
+grep -qF -- "--name \"\$container\"" "$root/astraloid" || die "the build container has no name"
 
 # Manifest projects: present in the tree and still present after repo sync.
 cat > "$tmp/ours.xml" <<'XML'
@@ -138,15 +238,36 @@ grep -q 'manifest-synced.xml' "$root/.github/workflows/build.yml" \
 grep -q 'cron:' "$root/.github/workflows/build.yml" \
     || die "the scheduled upstream follow-up is missing"
 
+# Auto-merge (owner order): tk opens the pull request, the next step merges it.
+tk_workflow=$root/.github/workflows/tk.yml
+grep -q 'TK_AUTO_MERGE' "$tk_workflow" || die "the auto-merge job lost its switch"
+grep -q 'open&head=' "$tk_workflow" || die "auto-merge does not look up the pull request of the branch"
+grep -q 'merge_method' "$tk_workflow" || die "auto-merge does not call the merge API"
+grep -q 'no open pull request for' "$tk_workflow" || die "a missing pull request would pass silently"
+grep -q 'merge of #' "$tk_workflow" || die "a refused merge would pass silently"
+grep -q 'git/refs/heads/' "$tk_workflow" || die "the merged branch is never deleted (token pushes start no cleanup run)"
+
 for script in "$root/astraloid" "$root"/scripts/*.sh; do bash -n "$script"; done
 if command -v shellcheck >/dev/null; then
     shellcheck -x "$root/astraloid" "$root"/scripts/*.sh "$root/tests/test.sh" \
         "$root"/tests/assistant/*.sh "$root"/tests/input/*.sh \
-        "$root"/tests/media/*.sh "$root"/tests/defaults/*.sh
+        "$root"/tests/media/*.sh "$root"/tests/defaults/*.sh \
+        "$root"/tests/devloop/*.sh "$root"/tests/release/*.sh "$root"/tests/image/*.sh \
+        "$root"/tests/docs/*.sh "$root"/tests/kernel/*.sh "$root"/tests/vold/*.sh \
+        "$root"/tests/backup/*.sh \
+        "$root"/tests/branding/*.sh "$root"/tests/ime-pin/*.sh "$root"/tests/performance/*.sh \
+        "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh \
+        "$root"/tests/prune/*.sh "$root"/tests/shizuku/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
 bash "$root/tests/input/run.sh"
+
+# Filesystems added to the Thor kernel (tk-b611d1).
+bash "$root/tests/kernel/test.sh"
+
+# vold mounting of btrfs and ntfs3 volumes (tk-dd0d7d).
+bash "$root/tests/vold/test.sh"
 
 # Thor Assistant system app (L11).
 bash "$root/tests/assistant/test.sh"
@@ -157,5 +278,45 @@ bash "$root/tests/media/test.sh"
 # Old module system defaults (L20).
 bash "$root/tests/defaults/test.sh"
 bash "$root/tests/apps/test.sh"
+bash "$root/tests/shizuku/test.sh"
+
+# Incremental module build and adb deploy (L27).
+bash "$root/tests/devloop/test.sh"
+
+# Whole-zip release: staging, retention of the dated builds, publication (tk-e1dd9a).
+bash "$root/tests/release/test.sh"
+
+# Release signing keys (L5).
+bash "$root/tests/signing/test.sh"
+
+# OTA feed the Updater reads (L5).
+bash "$root/tests/ota/test.sh"
+
+# Boot animation and launcher icon (L28).
+bash "$root/tests/branding/test.sh"
+
+# Keyboard pin button and the framework side (tk-ba0999).
+bash "$root/tests/ime-pin/test.sh"
+
+# Built product tree checked against the overlay (L26).
+bash "$root/tests/image/test.sh"
+
+# Install guide links and references (L31).
+bash "$root/tests/docs/test.sh"
+
+# Full partition backup over adb (L33).
+bash "$root/tests/backup/test.sh"
+
+# Performance governor of the old module (L18).
+bash "$root/tests/performance/test.sh"
+
+# Pixel shift service (L16).
+bash "$root/tests/pixel-shift/test.sh"
+
+# First-boot defaults of the old module.
+bash "$root/tests/module-parity/test.sh"
+
+# Cleanup of merged branches and worktrees (tk-61cbb6).
+bash "$root/tests/prune/test.sh"
 
 echo "tests passed"

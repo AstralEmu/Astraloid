@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Settings is localized: an English summary among French rows does not match.
+     Accents are character references so the tracked file stays ASCII. -->
+<resources>
+    <string name="tile_summary">Accorder aux applis un acc&#232;s de niveau ADB</string>
+    <string name="manager_missing">L&#8217;application Shizuku n&#8217;est pas install&#233;e.</string>
+</resources>

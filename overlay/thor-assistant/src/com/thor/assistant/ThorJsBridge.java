@@ -5,10 +5,10 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.graphics.Point;
 import android.media.AudioManager;
+import android.hardware.display.DisplayManager;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.provider.Settings;
 import android.system.Os;
 import android.util.Log;
@@ -33,11 +33,11 @@ public class ThorJsBridge {
         "left:stick:0",  "left:stick:1",  "left:stick:2",  "left:stick:3",
         "right:stick:0", "right:stick:1", "right:stick:2", "right:stick:3",
     };
-    private static final String BACKLIGHT_TOP =
-        "/sys/class/backlight/panel0-backlight/brightness";
-    private static final String BACKLIGHT_BOTTOM =
-        "/sys/class/backlight/panel1-backlight/brightness";
     private static final String HWMON_ROOT = "/sys/class/hwmon";
+    private static final String GPU_CLASS = "/sys/class/kgsl";
+    private static final String MEASURED_FPS = "/sys/class/drm/sde-crtc-0/measured_fps";
+    private static final String JOYSTICK_TRIGGERS =
+        "/sys/class/moorechip-joystick/joystick/triggers";
 
     // peak_refresh_rate / min_refresh_rate (float Hz)
     public static final float FPS_60  = 60.0f;
@@ -46,7 +46,6 @@ public class ThorJsBridge {
     private final Context context;
     private final Runnable onDismiss;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
-    private Runnable poweroffRunnable = null;
 
     // CPU usage delta tracking
     private long[] prevCpuTimes = null;
@@ -56,17 +55,19 @@ public class ThorJsBridge {
 
     private ThorMappingEngine mappingEngine;
     private ThorTopOverlay    topOverlay;
-    private ThorOverlay       thorOverlay;
+    private final ThorScreenControls screens;
+    private final ThorBottomVolume  bottomVolume;
     private volatile String   overlayTargetPkg = null;
 
     public ThorJsBridge(Context context, Runnable onDismiss) {
         this.context = context;
         this.onDismiss = onDismiss;
+        this.screens = new ThorScreenControls(context);
+        this.bottomVolume = new ThorBottomVolume(context);
     }
 
     public void setMappingEngine(ThorMappingEngine engine) { this.mappingEngine = engine; }
     public void setTopOverlay(ThorTopOverlay overlay)      { this.topOverlay    = overlay; }
-    public void setThorOverlay(ThorOverlay overlay)        { this.thorOverlay   = overlay; }
 
     // ── Hardware ─────────────────────────────────────────────────────────────
 
@@ -165,6 +166,124 @@ public class ThorJsBridge {
         setBottomBrightness(getBottomBrightness());
         setJoystickLightColor(getJoystickLightColor());
         setJoystickLightEnabled(getJoystickLightEnabled());
+        screens.restore();
+        bottomVolume.start();
+        restoreTriggerMode();
+        // After the brightness restore: a blanked panel stays dark.
+        setDisplayMode(getDisplayMode());
+    }
+
+    /** Called when a task may have changed panel. */
+    void onTasksChanged() {
+        bottomVolume.refresh();
+    }
+
+    // ── Display mode ──────────────────────────────────────────────────────────
+
+    @JavascriptInterface
+    public int getDisplayMode() {
+        return screens.displayMode();
+    }
+
+    @JavascriptInterface
+    public void setDisplayMode(int mode) {
+        int previous = screens.displayMode();
+        screens.storeDisplayMode(mode);
+        screens.applyBlanking(mode);
+        if (ControlValues.blanksTop(mode)) setPanelBrightness(ThorDisplays.primary(context), 0f);
+        else if (ControlValues.blanksTop(previous)) setTopBrightness(getTopBrightness());
+        if (ControlValues.blanksBottom(mode)) setPanelBrightness(ThorDisplays.secondary(context), 0f);
+        else if (ControlValues.blanksBottom(previous)) setBottomBrightness(getBottomBrightness());
+    }
+
+    /** True when the display mode left the panel that hosts the assistant dark. */
+    boolean isBottomScreenOff() {
+        return ControlValues.blanksBottom(getDisplayMode());
+    }
+
+    // ── Focus lock, theme ─────────────────────────────────────────────────────
+
+    @JavascriptInterface
+    public int getScreenFocusLock() {
+        return screens.focusLock();
+    }
+
+    @JavascriptInterface
+    public void setScreenFocusLock(int mode) {
+        screens.setFocusLock(mode);
+    }
+
+    @JavascriptInterface
+    public int getThemeMode() {
+        return screens.themeMode();
+    }
+
+    @JavascriptInterface
+    public void setThemeMode(int mode) {
+        screens.setThemeMode(mode);
+    }
+
+    // ── Trigger mode ──────────────────────────────────────────────────────────
+    // The moorechip joystick driver owns the trigger behaviour; LineageOS
+    // AynParts writes the same attribute.
+
+    @JavascriptInterface
+    public int getTriggerMode() {
+        return ControlValues.triggerFromNode(readFile(JOYSTICK_TRIGGERS));
+    }
+
+    @JavascriptInterface
+    public void setTriggerMode(int mode) {
+        if (writeFile(JOYSTICK_TRIGGERS, ControlValues.triggerNode(mode))) {
+            context.getSharedPreferences("thor", Context.MODE_PRIVATE)
+                .edit().putInt("trigger_mode", mode).apply();
+        }
+    }
+
+    /** The driver forgets the mode at reboot; an unset choice is left alone. */
+    private void restoreTriggerMode() {
+        int mode = context.getSharedPreferences("thor", Context.MODE_PRIVATE)
+            .getInt("trigger_mode", -1);
+        if (mode >= 0) setTriggerMode(mode);
+    }
+
+    // ── Bottom volume ─────────────────────────────────────────────────────────
+
+    @JavascriptInterface
+    public int getBottomVolume() {
+        return bottomVolume.level();
+    }
+
+    @JavascriptInterface
+    public void setBottomVolume(int level) {
+        bottomVolume.setLevel(level);
+    }
+
+    // ── GPU readouts ──────────────────────────────────────────────────────────
+
+    @JavascriptInterface
+    public int getGpuBusyPct() {
+        String s = readGpu("gpu_busy_percentage");
+        try { return Integer.parseInt(s.replaceAll("[^0-9]", "")); }
+        catch (NumberFormatException e) { return 0; }
+    }
+
+    @JavascriptInterface
+    public long getGpuClockHz() {
+        try { return Long.parseLong(readGpu("gpuclk").trim()); }
+        catch (NumberFormatException e) { return 0; }
+    }
+
+    /** The kgsl device that exposes the attribute, whatever its name. */
+    private String readGpu(String attribute) {
+        File[] devices = new File(GPU_CLASS).listFiles();
+        if (devices != null) {
+            for (File device : devices) {
+                File node = new File(device, attribute);
+                if (node.exists()) return String.valueOf(readFile(node.getPath()));
+            }
+        }
+        return "";
     }
 
     /** Returns current peak refresh rate in Hz (60.0 or 120.0). */
@@ -196,12 +315,21 @@ public class ThorJsBridge {
         return size == null ? 0 : size.y;
     }
 
-    /** Primary display refresh rate from the framework, as a whole number. */
+    /** Frames per second the top panel really presents, as the module reads it:
+     *  "fps: 59.8 duration:..." from the display driver. */
     @JavascriptInterface
     public String getMeasuredFps() {
-        Display display = ThorDisplays.primary(context);
-        if (display == null) return "0";
-        return String.valueOf(Math.round(display.getMode().getRefreshRate()));
+        String s = readFile(MEASURED_FPS);
+        int start = s.indexOf("fps: ");
+        if (start < 0) return "0";
+        String rest = s.substring(start + 5).trim();
+        int space = rest.indexOf(' ');
+        try {
+            return String.valueOf(Math.round(
+                Float.parseFloat(space > 0 ? rest.substring(0, space) : rest)));
+        } catch (NumberFormatException e) {
+            return "0";
+        }
     }
 
     // ── Controller style ──────────────────────────────────────────────────────
@@ -280,15 +408,6 @@ public class ThorJsBridge {
         catch (Exception e) { return 0; }
     }
 
-    /** Sets the fan duty cycle, 0-100 percent. */
-    @JavascriptInterface
-    public void setFanMode(int percent) {
-        String path = fanPwmPath();
-        if (path == null) return;
-        int pwm = Math.max(0, Math.min(100, percent)) * 255 / 100;
-        writeFile(path, String.valueOf(pwm));
-    }
-
     // ── Volume ────────────────────────────────────────────────────────────────
 
     /** Top screen (primary) volume, 0-15 (AudioManager.STREAM_MUSIC max). */
@@ -323,7 +442,7 @@ public class ThorJsBridge {
     public void setTopBrightness(int level) {
         int clamped = Math.max(level, 1);
         putSystemInt(Settings.System.SCREEN_BRIGHTNESS, clamped);
-        writeFile(BACKLIGHT_TOP, String.valueOf(clamped * 4095 / 255));
+        setPanelBrightness(ThorDisplays.primary(context), Math.min(255, clamped) / 255f);
     }
 
     /** Bottom screen brightness: app preference, range 0-100. */
@@ -337,7 +456,7 @@ public class ThorJsBridge {
         int clamped = Math.max(1, Math.min(100, level));
         context.getSharedPreferences("thor", Context.MODE_PRIVATE)
             .edit().putInt("bottom_brightness", clamped).apply();
-        writeFile(BACKLIGHT_BOTTOM, String.valueOf(bottomSysfs(clamped)));
+        setPanelBrightness(ThorDisplays.secondary(context), bottomSysfs(clamped) / 4095f);
     }
 
     // ── Joystick LED ─────────────────────────────────────────────────────────
@@ -423,6 +542,13 @@ public class ThorJsBridge {
         return mappingEngine.saveLayoutFile(pkg, json);
     }
 
+    /** Record the mapping profile a game applies (tk-c1fb85). */
+    @JavascriptInterface
+    public boolean setActiveLayout(String pkg, String slot) {
+        if (mappingEngine == null || pkg == null || slot == null) return false;
+        return mappingEngine.saveActiveSlot(pkg, slot);
+    }
+
     /** Remove the layout for pkg; returns true if it existed. */
     @JavascriptInterface
     public boolean deleteLayout(String pkg) {
@@ -469,50 +595,6 @@ public class ThorJsBridge {
             topOverlay.hideEditMode();
             if (eng != null && targetPkg != null) eng.loadForPkg(targetPkg);
         });
-    }
-
-    /** Launch full-white OLED repair on both screens at max brightness, then poweroff.
-     *  minutes: 30 or 45 (any positive value accepted). */
-    @JavascriptInterface
-    public void startOledRepair(int minutes) {
-        // Max brightness on both panels
-        writeFile(BACKLIGHT_TOP, "4095");
-        writeFile(BACKLIGHT_BOTTOM, "4095");
-        // Bottom screen → white
-        final ThorOverlay bot = thorOverlay;
-        if (bot != null) mainHandler.post(() -> {
-            bot.setWhiteActive(true);
-            bot.navigateTo("file:///android_asset/white.html");
-        });
-        // Top screen → white
-        final ThorTopOverlay top = topOverlay;
-        if (top != null) mainHandler.post(() -> {
-            if (!top.isEditing()) top.showWhiteMode();
-        });
-        // Poweroff after delay — cancellable if the user exits white mode with the AYN button.
-        long delayMs = (long) minutes * 60L * 1000L;
-        poweroffRunnable = () -> {
-            try {
-                PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-                // shutdown() asks init to power off; reboot("shutdown") would still
-                // reboot the device with "shutdown" as the boot reason.
-                pm.shutdown(false);
-            } catch (Exception e) {
-                android.util.Log.e("ThorAssistant", "OLED repair poweroff failed", e);
-            }
-        };
-        mainHandler.postDelayed(poweroffRunnable, delayMs);
-    }
-
-    /** Cancels a pending OLED-repair poweroff (user left white mode early) and
-     *  restores each panel's brightness from its persisted user setting. */
-    public void cancelOledPoweroff() {
-        if (poweroffRunnable != null) {
-            mainHandler.removeCallbacks(poweroffRunnable);
-            poweroffRunnable = null;
-        }
-        setTopBrightness(getTopBrightness());
-        setBottomBrightness(getBottomBrightness());
     }
 
     // ── Internal helpers ──────────────────────────────────────────────────────
@@ -576,9 +658,9 @@ public class ThorJsBridge {
     }
 
     // ── Settings and sysfs helpers ────────────────────────────────────────────
-    // The app shares the system UID (android.uid.system) and has no su: the
-    // framework settings go through the provider, and the sysfs nodes are
-    // writable through the app domain in overlay/sepolicy.
+    // The app runs at a normal app UID with the hardware supplementary GID and
+    // has no su: the framework settings go through the provider, and the sysfs
+    // nodes are writable through the app domain in overlay/sepolicy.
 
     private void putSystemInt(String key, int value) {
         Settings.System.putInt(context.getContentResolver(), key, value);
@@ -673,6 +755,17 @@ public class ThorJsBridge {
 
         double a = (p3 - p1) / Math.log((b3 + d) / (b1 + d));
         return new double[]{ d, a, p1 - a * Math.log(b1 + d) };
+    }
+
+    /** Backlight of one panel, 0 to 1, through the display service: the sysfs
+     *  nodes belong to the vendor graphics policy. */
+    private void setPanelBrightness(Display panel, float value) {
+        if (panel == null) {
+            Log.w(TAG, "no panel to set the brightness of");
+            return;
+        }
+        context.getSystemService(DisplayManager.class)
+            .setBrightness(panel.getDisplayId(), value);
     }
 
     private int bottomSysfs(int level) {

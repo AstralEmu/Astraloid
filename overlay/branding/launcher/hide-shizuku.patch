@@ -1,0 +1,15 @@
+diff --git a/res/values/config.xml b/res/values/config.xml
+index dfc2de6..55fd003 100644
+--- a/res/values/config.xml
++++ b/res/values/config.xml
+@@ -132,7 +132,9 @@
+         <item>@dimen/swipe_up_max_velocity</item>
+     </array>
+ 
+-    <string-array name="filtered_components" ></string-array>
++    <string-array name="filtered_components" >
++        <item>moe.shizuku.privileged.api/moe.shizuku.manager.MainActivity</item>
++    </string-array>
+     <string-array name="default_featured_widget_apps" translatable="false">
+     </string-array>
+ 

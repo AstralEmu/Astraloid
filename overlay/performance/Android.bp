@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: MPL-2.0
+// A vendor binary: the kgsl and msm_performance nodes carry vendor SELinux
+// types that system_ext policy cannot name.
+cc_binary {
+    name: "astraloid-perfd",
+    vendor: true,
+    srcs: [
+        "governor.c",
+        "main.c",
+    ],
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    shared_libs: ["liblog"],
+    init_rc: ["astraloid-perfd.rc"],
+}

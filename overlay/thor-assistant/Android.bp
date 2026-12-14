@@ -13,12 +13,17 @@ android_app {
     certificate: "platform",
     privileged: true,
     system_ext_specific: true,
-    min_sdk_version: "30",
+    // Context#createWindowContext(Display, int, Bundle) is API 31
+    // (frameworks/base/core/java/android/content/Context.java:8439); the API 30
+    // overload only builds a context for the default display, which cannot host
+    // the overlays on the second panel (ThorOverlay.java:65, ThorTopOverlay.java:62,105).
+    min_sdk_version: "31",
     target_sdk_version: "current",
     java_version: "11",
     required: [
         "privapp-permissions-thor-assistant",
         "default-permissions-thor-assistant",
+        "astraloid-hardware-gid",
     ],
 }
 
@@ -38,5 +43,16 @@ prebuilt_etc {
     src: "permissions/default-permissions-thor-assistant.xml",
     filename_from_src: true,
     sub_dir: "default-permissions",
+    system_ext_specific: true,
+}
+
+// Supplementary GID of the hardware nodes, installed in
+// /system_ext/etc/permissions. SystemConfig reads that directory with ALLOW_ALL
+// and maps <group gid> through Process.getGidForName.
+prebuilt_etc {
+    name: "astraloid-hardware-gid",
+    src: "permissions/astraloid-hardware-gid.xml",
+    filename_from_src: true,
+    sub_dir: "permissions",
     system_ext_specific: true,
 }

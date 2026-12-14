@@ -165,6 +165,8 @@ void mapping_release_all(struct mapping *m);
 int mapping_apply_event(struct mapping *m, u16 type, u16 code, s32 value);
 void mapping_tick(struct mapping *m);
 int mapping_command(struct mapping *m, const char *line, struct command_result *r);
+/* Whether a loaded entry sends a keyboard key. */
+int mapping_needs_keyboard(const struct mapping *m);
 
 /* ---- pad discovery and virtual-gamepad mirroring (pure) ---- */
 struct pad_axis {
@@ -174,6 +176,7 @@ struct pad_axis {
 };
 
 struct pad_caps {
+    struct input_id id;
     char name[96];
     u8 keybits[CAP_BYTES];
     u8 absbits[CAP_BYTES];

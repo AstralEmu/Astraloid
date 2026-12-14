@@ -1,0 +1,17 @@
+diff --git a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
+index 8a083c1..b91fbce 100644
+--- a/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
++++ b/packages/SystemUI/src/com/android/systemui/navigationbar/gestural/EdgeBackGestureHandler.java
+@@ -721,7 +721,11 @@ public class EdgeBackGestureHandler {
+                             + displayId);
+                     return;
+                 }
+-                if (!mDesktopState.isDesktopModeSupportedOnDisplay(display)) {
++                // A built-in secondary display follows the device's gesture navigation, so
++                // it gets a back gesture handler even when it cannot host desktops; an
++                // external display only gets one in desktop mode.
++                if (!mDesktopState.isDesktopModeSupportedOnDisplay(display)
++                        && display.getType() != Display.TYPE_INTERNAL) {
+                     Log.w(TAG,
+                             "onDisplayAddSystemDecorations: desktop mode not supported on display"
+                                     + " with id=" + displayId);

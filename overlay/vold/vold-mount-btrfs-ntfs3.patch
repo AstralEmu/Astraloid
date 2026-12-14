@@ -1,0 +1,246 @@
+diff --git a/Android.bp b/Android.bp
+index 3e7cae7e5eff9d9c98b6e31fe0779e1eac8f8b74..938d0ad72063e5a22f8ec926e2790450626bbbe4 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -145,6 +145,7 @@ cc_library_static {
+         "VolumeManager.cpp",
+         "WriteBooster.cpp",
+         "cryptfs.cpp",
++        "fs/Btrfs.cpp",
+         "fs/Exfat.cpp",
+         "fs/Ext4.cpp",
+         "fs/F2fs.cpp",
+diff --git a/Utils.cpp b/Utils.cpp
+index c5f03fb0610df39d8f3fe892d38aba1d020b19d8..76422e12d1b2c0e7c2cf1ed33acc71bf6423540b 100644
+--- a/Utils.cpp
++++ b/Utils.cpp
+@@ -1107,8 +1107,12 @@ bool IsFilesystemSupported(const std::string& fsType) {
+         return false;
+     }
+ 
+-    /* fuse filesystems */
+-    supported.append("fuse\tntfs\n");
++    /* The ntfs3 driver registers its type as "ntfs3" in /proc/filesystems, while
++       blkid (ReadMetadataUntrusted) reports the same volumes as "ntfs": vold mounts
++       them through ntfs3 (fs/Ntfs.cpp). */
++    if (supported.find("ntfs3\n") != std::string::npos) {
++        supported.append("ntfs\n");
++    }
+ 
+     return supported.find(fsType + "\n") != std::string::npos;
+ }
+diff --git a/fs/Btrfs.cpp b/fs/Btrfs.cpp
+new file mode 100644
+index 0000000000000000000000000000000000000000..944e17afb9db234493c5752f39a5ccc7c9855427
+--- /dev/null
++++ b/fs/Btrfs.cpp
+@@ -0,0 +1,62 @@
++/*
++ * Copyright (C) 2026 The Astraloid Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#include <sys/mount.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include <android-base/logging.h>
++#include <private/android_filesystem_config.h>
++
++#include "Btrfs.h"
++#include "Utils.h"
++
++namespace android {
++namespace vold {
++namespace btrfs {
++
++bool IsSupported() {
++    return IsFilesystemSupported("btrfs");
++}
++
++status_t Mount(const std::string& source, const std::string& target) {
++    // btrfs is a POSIX filesystem: ownership and modes come from the volume. The
++    // platform labels its inodes from their security.selinux xattr (fs_use_xattr
++    // btrfs), which a volume formatted outside Android does not carry, so the mount
++    // option gives every inode the portable-storage label instead - the same
++    // context= that fs/Ext4.cpp passes for a portable ext4 volume.
++    int mountFlags = MS_NOATIME | MS_NODEV | MS_NOSUID | MS_DIRSYNC;
++    const char* mountData = "context=u:object_r:sdcard_posix:s0";
++
++    if (mount(source.c_str(), target.c_str(), "btrfs", mountFlags, mountData) != 0) {
++        PLOG(ERROR) << "Mount failed";
++        return -1;
++    }
++
++    // The FUSE daemon reaches the volume through this directory; a portable ext4
++    // volume gets the same ownership and mode (fs/Ext4.cpp).
++    if (chown(target.c_str(), AID_MEDIA_RW, AID_MEDIA_RW) != 0 ||
++        chmod(target.c_str(), 0775) != 0) {
++        PLOG(WARNING) << "Cannot open " << target << " to media_rw";
++    }
++
++    LOG(INFO) << "Mount OK";
++    return 0;
++}
++
++}  // namespace btrfs
++}  // namespace vold
++}  // namespace android
+diff --git a/fs/Btrfs.h b/fs/Btrfs.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..3dea72194371edc80c3a491d60b7fad990ed42b3
+--- /dev/null
++++ b/fs/Btrfs.h
+@@ -0,0 +1,35 @@
++/*
++ * Copyright (C) 2026 The Astraloid Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#ifndef ANDROID_VOLD_BTRFS_H
++#define ANDROID_VOLD_BTRFS_H
++
++#include <utils/Errors.h>
++
++#include <string>
++
++namespace android {
++namespace vold {
++namespace btrfs {
++
++bool IsSupported();
++status_t Mount(const std::string& source, const std::string& target);
++
++}  // namespace btrfs
++}  // namespace vold
++}  // namespace android
++
++#endif
+diff --git a/fs/Ntfs.cpp b/fs/Ntfs.cpp
+index 6be65bccf4186c28e2890572e53932a80492d1d3..29c390abd2f39f84fe19f27bd415558ece1317b6 100644
+--- a/fs/Ntfs.cpp
++++ b/fs/Ntfs.cpp
+@@ -32,13 +32,11 @@ namespace ntfs {
+ 
+ static const char* kMkfsPath = "/system/bin/mkfs.ntfs";
+ static const char* kFsckPath = "/system/bin/fsck.ntfs";
+-static const char* kMountPath = "/system/bin/mount.ntfs";
+ 
+ bool IsSupported() {
+     return access(kMkfsPath, X_OK) == 0
+             && access(kFsckPath, X_OK) == 0
+-            && access(kMountPath, X_OK) == 0
+-            && IsFilesystemSupported("ntfs");
++            && IsFilesystemSupported("ntfs3");
+ }
+ 
+ status_t Check(const std::string& source) {
+@@ -60,26 +58,23 @@ status_t Check(const std::string& source) {
+ 
+ status_t Mount(const std::string& source, const std::string& target, int ownerUid, int ownerGid,
+                int permMask) {
+-    auto mountData = android::base::StringPrintf("utf8,uid=%d,gid=%d,fmask=%o,dmask=%o,"
+-                                                 "shortname=mixed,nodev,nosuid,dirsync,noatime,"
+-                                                 "noexec", ownerUid, ownerGid, permMask, permMask);
+-
+-    std::vector<std::string> cmd;
+-    cmd.push_back(kMountPath);
+-    cmd.push_back("-o");
+-    cmd.push_back(mountData.c_str());
+-    cmd.push_back(source.c_str());
+-    cmd.push_back(target.c_str());
+-
+-    int rc = ForkExecvp(cmd);
+-    if (rc == 0) {
++    // ntfs3 is the in-kernel driver (CONFIG_NTFS3_FS), not the fuse helper
++    // /system/bin/mount.ntfs. It maps every inode to one owner and applies one umask,
++    // so the helper's fmask/dmask pair becomes umask. "force" is deliberately not
++    // passed: a volume left dirty by Windows is refused instead of written through an
++    // unreplayed log. The volume is labelled by its genfscon entry, as vfat and
++    // exfat are (overlay/sepolicy/genfs_contexts).
++    int mountFlags = MS_NOATIME | MS_NODEV | MS_NOSUID | MS_DIRSYNC | MS_NOEXEC;
++    auto mountData = android::base::StringPrintf("iocharset=utf8,uid=%d,gid=%d,umask=%04o",
++                                                  ownerUid, ownerGid, permMask);
++
++    if (mount(source.c_str(), target.c_str(), "ntfs3", mountFlags, mountData.c_str()) == 0) {
+         LOG(INFO) << "Mount OK";
+         return 0;
+-    } else {
+-        LOG(ERROR) << "Mount failed (code " << rc << ")";
+-        errno = EIO;
+-        return -1;
+     }
++
++    PLOG(ERROR) << "Mount failed";
++    return -1;
+ }
+ 
+ status_t Format(const std::string& source) {
+diff --git a/main.cpp b/main.cpp
+index 8956cd56f17d65667fe982dc859e0629bb966795..fd2e90fe7866d0687c94353b3339ac36687b8b7f 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -73,6 +73,7 @@ int main(int argc, char** argv) {
+     ATRACE_BEGIN("main");
+ 
+     LOG(DEBUG) << "Detected support for:"
++               << (android::vold::IsFilesystemSupported("btrfs") ? " btrfs" : "")
+                << (android::vold::IsFilesystemSupported("exfat") ? " exfat" : "")
+                << (android::vold::IsFilesystemSupported("ext4") ? " ext4" : "")
+                << (android::vold::IsFilesystemSupported("f2fs") ? " f2fs" : "")
+diff --git a/model/PublicVolume.cpp b/model/PublicVolume.cpp
+index bf7aaa6b8bf3222e593c58a7437e328770056ed3..2d9a3aa85a176b5ea665fcc3ba4d868bbe7d86d7 100644
+--- a/model/PublicVolume.cpp
++++ b/model/PublicVolume.cpp
+@@ -19,6 +19,7 @@
+ #include "AppFuseUtil.h"
+ #include "Utils.h"
+ #include "VolumeManager.h"
++#include "fs/Btrfs.h"
+ #include "fs/Exfat.h"
+ #include "fs/Ext4.h"
+ #include "fs/F2fs.h"
+@@ -151,7 +152,9 @@ status_t PublicVolume::doMount() {
+     }
+ 
+     int ret = 0;
+-    if (mFsType == "exfat") {
++    if (mFsType == "btrfs") {
++        // btrfs replays its own log at mount time and has no fsck helper on Android.
++    } else if (mFsType == "exfat") {
+         ret = exfat::Check(mDevPath);
+     } else if (mFsType == "ext4") {
+         ret = ext4::Check(mDevPath, mRawPath, false);
+@@ -171,7 +174,9 @@ status_t PublicVolume::doMount() {
+         return -EIO;
+     }
+ 
+-    if (mFsType == "exfat") {
++    if (mFsType == "btrfs") {
++        ret = btrfs::Mount(mDevPath, mRawPath);
++    } else if (mFsType == "exfat") {
+         ret = exfat::Mount(mDevPath, mRawPath, AID_ROOT,
+                  (isVisible ? AID_MEDIA_RW : AID_EXTERNAL_STORAGE), 0007);
+     } else if (mFsType == "ext4") {

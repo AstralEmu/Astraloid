@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MPL-2.0
+# Obtainium's directories live in credential encrypted storage: wait for both the
+# end of boot and the first unlock. media_rw owns internal storage, ext_data_rw
+# is the group of Android/data, package_info reads packages.list. CHOWN hands the
+# created files to Obtainium's UID.
+service astraloid-applist /system_ext/bin/astraloid-applist
+    class late_start
+    user media_rw
+    group media_rw ext_data_rw package_info
+    capabilities CHOWN
+    disabled
+    oneshot
+    stdio_to_kmsg
+
+on property:sys.boot_completed=1 && property:sys.user.0.ce_available=true
+    start astraloid-applist

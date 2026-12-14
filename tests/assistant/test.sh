@@ -21,10 +21,14 @@ for want in \
     'certificate: "platform"' \
     'privileged: true' \
     'system_ext_specific: true' \
-    'min_sdk_version: "30"' \
+    'min_sdk_version: "31"' \
     'target_sdk_version: "current"' \
     'name: "privapp-permissions-thor-assistant"' \
-    'name: "default-permissions-thor-assistant"'; do
+    'name: "default-permissions-thor-assistant"' \
+    'name: "astraloid-hardware-gid"' \
+    'src: "permissions/astraloid-hardware-gid.xml"' \
+    'filename_from_src: true' \
+    '"astraloid-hardware-gid",'; do
     has "$bp" "$want" "Android.bp"
 done
 
@@ -41,7 +45,6 @@ for name in (
     'android.permission.WRITE_SETTINGS',
     'android.permission.FOREGROUND_SERVICE',
     'android.permission.FOREGROUND_SERVICE_SPECIAL_USE',
-    'android.permission.POST_NOTIFICATIONS',
     'android.permission.REBOOT',
     'android.permission.MANAGE_ACTIVITY_TASKS',
     'android.permission.WRITE_SECURE_SETTINGS',
@@ -49,15 +52,22 @@ for name in (
 ):
     assert name in uses, 'missing uses-permission ' + name
 sdk = m.find('uses-sdk')
-assert sdk is not None and sdk.get(A + 'minSdkVersion') == '30', 'minSdk must be 30'
+assert sdk is not None and sdk.get(A + 'minSdkVersion') == '31', 'minSdk must be 31'
 assert sdk.get(A + 'targetSdkVersion') is None, 'targetSdk belongs to Android.bp (current)'
-perm = m.find('permission')
-assert perm is not None, 'missing app permission declaration'
-assert perm.get(A + 'name') == 'com.thor.assistant.permission.CONTROL_INPUT'
-assert perm.get(A + 'protectionLevel') == 'signature'
-assert m.get(A + 'sharedUserId') == 'android.uid.system', 'the app must share the system UID'
+assert m.get(A + 'sharedUserId') is None, 'the app must not share the system UID (WebView refuses it)'
+perms = {p.get(A + 'name'): p for p in m.findall('permission')}
+control = perms.get('com.thor.assistant.permission.CONTROL_INPUT')
+assert control is not None, 'missing CONTROL_INPUT permission declaration'
+assert control.get(A + 'protectionLevel') == 'signature'
+hardware = perms.get('com.astraloid.permission.HARDWARE')
+assert hardware is not None, 'missing HARDWARE permission declaration'
+assert hardware.get(A + 'protectionLevel') == 'signature', 'HARDWARE must be signature'
+assert 'com.astraloid.permission.HARDWARE' in uses, 'the app must request its HARDWARE permission'
 application = m.find('application')
 assert application.get(A + 'allowBackup') == 'false'
+# Owner rule: no notification. As in the Magisk module the right is never requested.
+assert 'android.permission.POST_NOTIFICATIONS' not in uses, 'POST_NOTIFICATIONS must not be requested'
+assert application.get(A + 'persistent') is None, 'the module app is not persistent'
 service = application.find('service')
 assert service.get(A + 'name') == '.ThorAssistantService'
 assert service.get(A + 'exported') == 'false'
@@ -77,8 +87,12 @@ priv = ET.parse(app + '/permissions/privapp-permissions-thor-assistant.xml').get
 pp = priv.find('privapp-permissions')
 assert pp.get('package') == 'com.thor.assistant'
 assert {p.get('name') for p in pp.findall('permission')} == {
+    'android.permission.INJECT_EVENTS',
+    'android.permission.MODIFY_AUDIO_ROUTING',
+    'android.permission.MODIFY_DAY_NIGHT_MODE',
     'android.permission.REBOOT',
     'android.permission.SYSTEM_ALERT_WINDOW',
+    'android.permission.WRITE_SECURE_SETTINGS',
     'android.permission.WRITE_SETTINGS',
 }
 dflt = ET.parse(app + '/permissions/default-permissions-thor-assistant.xml').getroot()
@@ -87,19 +101,24 @@ assert exc.get('package') == 'com.thor.assistant'
 assert {p.get('name') for p in exc.findall('permission')} == {
     'android.permission.POST_NOTIFICATIONS',
 }
+gid = ET.parse(app + '/permissions/astraloid-hardware-gid.xml').getroot()
+gid_perm = gid.find('permission')
+assert gid_perm is not None and gid_perm.get('name') == 'com.astraloid.permission.HARDWARE'
+gid_group = gid_perm.find('group')
+assert gid_group is not None and gid_group.get('gid') == 'system_ext_astraloid_hw'
 PY
 
-# Java: PowerManager replaces the su poweroff; the 3-arg startForeground and the
+# Java: the 3-arg startForeground and the
 # signature permission on the button broadcast are present. The settings/input
 # su engine stays for L7.
 js=$app/src/com/thor/assistant/ThorJsBridge.java
 svc=$app/src/com/thor/assistant/ThorAssistantService.java
-has "$js" 'import android.os.PowerManager;' 'ThorJsBridge'
-has "$js" 'pm.shutdown(false)' 'ThorJsBridge'
-lacks "$js" 'pm.reboot("shutdown")' 'ThorJsBridge'
+lacks "$js" 'PowerManager' 'ThorJsBridge (no OLED repair poweroff)'
+lacks "$js" 'startOledRepair' 'ThorJsBridge (the OLED repair is gone)'
 lacks "$js" 'reboot -p' 'ThorJsBridge'
 lacks "$js" '"/product/bin/su", "-c"' 'ThorJsBridge'
 has "$svc" 'ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE' 'ThorAssistantService'
+has "$svc" 'android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);' 'ThorAssistantService'
 has "$svc" 'ActivityTaskManager.getInstance().registerTaskStackListener' 'ThorAssistantService'
 has "$svc" 'onTaskMovedToFront' 'ThorAssistantService'
 has "$svc" 'taskInfo.topActivity' 'ThorAssistantService'
@@ -113,6 +132,10 @@ has "$key" 'extends AccessibilityService' 'ThorKeyService'
 has "$key" 'FLAG_REQUEST_FILTER_KEY_EVENTS' 'ThorKeyService'
 has "$key" 'KeyEvent.KEYCODE_F24' 'ThorKeyService'
 has "$key" 'public boolean onKeyEvent' 'ThorKeyService'
+has "$key" 'KeyEvent.KEYCODE_APP_SWITCH' 'ThorKeyService (long press opens recents)'
+has "$key" 'INJECT_INPUT_EVENT_MODE_ASYNC' 'ThorKeyService (recents through injection)'
+has "$app/AndroidManifest.xml" 'android.permission.INJECT_EVENTS' 'manifest (recents injection)'
+has "$app/permissions/privapp-permissions-thor-assistant.xml" 'android.permission.INJECT_EVENTS' 'privapp allowlist'
 has "$app/AndroidManifest.xml" 'android.permission.REBOOT' 'manifest'
 has "$app/AndroidManifest.xml" 'android.accessibilityservice.AccessibilityService' 'manifest'
 has "$app/AndroidManifest.xml" 'android.permission.BIND_ACCESSIBILITY_SERVICE' 'manifest'
@@ -156,6 +179,30 @@ has "$disp" 'display.getMode()' 'ThorDisplays'
 has "$ov" 'ThorDisplays.secondary(context)' 'ThorOverlay'
 lacks "$ov" 'getDisplay4' 'ThorOverlay'
 has "$ov" 'Log.w(TAG, "no secondary display' 'ThorOverlay'
+
+# hide() must destroy the WebView, not only removeView it: a re-added WebView
+# paints nothing because its Chromium renderer dies with the detached view, so
+# after a dream cycle the window is back in dumpsys and the panel shows the app
+# behind it (console 156ea02, ROM c02e22c, tk-bfe1ef). show() must therefore
+# build a fresh view, exactly as ThorTopOverlay does for its edit window.
+python3 - "$ov" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+start = src.find('public void hide()')
+end = src.find('public void toggle()')
+assert start >= 0 and end > start, 'ThorOverlay.hide() is missing'
+hide = src[start:end]
+for pat in (r'removeView\(',
+            r'webView\.destroy\(\)',
+            r'webView\s*=\s*null',
+            r'windowManager\s*=\s*null',
+            r'windowContext\s*=\s*null',
+            r'initialized\s*=\s*false',
+            r'pageLoaded\s*=\s*false'):
+    assert re.search(pat, hide), 'ThorOverlay.hide(): %s is missing' % pat
+show = src[src.find('public void show()'):start]
+assert 'init();' in show, 'ThorOverlay.show() does not rebuild a hidden overlay'
+PY
 has "$top" 'ThorDisplays.primary(context)' 'ThorTopOverlay'
 lacks "$top" 'getDisplay0' 'ThorTopOverlay'
 if grep -Eq 'getDisplayId[[:space:]]*\(\)[[:space:]]*==[[:space:]]*[0-9]' \
@@ -163,10 +210,45 @@ if grep -Eq 'getDisplayId[[:space:]]*\(\)[[:space:]]*==[[:space:]]*[0-9]' \
     die 'a display id is still hardcoded'
 fi
 
+# Every overlay window covers its whole panel. With the default insets a window
+# stops above the navigation bar: on display 0 the gesture bar is transparent,
+# so the app behind showed through a 48 px strip (tk-f30e33, console 156ea02,
+# dumpsys window displays: navigationBars frame [0,1032][1920,1080]
+# visible=true). The two overlay windows opt out of both inset types and
+# sides; a new one must do the same.
+python3 - "$ov" "$top" <<'PY'
+import re, sys
+sites = 0
+for path in sys.argv[1:]:
+    src = open(path).read()
+    for m in re.finditer(r'new WindowManager\.LayoutParams\(', src):
+        add = src.find('addView(', m.end())
+        assert add > m.end(), path + ': a LayoutParams never reaches the window manager'
+        window = src[m.start():add]
+        assert '.setFitInsetsTypes(0)' in window, path + ': an overlay fits the system-bar insets'
+        assert '.setFitInsetsSides(0)' in window, path + ': an overlay fits the system-bar sides'
+        sites += 1
+assert sites == 2, 'expected the two overlay windows, found %d' % sites
+PY
+
 # The virtual touchscreen and the mapping page both use the measured panel size.
 has "$eng" 'ThorDisplays.size(ThorDisplays.primary(context))' 'ThorMappingEngine'
 lacks "$eng" 'RAW_W' 'ThorMappingEngine'
 lacks "$eng" 'RAW_H' 'ThorMappingEngine'
+# A remap acts as the built-in pad: the per-game profile is merged over the
+# controller style instead of the style hiding the saved per-game file.
+has "$eng" 'LayoutMerge.merge(perApp, ctrlStyleEntries)' 'ThorMappingEngine'
+lacks "$eng" 'loadLayout(ctrlStyleEntries, true);' 'ThorMappingEngine'
+has "$app/src/com/thor/assistant/LayoutMerge.java" 'public static List<MappingEntry> merge' 'LayoutMerge'
+# Mapping profiles are independent (tk-c1fb85): saving a slot no longer copies
+# itself into pkg.json, which is the default profile's own file, and the engine
+# applies the profile the user picked.
+lacks "$app/ui/src/App.tsx" 'saveLayout(pkg, json)' 'App.tsx (a slot save must not overwrite the default profile)'
+has "$app/ui/src/App.tsx" 'bridge()?.setActiveLayout(pkg, currentSlot)' 'App.tsx (the saved slot becomes the game profile)'
+has "$app/ui/src/App.tsx" 'bridge()?.setActiveLayout(pkg, slot)' 'App.tsx (the picked slot becomes the game profile)'
+has "$js" 'public boolean setActiveLayout(String pkg, String slot)' 'ThorJsBridge'
+has "$eng" 'readProfileFile(currentPkg)' 'ThorMappingEngine (the active profile is loaded)'
+has "$eng" 'pkg + ".slot"' 'ThorMappingEngine (profile pointer file)'
 lacks "$eng" '1080' 'ThorMappingEngine'
 lacks "$eng" '1920' 'ThorMappingEngine'
 has "$js" 'public int getDisplayWidth()' 'ThorJsBridge'
@@ -178,13 +260,14 @@ has "$app/ui/src/App.tsx" 'getDisplayHeight()' 'App.tsx'
 
 
 # L14: hardware control without AYN settings keys and without su. The app runs
-# with the system UID, writes only the sysfs nodes proved in docs/hardware.md,
-# and uses framework APIs for the rest.
+# at a normal app UID with the hardware supplementary GID, writes only the sysfs
+# nodes proved in docs/hardware.md, and uses framework APIs for the rest.
 for want in \
     '/sys/class/leds' \
     'multi_intensity' \
-    '/sys/class/backlight/panel0-backlight/brightness' \
-    '/sys/class/backlight/panel1-backlight/brightness' \
+    'setBrightness(panel.getDisplayId(), value)' \
+    'setPanelBrightness(ThorDisplays.primary(context), Math.min(255, clamped) / 255f)' \
+    'setPanelBrightness(ThorDisplays.secondary(context), bottomSysfs(clamped) / 4095f)' \
     '/sys/class/hwmon' \
     '"pwm-fan"' \
     '"pwm1"' \
@@ -192,33 +275,90 @@ for want in \
     'Settings.System'; do
     has "$js" "$want" 'ThorJsBridge (L14)'
 done
+# The AYN settings keys have no reader on LineageOS: every restored control is
+# implemented by the app, never by writing a key nothing consumes.
 for gone in \
-    'setDisplayMode' 'dual_screen_display_mode' 'sys.temp.disabled.touch' \
+    'dual_screen_display_mode' 'sys.temp.disabled.touch' \
     'screen_focus_lock' 'secondary_screen_volume_level' 'trigger_input_mode' \
     'global_gamepad_to_mouse_mode' 'tcc_theme_mode' \
     'Runtime.getRuntime' 'ProcessBuilder' 'exec(' 'shell('; do
     lacks "$js" "$gone" 'ThorJsBridge (L14)'
 done
-for gone in \
-    'setDisplayMode' 'dual_screen_display_mode' 'sys.temp.disabled.touch' \
-    'screen_focus_lock' 'secondary_screen_volume_level' 'trigger_input_mode' \
-    'global_gamepad_to_mouse_mode' 'tcc_theme_mode'; do
-    lacks "$app/ui/src/App.tsx" "$gone" 'App.tsx (L14)'
+
+# The panel has the module's sections, and every control calls a bridge method
+# the app implements.
+ui=$app/ui/src/App.tsx
+src=$app/src/com/thor/assistant
+for title in 'Controller Style' 'Trigger Mode' 'FPS' 'Display Mode' 'Volume' \
+    'Brightness' 'Focus Lock' 'Ambient Light' 'Theme'; do
+    grep -Eq ">$title<|^ *$title$" "$ui" || die "module UI section is missing: $title"
+done
+for label in 'label="Both" value={vBoth}' 'label="Top" value={vTop}' \
+    'label="Bottom" value={vBot}' "label: 'GPU'"; do
+    has "$ui" "$label" 'App.tsx (module UI)'
+done
+lacks "$ui" 'setFanMode' 'App.tsx (the module UI has no fan control)'
+while read -r method; do
+    grep -Eq "public [A-Za-z]+(\[\])? $method\(" "$js" \
+        || die "the UI calls $method, which the bridge does not implement"
+done < <(grep -oE 'bridge\(\)\?\.[A-Za-z]+|b\.(get|set)[A-Za-z]+' "$ui" \
+    | sed -E 's/.*\.//' | sort -u)
+
+# Display mode: black window per disabled panel, backlight off, AYN restore.
+screens=$src/ThorScreenControls.java
+has "$screens" 'TYPE_SECURE_SYSTEM_OVERLAY' 'display mode'
+has "$js" 'screens.applyBlanking(mode)' 'display mode'
+has "$js" 'setPanelBrightness(ThorDisplays.secondary(context), 0f)' 'display mode'
+has "$app/AndroidManifest.xml" 'android.permission.CONTROL_DISPLAY_BRIGHTNESS' 'brightness'
+for t in vendor_sysfs_ayn_leds vendor_sysfs_joystick; do
+    has "$root/overlay/sepolicy/vendor/astraloid_mls.te" "typeattribute $t mlstrustedobject;" 'MLS write'
+done
+has "$root/overlay/sepolicy/thor_assistant.te" 'type thor_sysfs_fan, fs_type, sysfs_type, mlstrustedobject;' 'MLS write'
+has "$src/ThorAssistantService.java" 'isBottomScreenOff()' 'display mode (AYN button)'
+# Focus lock and theme.
+has "$screens" 'addUniqueIdAssociationByDescriptor' 'focus lock'
+# The game only sees the virtual gamepad once a mapping layout is loaded, so the
+# lock must bind it too: filtering virtual devices made the control inert for
+# the player (tk-617240, owner: auto broken).
+lacks "$screens" 'device.isVirtual()' 'focus lock (virtual gamepads are locked too)'
+has "$screens" 'setNightMode' 'theme'
+# Trigger mode: driver attribute, handed over by the helper, allowed by policy.
+node=/sys/class/moorechip-joystick/joystick/triggers
+has "$js" "$node" 'trigger mode'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" "$node" 'trigger mode'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware vendor_sysfs_joystick_type:file setattr;' 'trigger mode'
+has "$root/overlay/sepolicy/thor_assistant.te" 'rw_dir_file(thor_assistant_app, vendor_sysfs_joystick_type)' 'trigger mode'
+# Bottom volume.
+has "$src/ThorBottomVolume.java" 'getPlayerProxy().setVolume(' 'bottom volume'
+has "$src/ThorBottomVolume.java" 'getAllRootTaskInfosOnDisplay' 'bottom volume'
+has "$src/ThorAssistantService.java" 'onTasksChanged()' 'bottom volume'
+# GPU ring.
+has "$root/overlay/sepolicy/public/attributes" 'attribute thor_gpu_reader;' 'GPU policy'
+has "$root/overlay/BoardConfigExtra.mk" 'SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += vendor/extra/sepolicy/public' 'GPU policy'
+has "$root/overlay/sepolicy/thor_assistant.te" 'typeattribute thor_assistant_app thor_gpu_reader;' 'GPU policy'
+has "$root/overlay/sepolicy/vendor/astraloid_gpu.te" 'r_dir_file(thor_gpu_reader, vendor_sysfs_kgsl)' 'GPU policy'
+# Module background duties.
+has "$src/ThorDeviceServices.java" 'setUserPreferredDisplayMode' 'FPS sync'
+has "$src/ThorDeviceServices.java" 'shutdown(false, null, false)' 'battery watchdog'
+# Signature and privileged permissions the controls need.
+for perm in INTERNAL_SYSTEM_WINDOW ASSOCIATE_INPUT_DEVICE_TO_DISPLAY MODIFY_DAY_NIGHT_MODE \
+    MODIFY_AUDIO_ROUTING MODIFY_USER_PREFERRED_DISPLAY_MODE; do
+    has "$app/AndroidManifest.xml" "android.permission.$perm" 'manifest'
+done
+for perm in MODIFY_DAY_NIGHT_MODE MODIFY_AUDIO_ROUTING; do
+    has "$app/permissions/privapp-permissions-thor-assistant.xml" "android.permission.$perm" 'privapp'
 done
 has "$js" 'BatteryManager.BATTERY_PROPERTY_CAPACITY' 'ThorJsBridge (L14)'
 has "$js" 'BatteryManager.EXTRA_VOLTAGE' 'ThorJsBridge (L14)'
 has "$js" 'ACTION_BATTERY_CHANGED' 'ThorJsBridge (L14)'
-lacks "$js" 'gpubusy' 'ThorJsBridge (L14)'
-has "$js" 'getMode().getRefreshRate()' 'ThorJsBridge (L14)'
+has "$js" '/sys/class/drm/sde-crtc-0/measured_fps' 'ThorJsBridge (module FPS readout)'
+has "$root/overlay/sepolicy/vendor/astraloid_gpu.te" 'allow thor_gpu_reader vendor_sysfs_graphics:file r_file_perms;' 'FPS readout'
 lacks "$js" '/sys/class/power_supply' 'ThorJsBridge (L14)'
-lacks "$js" 'gpuclk' 'ThorJsBridge (L14)'
-lacks "$js" 'measured_fps' 'ThorJsBridge (L14)'
-lacks "$app/ui/src/App.tsx" 'getGpuClockHz' 'App.tsx (L14)'
-lacks "$app/ui/src/App.tsx" 'getGpuBusyPct' 'App.tsx (L14)'
+has "$js" 'gpu_busy_percentage' 'ThorJsBridge (L14)'
+has "$js" 'gpuclk' 'ThorJsBridge (L14)'
 has "$js" 'public int getFanMode()' 'ThorJsBridge (L14)'
-has "$js" 'public void setFanMode(int percent)' 'ThorJsBridge (L14)'
-has "$app/ui/src/App.tsx" 'setFanMode' 'App.tsx (L14)'
-has "$app/ui/src/App.tsx" '>Fan<' 'App.tsx (L14)'
+lacks "$js" 'setFanMode' 'ThorJsBridge (L14)'
+has "$app/ui/src/App.tsx" "label: 'Fan'" 'App.tsx (L14)'
 
 # SELinux: a dedicated app domain, canonical-path labels for backlight and fan,
 # and the one-shot helper that hands the root-owned pwm1 attribute to system.
@@ -227,6 +367,10 @@ for f in \
     "$root/overlay/sepolicy/thor_hardware.te" \
     "$root/overlay/sepolicy/genfs_contexts" \
     "$root/overlay/sepolicy/seapp_contexts" \
+    "$root/overlay/config.fs" \
+    "$root/overlay/BoardConfigExtra.mk" \
+    "$root/overlay/thor-assistant/permissions/astraloid-hardware-gid.xml" \
+    "$root/overlay/sepolicy/vendor/astraloid_sysfs.te" \
     "$root/overlay/hardware/product.mk" \
     "$root/overlay/hardware/thor-hardware/Android.bp" \
     "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" \
@@ -245,23 +389,59 @@ for want in \
     'vendor_sysfs_ayn_leds_type' \
     'r_dir_file(thor_assistant_app, sysfs_thermal)' \
     'allow thor_assistant_app proc_stat:file r_file_perms;' \
+    'allow thor_assistant_app sysfs:dir search;' \
+    'allow thor_assistant_app sysfs_leds:dir search;' \
     'allow thor_assistant_app sysfs_leds:lnk_file read;'; do
     has "$appte" "$want" 'thor_assistant.te'
 done
 lacks "$appte" 'sysfs:dir r_dir_perms' 'thor_assistant.te'
-lacks "$appte" 'sysfs_leds:dir search' 'thor_assistant.te'
+lacks "$appte" 'typeattribute thor_assistant_app mlstrustedsubject;' 'thor_assistant.te'
+lacks "$appte" 'allow thor_assistant_app system_app_data_file' 'thor_assistant.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'type thor_hardware, domain, coredomain;' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'init_daemon_domain(thor_hardware)' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'r_dir_file(thor_hardware, thor_sysfs_hwmon)' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'r_dir_file(thor_hardware, thor_sysfs_backlight)' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware sysfs:dir search;' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware sysfs_leds:dir r_dir_perms;' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware thor_sysfs_backlight:file setattr;' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware vendor_sysfs_ayn_leds_type:file setattr;' 'thor_hardware.te'
 lacks "$root/overlay/sepolicy/thor_hardware.te" 'sysfs:dir r_dir_perms' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'capability { chown fowner }' 'thor_hardware.te'
 for want in \
-    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/panel0-backlight' \
-    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/panel1-backlight' \
+    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/backlight/panel0-backlight' \
+    'genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/backlight/panel1-backlight' \
+    'genfscon sysfs /class/backlight' \
     'genfscon sysfs /devices/virtual/hwmon' \
+    'genfscon sysfs /class/hwmon' \
     'genfscon sysfs /devices/platform/soc/c42d000.qcom,spmi/spmi-0/0-01/c42d000.qcom,spmi:qcom,pm8550@1:pwm-fan@0'; do
     has "$root/overlay/sepolicy/genfs_contexts" "$want" 'genfs_contexts'
 done
 has "$root/overlay/sepolicy/seapp_contexts" 'domain=thor_assistant_app' 'seapp_contexts'
+has "$root/overlay/sepolicy/seapp_contexts" 'user=_app seinfo=platform isPrivApp=true name=com.thor.assistant domain=thor_assistant_app type=app_data_file levelFrom=all' 'seapp_contexts'
+lacks "$root/overlay/sepolicy/genfs_contexts" 'drm/card0/panel0-backlight' 'genfs_contexts'
+has "$root/overlay/config.fs" '[AID_SYSTEM_EXT_ASTRALOID_HW]' 'config.fs'
+has "$root/overlay/config.fs" 'value:7500' 'config.fs'
+# build/make/tools/fs_config/fs_config_generator.py refuses an AID without a partition
+# prefix or outside that partition's range, and bionic resolves a name of
+# /system_ext/etc/group only with the system_ext_ prefix (grp_pwd.cpp). This overlay's
+# groups live in system_ext (AID_SYSTEM_EXT_RESERVED: 7500-7999).
+python3 -I - "$root/overlay/config.fs" <<'PY' || die 'config.fs: an AID breaks the system_ext rule'
+import configparser
+import sys
+
+config = configparser.ConfigParser()
+config.read(sys.argv[1], encoding='utf-8')
+aids = [s for s in config.sections() if s.startswith('AID_')]
+assert aids, 'no AID section'
+for section in aids:
+    assert section.startswith('AID_SYSTEM_EXT_'), section
+    assert 7500 <= int(config[section]['value'], 0) <= 7999, section
+PY
+has "$root/overlay/BoardConfigExtra.mk" 'TARGET_FS_CONFIG_GEN += vendor/extra/config.fs' 'BoardConfigExtra.mk'
+has "$root/overlay/sepolicy/vendor/astraloid_sysfs.te" 'allow domain vendor_sysfs_graphics:dir search;' 'astraloid_sysfs.te'
+if grep -RFq 'sysfs:file' "$root/overlay/sepolicy"; then
+    die 'a generic sysfs:file allow reappeared: the app writes labelled nodes only'
+fi
 has "$root/overlay/sepolicy/file_contexts" 'thor_hardware_exec' 'file_contexts'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"pwm-fan"' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'device/driver' 'thor-hardware-permissions'
@@ -269,6 +449,13 @@ has "$js" 'Os.readlink' 'ThorJsBridge (L14)'
 has "$js" 'device/driver' 'ThorJsBridge (L14)'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'chown(' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '0660' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'getgrnam(kGroupName)' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"system_ext_astraloid_hw"' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"/sys/class/leds"' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '"/sys/class/backlight"' 'thor-hardware-permissions'
+has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" 'multi_intensity' 'thor-hardware-permissions'
+lacks "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '1000' 'thor-hardware-permissions'
+lacks "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.cpp" '7500' 'thor-hardware-permissions'
 has "$root/overlay/hardware/thor-hardware/thor-hardware-permissions.rc" 'sys.boot_completed=1' 'thor-hardware-permissions.rc'
 has "$root/overlay/hardware/product.mk" 'thor-hardware-permissions' 'hardware/product.mk'
 
@@ -286,7 +473,7 @@ done
 
 # The app is part of the product; the UI bundles are generated, never committed.
 has "$root/overlay/product.mk" 'ThorAssistant' 'product.mk'
-[ -f "$app/assets/white.html" ] || die 'the OLED repair asset is missing'
+[ ! -e "$app/assets/white.html" ] || die 'the removed OLED repair asset is back'
 [ ! -e "$app/assets/assistant.html" ] || die 'a generated UI bundle is committed'
 [ ! -e "$app/assets/mapping.html" ] || die 'a generated UI bundle is committed'
 
@@ -297,12 +484,25 @@ has "$root/container/Containerfile" 'apt-get install -y --no-install-recommends 
 has "$root/scripts/in-container.sh" 'npm ci --no-audit --no-fund' 'in-container.sh'
 has "$root/scripts/in-container.sh" 'npm run build' 'in-container.sh'
 has "$root/scripts/in-container.sh" 'major < 22 || (major == 22 && minor < 12)' 'in-container.sh'
-mapfile -t lines < <(grep -n -e '^    build_ui$' -e 'apply_overlay /astraloid /tree' -e 'm -j' "$root/scripts/in-container.sh")
-build_line=$(printf '%s\n' "${lines[@]}" | awk -F: '$2 == "    build_ui" { print $1 }')
-overlay_line=$(printf '%s\n' "${lines[@]}" | awk -F: '$2 ~ /apply_overlay/ { print $1 }' | tail -1)
-m_line=$(printf '%s\n' "${lines[@]}" | awk -F: '$2 ~ /m -j/ { print $1 }')
-(( overlay_line < build_line && build_line < m_line )) \
-    || die "build_ui must run after apply_overlay and before m ($overlay_line/$build_line/$m_line)"
+# Every build path that can build the assistant must refresh the UI bundles
+# after apply_overlay and before m: do_build for the ROM, do_module for the
+# incremental dev loop.
+python3 - "$root/scripts/in-container.sh" <<'PY'
+import re
+import sys
+
+text = open(sys.argv[1], encoding="utf-8").read()
+for function in ("do_build", "do_module"):
+    match = re.search(r"^%s\(\) \{\n(.*?)^\}" % function, text, re.M | re.S)
+    if match is None:
+        raise SystemExit("%s is missing from in-container.sh" % function)
+    body = match.group(1)
+    overlay = body.rfind("apply_overlay /astraloid /tree")
+    ui = body.find("build_ui")
+    build = body.find("m -j")
+    if not (-1 < overlay < ui < build):
+        raise SystemExit("%s: build_ui must run after apply_overlay and before m" % function)
+PY
 
 # Build-only tooling is a devDependency; the lockfile agrees.
 python3 - "$app/ui" <<'PY'
@@ -353,5 +553,12 @@ import sys
 data = open(sys.argv[1], 'rb').read()
 assert all(b < 128 for b in data), 'the UI bundle contains non-ASCII bytes'
 PY
+
+# The build property drives the merged manifest. Keep it at the API level the
+# window overlays need (createWindowContext with an explicit Display is API 31),
+# so a later edit cannot silently reintroduce the NewApi build errors lint
+# reports for ThorOverlay.java and ThorTopOverlay.java.
+minsdk=$(sed -n 's/.*min_sdk_version: "\([0-9]*\)".*/\1/p' "$app/Android.bp")
+(( minsdk >= 31 )) || die "min_sdk_version is $minsdk, createWindowContext(Display,...) needs 31"
 
 echo "assistant tests passed"

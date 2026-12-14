@@ -1,0 +1,309 @@
+diff --git a/java/Android.bp b/java/Android.bp
+index 181bbc1..7804da4 100644
+--- a/java/Android.bp
++++ b/java/Android.bp
+@@ -66,6 +66,10 @@ android_app {
+ 
+     product_specific: true,
+ 
++    // The keyboard writes the pin choice to a system setting no public API names; the settings
++    // provider lets only privileged apps do that (SettingsProvider, mutation checks).
++    privileged: true,
++
+     optimize: {
+         proguard_flags_files: ["proguard.flags"],
+     },
+diff --git a/java/AndroidManifest.xml b/java/AndroidManifest.xml
+index 992748c..0d45318 100644
+--- a/java/AndroidManifest.xml
++++ b/java/AndroidManifest.xml
+@@ -34,6 +34,7 @@
+     <uses-permission android:name="android.permission.USE_CREDENTIALS"/>
+     <uses-permission android:name="android.permission.VIBRATE"/>
+     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
++    <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
+     <uses-permission android:name="android.permission.WRITE_SYNC_SETTINGS"/>
+     <uses-permission android:name="android.permission.WRITE_USER_DICTIONARY"/>
+ 
+diff --git a/java/res/drawable/ic_pin_keyboard.xml b/java/res/drawable/ic_pin_keyboard.xml
+new file mode 100644
+index 0000000..4c3c871
+--- /dev/null
++++ b/java/res/drawable/ic_pin_keyboard.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++    SPDX-FileCopyrightText: Astraloid
++    SPDX-License-Identifier: Apache-2.0
++-->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:fillColor="#FFFFFFFF"
++        android:pathData="M16,9V4l1,0c0.55,0 1,-0.45 1,-1v0c0,-0.55 -0.45,-1 -1,-1H7C6.45,2 6,2.45 6,3v0c0,0.55 0.45,1 1,1l1,0v5c0,1.66 -1.34,3 -3,3h0v2h5.97v7l1,1l1,-1v-7H19v-2h0C17.34,12 16,10.66 16,9z" />
++</vector>
+diff --git a/java/res/layout/suggestions_strip.xml b/java/res/layout/suggestions_strip.xml
+index cd9184a..53116c2 100644
+--- a/java/res/layout/suggestions_strip.xml
++++ b/java/res/layout/suggestions_strip.xml
+@@ -90,6 +90,17 @@
+         android:visibility="gone"
+         android:contentDescription="@string/spoken_description_split_keyboard"
+         style="?attr/suggestionWordStyle" />
++    <ImageButton
++        android:id="@+id/suggestions_strip_pin_key"
++        android:layout_width="@dimen/config_suggestions_strip_edge_key_width"
++        android:layout_height="fill_parent"
++        android:layout_toEndOf="@id/suggestions_strip_split_key"
++        android:layout_toRightOf="@id/suggestions_strip_split_key"
++        android:layout_centerVertical="true"
++        android:src="@drawable/ic_pin_keyboard"
++        android:visibility="gone"
++        android:contentDescription="@string/spoken_description_pin_keyboard"
++        style="?attr/suggestionWordStyle" />
+     <ImageButton
+         android:id="@+id/suggestions_strip_voice_key"
+         android:layout_width="@dimen/config_suggestions_strip_edge_key_width"
+diff --git a/java/res/values/cm_strings.xml b/java/res/values/cm_strings.xml
+index 73f9a0a..97ca163 100644
+--- a/java/res/values/cm_strings.xml
++++ b/java/res/values/cm_strings.xml
+@@ -81,6 +81,8 @@ disposition rather than other common dispositions for Latin languages. [CHAR LIM
+ 
+     <!-- Spoken description of the suggestion strip key that detaches the keyboard into a floating window -->
+     <string name="spoken_description_float_keyboard">Float keyboard</string>
++    <string name="spoken_description_pin_keyboard">Pin keyboard to the bottom screen</string>
++    <string name="spoken_description_unpin_keyboard">Unpin keyboard from the bottom screen</string>
+     <!-- Spoken description of the suggestion strip key that docks the floating keyboard back to the bottom -->
+     <string name="spoken_description_dock_keyboard">Dock keyboard</string>
+     <!-- Content description of the handle used to move the floating keyboard -->
+diff --git a/java/src/com/android/inputmethod/latin/LatinIME.java b/java/src/com/android/inputmethod/latin/LatinIME.java
+index dd13879..2e56315 100644
+--- a/java/src/com/android/inputmethod/latin/LatinIME.java
++++ b/java/src/com/android/inputmethod/latin/LatinIME.java
+@@ -110,6 +110,7 @@ import com.android.inputmethod.latin.utils.JniUtils;
+ import com.android.inputmethod.latin.utils.LeakGuardHandlerWrapper;
+ import com.android.inputmethod.latin.utils.StatsUtils;
+ import com.android.inputmethod.latin.utils.FloatingKeyboardUtils;
++import com.android.inputmethod.latin.utils.PinnedDisplayUtils;
+ import com.android.inputmethod.latin.utils.SplitKeyboardUtils;
+ import com.android.inputmethod.latin.utils.StatsUtilsManager;
+ import com.android.inputmethod.latin.utils.SubtypeLocaleUtils;
+@@ -1492,6 +1493,12 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+         }
+     }
+ 
++    @Override
++    public void togglePinnedToSecondaryDisplay() {
++        // The framework observes the setting and moves the keyboard to the chosen display.
++        PinnedDisplayUtils.setPinned(this, !PinnedDisplayUtils.isPinned(this));
++    }
++
+     @Override
+     public void toggleFloatingKeyboard() {
+         FloatingKeyboardUtils.toggleFloatingKeyboard(
+diff --git a/java/src/com/android/inputmethod/latin/suggestions/SuggestionStripView.java b/java/src/com/android/inputmethod/latin/suggestions/SuggestionStripView.java
+index 1d6cd12..6939086 100644
+--- a/java/src/com/android/inputmethod/latin/suggestions/SuggestionStripView.java
++++ b/java/src/com/android/inputmethod/latin/suggestions/SuggestionStripView.java
+@@ -57,6 +57,7 @@
+ import com.android.inputmethod.latin.settings.SettingsValues;
+ import com.android.inputmethod.latin.suggestions.MoreSuggestionsView.MoreSuggestionsListener;
+ import com.android.inputmethod.latin.utils.ImportantNoticeUtils;
++import com.android.inputmethod.latin.utils.PinnedDisplayUtils;
+ import com.android.inputmethod.latin.utils.SplitKeyboardUtils;
+ 
+ import java.util.ArrayList;
+@@ -73,6 +74,7 @@
+         public void onCodeInput(int primaryCode, int x, int y, boolean isKeyRepeat);
+         public void toggleSplitKeyboard();
+         public void toggleFloatingKeyboard();
++        public void togglePinnedToSecondaryDisplay();
+         public void pickClipboardSuggestion(ClipboardSuggestion suggestion,
+                 ClipboardSuggestion.Match match);
+     }
+@@ -87,6 +89,7 @@
+     private final ImageButton mVoiceKey;
+     private final ImageButton mSplitKey;
+     private final ImageButton mFloatKey;
++    private final ImageButton mPinKey;
+     private final int mDockedStripMargin;
+     private final View mImportantNoticeStrip;
+     private final InlineSuggestionsStrip mInlineSuggestionsStrip;
+@@ -180,6 +183,7 @@
+         mVoiceKey = (ImageButton)findViewById(R.id.suggestions_strip_voice_key);
+         mSplitKey = (ImageButton)findViewById(R.id.suggestions_strip_split_key);
+         mFloatKey = (ImageButton)findViewById(R.id.suggestions_strip_float_key);
++        mPinKey = (ImageButton)findViewById(R.id.suggestions_strip_pin_key);
+         mDockedStripMargin =
+                 ((MarginLayoutParams) mSuggestionsStrip.getLayoutParams()).getMarginStart();
+         mImportantNoticeStrip = findViewById(R.id.important_notice_strip);
+@@ -226,6 +230,8 @@
+         mSplitKey.setOnClickListener(this);
+         mFloatKey.setImageTintList(getToolKeyTintList());
+         mFloatKey.setOnClickListener(this);
++        mPinKey.setImageTintList(getToolKeyTintList());
++        mPinKey.setOnClickListener(this);
+     }
+ 
+     /**
+@@ -247,6 +253,8 @@
+         mVoiceKey.setVisibility(currentSettingsValues.mShowsVoiceInputKey ? VISIBLE : INVISIBLE);
+         updateSplitKey();
+         updateFloatKey();
++        updatePinKey();
++        updateStripMargins();
+     }
+ 
+     public ColorStateList getToolKeyTintList() {
+@@ -260,27 +268,53 @@
+         mFloatKey.setContentDescription(getResources().getString(isFloating
+                 ? R.string.spoken_description_dock_keyboard
+                 : R.string.spoken_description_float_keyboard));
+-        final int margin = isFloating
+-                ? getResources().getDimensionPixelSize(
+-                        R.dimen.config_suggestions_strip_edge_key_width)
+-                : mDockedStripMargin;
+-        setHorizontalMargins(mSuggestionsStrip, margin);
+-        setHorizontalMargins(mImportantNoticeStrip, margin);
+-        setHorizontalMargins(mInlineSuggestionsStrip, margin);
+-        setHorizontalMargins(mClipboardSuggestionStrip, margin);
+     }
+ 
+-    private static void setHorizontalMargins(final View view, final int margin) {
++    // Every view of the strip starts after the last key of the start side and ends before the
++    // voice key. A GONE key takes no room.
++    private void updateStripMargins() {
++        final int keyWidth = getResources().getDimensionPixelSize(
++                R.dimen.config_suggestions_strip_edge_key_width);
++        final int end = Settings.getInstance().getCurrent().mIsFloatingKeyboardEnabled
++                ? keyWidth : mDockedStripMargin;
++        int startKeys = 0;
++        for (final View key : new View[] { mFloatKey, mSplitKey, mPinKey }) {
++            if (key.getVisibility() != GONE) {
++                startKeys += keyWidth;
++            }
++        }
++        final int start = Math.max(end, startKeys);
++        setHorizontalMargins(mSuggestionsStrip, start, end);
++        setHorizontalMargins(mImportantNoticeStrip, start, end);
++        setHorizontalMargins(mInlineSuggestionsStrip, start, end);
++        setHorizontalMargins(mClipboardSuggestionStrip, start, end);
++    }
++
++    private static void setHorizontalMargins(final View view, final int start, final int end) {
+         final MarginLayoutParams params = (MarginLayoutParams) view.getLayoutParams();
+-        if (params.getMarginStart() == margin && params.getMarginEnd() == margin) {
++        if (params.getMarginStart() == start && params.getMarginEnd() == end) {
+             return;
+         }
+-        params.setMargins(margin, params.topMargin, margin, params.bottomMargin);
+-        params.setMarginStart(margin);
+-        params.setMarginEnd(margin);
++        params.setMarginStart(start);
++        params.setMarginEnd(end);
+         view.setLayoutParams(params);
+     }
+ 
++    public void updatePinKey() {
++        final Context context = getContext();
++        if (!PinnedDisplayUtils.isAvailable(context)) {
++            mPinKey.setVisibility(GONE);
++            return;
++        }
++        final boolean isPinned = PinnedDisplayUtils.isPinned(context);
++        mPinKey.setVisibility(VISIBLE);
++        mPinKey.setActivated(isPinned);
++        mPinKey.setImageAlpha(isPinned ? TOOL_KEY_ALPHA_ON : TOOL_KEY_ALPHA_OFF);
++        mPinKey.setContentDescription(getResources().getString(isPinned
++                ? R.string.spoken_description_unpin_keyboard
++                : R.string.spoken_description_pin_keyboard));
++    }
++
+     private void updateSplitKey() {
+         if (Settings.getInstance().getCurrent().mIsFloatingKeyboardEnabled
+                 || !SplitKeyboardUtils.isSplitKeyboardAvailable(getResources())) {
+@@ -621,9 +655,15 @@
+                     (ClipboardSuggestion.Match) view.getTag());
+             return;
+         }
++        if (view == mPinKey) {
++            mListener.togglePinnedToSecondaryDisplay();
++            updatePinKey();
++            return;
++        }
+         if (view == mSplitKey) {
+             mListener.toggleSplitKeyboard();
+             updateSplitKey();
++            updateStripMargins();
+             return;
+         }
+         if (view == mVoiceKey) {
+diff --git a/java/src/com/android/inputmethod/latin/utils/PinnedDisplayUtils.java b/java/src/com/android/inputmethod/latin/utils/PinnedDisplayUtils.java
+new file mode 100644
+index 0000000..3f587e8
+--- /dev/null
++++ b/java/src/com/android/inputmethod/latin/utils/PinnedDisplayUtils.java
+@@ -0,0 +1,59 @@
++/*
++ * SPDX-FileCopyrightText: Astraloid
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.inputmethod.latin.utils;
++
++import android.content.Context;
++import android.hardware.display.DisplayManager;
++import android.hardware.display.DeviceProductInfo;
++import android.provider.Settings;
++import android.view.Display;
++
++/**
++ * The choice to show the keyboard on the secondary built-in display (the bottom panel of a
++ * dual-screen console) whatever display the focused field is on. The framework reads the same
++ * system setting when it picks the display of the input method window.
++ */
++public final class PinnedDisplayUtils {
++    // Keep in sync with ImeVisibilityStateComputer.SETTING_IME_PINNED_TO_SECONDARY_DISPLAY.
++    public static final String SETTING = "astraloid_ime_pinned_to_secondary_display";
++
++    private PinnedDisplayUtils() {}
++
++    /**
++     * A built-in display other than the default one exists; a single-panel device has none. The
++     * display type is hidden API, so a built-in panel is told by the connection its product info
++     * reports.
++     */
++    public static boolean hasSecondaryBuiltInDisplay(final Context context) {
++        final DisplayManager dm = context.getSystemService(DisplayManager.class);
++        if (dm == null) {
++            return false;
++        }
++        for (final Display display : dm.getDisplays()) {
++            final DeviceProductInfo info = display.getDeviceProductInfo();
++            if (display.getDisplayId() != Display.DEFAULT_DISPLAY && info != null
++                    && info.getConnectionToSinkType()
++                            == DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /** The button is shown only where it can work: a second panel and the right to write. */
++    public static boolean isAvailable(final Context context) {
++        return hasSecondaryBuiltInDisplay(context) && Settings.System.canWrite(context);
++    }
++
++    /** Pinned unless the user turned it off: the ROM default is the secondary panel. */
++    public static boolean isPinned(final Context context) {
++        return Settings.System.getInt(context.getContentResolver(), SETTING, 1) != 0;
++    }
++
++    public static void setPinned(final Context context, final boolean pinned) {
++        Settings.System.putInt(context.getContentResolver(), SETTING, pinned ? 1 : 0);
++    }
++}

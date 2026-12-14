@@ -1,37 +1,59 @@
 # SPDX-License-Identifier: MPL-2.0
 name: build
 # Never add pull_request here: this is a public repository and the build job runs
-# on a self-hosted runner, where a fork could execute arbitrary code.
+# on a self-hosted runner, where a fork could execute arbitrary code. Push triggers are
+# safe: only people with write access can push a branch to this repository.
+# Working branches (feature/fix/chore/refactor/docs/infra) run the tests and the lint on
+# every push; the ROM build runs on main, on the schedule, and on demand for any branch:
+#   gh workflow run build --ref <branch>
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Tag to publish when ASTRALOID_RELEASE_PUBLISH is true
+        description: Existing release to add the build to (default is the latest release); used when ASTRALOID_RELEASE_PUBLISH is true
         required: false
         type: string
+      signing:
+        description: release signs with the keys of the runner; test is a development build, never published
+        type: choice
+        options: [release, test]
+        default: release
   schedule:
-    - cron: "0 3 * * 6"
+    - cron: "0 3 1 * *"
   push:
-    branches: [main]
+    branches: [main, 'feature/**', 'fix/**', 'chore/**', 'refactor/**', 'docs/**', 'infra/**']
 
 permissions:
   contents: read
 
+# A push only supersedes the earlier push of the same ref. The ROM builds (manual and scheduled runs)
+# share the one build tree of the runner, so they queue in a single group and are never cancelled:
+# a push made while a build runs used to cancel it in the middle of the sync.
 concurrency:
-  group: build
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'push' && format('push-{0}', github.ref) || 'rom-build' }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 
 jobs:
   test:
+    # Public repository: GitHub-hosted minutes are free; the ROM stays self-hosted.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # The Thor Assistant UI test builds the bundle with Vite 8.
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.12.0'
+          # The major line: setup-node resolves the latest 22.x at run time.
+          node-version: '22'
+      # The pixel shift test runs its path logic on a JVM.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # docs/ is a symlink to the wiki checkout kept next to the repository.
+      - name: Wiki checkout
+        run: git clone --depth 1 https://github.com/AstralEmu/Astraloid.wiki.git ../Astraloid.wiki
       - name: Host tests
         run: |
           export TMPDIR="$HOME/.cache/astraloid/tmp"
@@ -41,30 +63,66 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: shellcheck
-        run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:v0.12.0 -x astraloid scripts/*.sh tests/test.sh
-      - name: actionlint
-        run: docker run --rm -v "$PWD:/mnt" -w /mnt rhysd/actionlint:1.7.12 -color
+      - name: shellcheck and actionlint
+        run: scripts/lint.sh
 
   rom:
     needs: [test, lint]
-    runs-on: [self-hosted, astraloid]
+    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
+    # The runner's labels come from the ASTRALOID_RUNNER_LABELS repository variable (a JSON
+    # array); the default matches a runner registered with its default labels.
+    runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
     timeout-minutes: 1440
     env:
       ASTRALOID_HOME: ${{ vars.ASTRALOID_HOME }}
       ASTRALOID_REQUIRE_PERSISTENT_HOME: "1"
+      # Private signing keys live on the runner (default $HOME/.android-certs), never in the
+      # repository or in a secret. Set the variable to a path the container engine sees.
+      ASTRALOID_KEYS_DIR: ${{ vars.ASTRALOID_KEYS_DIR }}
+      ASTRALOID_SIGNING: ${{ inputs.signing || 'release' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Wiki checkout
+        # ../Astraloid.wiki does not exist on the runner and docs/ is a symlink to it (run 48904303161).
+        run: |
+          rm -rf ../Astraloid.wiki
+          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.wiki.git" ../Astraloid.wiki
+      - name: Resolve ASTRALOID_HOME
+        # The repository variable wins. Without it the tree goes next to the runner's checkout
+        # directory: it persists between runs and the container engine sees that path (the home
+        # of the runner user was not visible to it: "statfs /data/.cache/astraloid/tree: no such
+        # file or directory", run 48401082768).
+        run: |
+          if [ -z "$ASTRALOID_HOME" ]; then
+              echo "ASTRALOID_HOME=$(dirname "$RUNNER_WORKSPACE")/astraloid" >> "$GITHUB_ENV"
+          fi
       - name: Check the runner environment
         run: ./astraloid precheck
+      # The rom jobs run one at a time, so a build container found here was left by a
+      # cancelled job and still writes to the tree.
+      - name: Remove a leftover build container
+        run: ./astraloid stop
       - name: Sync, build and package
+        env:
+          # Authenticates the app resolver's GitHub API calls (read-only token of the job).
+          GITHUB_TOKEN: ${{ github.token }}
         run: ./astraloid all
+      - name: Stop the build container of a cancelled job
+        if: cancelled()
+        run: ./astraloid stop
+      - name: Verify the built image against the overlay
+        # Fails the build when a module's installed file is absent or the branding
+        # override did not apply, instead of shipping an image without the overlay.
+        run: |
+          # shellcheck source=scripts/lib.sh
+          source scripts/lib.sh
+          scripts/check-product.sh "$(product_out_dir "${ASTRALOID_HOME:?ASTRALOID_HOME is not set}")"
       - name: Collect the outputs
         if: always()
         run: |
@@ -72,21 +130,28 @@ jobs:
           out="$home/tree/out/target/product/odin2thor"
           rm -rf dist
           mkdir -p dist
-          printf 'version=%s\ncommit=%s\nevent=%s\nrun=%s/%s\n' \
+          printf 'version=%s\ncommit=%s\nevent=%s\nrun=%s/%s\nsigning=%s\n' \
               "$(git describe --always --dirty)" "$(git rev-parse HEAD)" \
               "${GITHUB_EVENT_NAME:-local}" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-0}" \
-              > dist/build-info.txt
+              "${ASTRALOID_SIGNING:?}" > dist/build-info.txt
           if [ -f "$home/tree/.repo/astraloid-synced.xml" ]; then
               cp "$home/tree/.repo/astraloid-synced.xml" dist/manifest-synced.xml
           else
               echo "::warning::no synced manifest in the tree"
           fi
-          shopt -s nullglob
-          zips=("$out"/lineage-*.zip)
-          if [ ${#zips[@]} -eq 0 ]; then
+          # The flashable images go with the ROM so a release holds everything needed.
+          for image in boot dtbo vbmeta vendor_boot recovery; do
+              cp "$out/$image.img" dist/
+          done
+          # The product directory is persistent on the self-hosted runner, so earlier builds' zips
+          # stay in it: only the one this run wrote is collected (run 49072041497 shipped three,
+          # a 4.5 GB artifact, and release-stage.sh then refuses several zips).
+          zip=$(find "$out" -maxdepth 1 -name 'lineage-*.zip' -printf '%T@ %p\n' 2>/dev/null \
+                    | sort -rn | head -n 1 | cut -d' ' -f2-)
+          if [ -z "$zip" ]; then
               echo "::warning::no ROM zip in $out"
           else
-              cp "${zips[@]}" dist/
+              cp "$zip" dist/
           fi
           cd dist
           rm -f SHA256SUMS
@@ -101,24 +166,90 @@ jobs:
           compression-level: 0
 
   release:
-    # Prepared, disabled by default. Enable after L5 (signing keys, own OTA
-    # channel): set the ASTRALOID_RELEASE_PUBLISH repository variable to true
-    # and dispatch manually with a release_tag. Scheduled builds never publish.
+    # On by default (owner order: releases and the OTA page); the repository variable
+    # ASTRALOID_RELEASE_PUBLISH=false is the off switch. Every monthly build adds itself,
+    # whole, to the latest release, and so does a manual dispatch with release signing. A
+    # test-signed build is never published. The channel release is created once by the step
+    # below when none exists; the original assets stay and the 4 newest dated builds are kept.
     needs: rom
-    if: ${{ github.event_name == 'workflow_dispatch' && vars.ASTRALOID_RELEASE_PUBLISH == 'true' && inputs.release_tag != '' }}
-    runs-on: ubuntu-latest
+    if: >-
+      ${{ vars.ASTRALOID_RELEASE_PUBLISH != 'false' && (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.signing == 'release')) }}
+    runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: rom
           path: dist
-      - name: Verify the checksums
-        run: (cd dist && sha256sum --check --strict SHA256SUMS)
-      - name: Publish the release
+      - name: Verify the checksums and the signing mode
+        run: |
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          grep -qx 'signing=release' dist/build-info.txt
+      - name: Find the release to extend
+        # curl against the REST API, not the gh CLI: the self-hosted runner has no gh and the
+        # job stopped on "gh: command not found" (run 49072041497).
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.release_tag }}
-        run: gh release create "$TAG" dist/* --title "$TAG" --notes-file dist/build-info.txt
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+        run: |
+          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
+          conf="$RUNNER_TEMP/gh-auth.conf"
+          (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" > "$conf")
+          get() { curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --config "$conf" \
+                       -H 'Accept: application/vnd.github+json' "$1"; }
+          tag=$REQUESTED_TAG
+          if [ -z "$tag" ]; then
+              tag=$(get "$api/releases/latest" | python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])') \
+                  || tag=
+          fi
+          if [ -z "$tag" ]; then
+              # No release at all yet: create the channel once (ASTRALOID_RELEASE_TAG, default
+              # "astraloid"). Every later build edits that release; nothing is deleted but the
+              # dated builds beyond the newest.
+              tag="${ASTRALOID_RELEASE_TAG:-astraloid}"
+              curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --config "$conf" \
+                  -X POST -H 'Accept: application/vnd.github+json' \
+                  -H 'Content-Type: application/json' \
+                  --data "{\"tag_name\":\"$tag\",\"name\":\"Astraloid builds\",\"body\":\"Signed Astraloid builds for the AYN Thor. The four newest dated builds are kept beside the original assets; the Updater feed is published on GitHub Pages.\"}" \
+                  "$api/releases" > /dev/null \
+                  || { echo "::error::cannot create the release $tag"; exit 1; }
+          fi
+          get "$api/releases/tags/$tag" > /dev/null \
+              || { echo "::error::no release tagged $tag"; exit 1; }
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Stage the dated build
+        # The ROM zip is published whole (it is below the 2 GiB asset limit, and the job fails
+        # above it); the other files carry the build date.
+        run: scripts/release-stage.sh dist release-assets
+      - name: Build the OTA feed
+        # Built from the assets about to be published, before publishing them.
+        env:
+          BASE: https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/
+        run: scripts/ota-feed.sh release-assets "$BASE" feed
+      - name: Add the build to the release and apply the retention
+        run: scripts/release-publish.sh release-assets "$TAG"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: feed
+
+  pages:
+    # After the release, so the feed never advertises a file that is not there yet.
+    # Repository setting (done by the owner): Pages source = GitHub Actions.
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

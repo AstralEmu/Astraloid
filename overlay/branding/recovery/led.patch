@@ -1,0 +1,11 @@
+--- a/services/recovery_rgb/main.cpp
++++ b/services/recovery_rgb/main.cpp
+@@ -9,7 +9,7 @@
+ #include <vector>
+ 
+ int main(int argc, char* argv[]) {
+-    const std::string RECOVERY = "255 0 255";
++    const std::string RECOVERY = "0 20 255";
+     const std::string FASTBOOT = "255 25 0";
+     const std::string BRIGHTNESS = "127";
+ 

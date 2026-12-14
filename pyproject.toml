@@ -1,0 +1,32 @@
+# Quality configuration of the Python build helpers (scripts/*.py).
+# These settings are read by the tools themselves; `tk gate` and
+# scripts/gate-python.sh run the same stage set.
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "EXE"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["scripts", "tests"]
+mypy_path = ["scripts/typings", "tests/python"]
+disallow_untyped_defs = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
+
+[tool.coverage.run]
+source = ["scripts"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 100
+show_missing = true
+skip_covered = true

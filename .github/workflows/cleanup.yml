@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MPL-2.0
+name: cleanup
+# Never add pull_request here: this is a public repository and the job holds a write token.
+# A push to flow deletes the remote branches that are now fully merged into it.
+on:
+  push:
+    branches: [flow]
+
+permissions: {}
+
+concurrency:
+  group: cleanup
+  cancel-in-progress: false
+
+jobs:
+  prune-remote-branches:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Delete the remote branches merged into flow
+        env:
+          PRUNE_BASE: origin/flow
+        run: scripts/prune-merged.sh --apply --remote origin

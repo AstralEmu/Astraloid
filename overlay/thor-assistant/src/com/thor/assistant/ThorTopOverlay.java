@@ -42,7 +42,6 @@ public class ThorTopOverlay {
     private WindowManager      windowManager;
     private Context            windowContext;
     private boolean            attached    = false;
-    private boolean            whiteMode   = false;
     private String             editingPkg  = null;
 
     public ThorTopOverlay(Context context, ThorJsBridge bridge) {
@@ -50,51 +49,8 @@ public class ThorTopOverlay {
         this.bridge  = bridge;
     }
 
-    public boolean isEditing()   { return attached && !whiteMode; }
-    public boolean isWhiteMode() { return whiteMode; }
+    public boolean isEditing()   { return attached; }
     public String  editingPkg()  { return editingPkg; }
-
-    /** Show a full-white overlay on the primary (top) display for OLED pixel repair. */
-    public void showWhiteMode() {
-        if (attached) return;
-        Display top = ThorDisplays.primary(context);
-        if (top == null) return;
-        windowContext = context.createWindowContext(top, TYPE_APPLICATION_OVERLAY, null);
-        windowManager = windowContext.getSystemService(WindowManager.class);
-        webView = new MappingWebView(windowContext, new PadSink(this));
-        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        webView.setBackgroundColor(Color.WHITE);
-        webView.setVerticalScrollBarEnabled(false);
-        webView.setHorizontalScrollBarEnabled(false);
-        webView.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
-        WebSettings ws = webView.getSettings();
-        ws.setJavaScriptEnabled(false);
-        ws.setAllowFileAccess(true);
-        ws.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-            MATCH_PARENT, MATCH_PARENT,
-            TYPE_APPLICATION_OVERLAY,
-            FLAG_LAYOUT_IN_SCREEN | FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.OPAQUE);
-        params.gravity = Gravity.TOP | Gravity.START;
-        windowManager.addView(webView, params);
-        attached  = true;
-        whiteMode = true;
-        webView.loadUrl("file:///android_asset/white.html");
-        Log.i(TAG, "white mode shown");
-    }
-
-    public void hideWhiteMode() {
-        if (!whiteMode) return;
-        try { windowManager.removeView(webView); } catch (Exception ignored) {}
-        webView.destroy();
-        webView       = null;
-        windowManager = null;
-        windowContext = null;
-        attached      = false;
-        whiteMode     = false;
-        Log.i(TAG, "white mode hidden");
-    }
 
     public void showEditMode(String pkg) {
         if (attached) return;
@@ -133,6 +89,10 @@ public class ThorTopOverlay {
             FLAG_LAYOUT_IN_SCREEN | FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
+        /* Cover the whole panel instead of stopping above the transparent
+           gesture navigation bar (tk-f30e33). */
+        params.setFitInsetsTypes(0);
+        params.setFitInsetsSides(0);
 
         /* Remote debugging so the page can be inspected from a host over the
            DevTools protocol. Harmless in production (localhost only). */
@@ -152,7 +112,7 @@ public class ThorTopOverlay {
     }
 
     public void hideEditMode() {
-        if (!attached || whiteMode) return;
+        if (!attached) return;
         try { windowManager.removeView(webView); } catch (Exception ignored) {}
         webView.destroy();
         webView        = null;

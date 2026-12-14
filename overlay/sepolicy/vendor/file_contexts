@@ -1,0 +1,2 @@
+# SPDX-License-Identifier: MPL-2.0
+/(vendor|system/vendor)/bin/astraloid-perfd u:object_r:astraloid_perfd_exec:s0

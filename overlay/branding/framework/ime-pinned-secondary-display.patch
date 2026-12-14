@@ -1,0 +1,432 @@
+diff --git a/services/core/java/com/android/server/inputmethod/ImeVisibilityStateComputer.java b/services/core/java/com/android/server/inputmethod/ImeVisibilityStateComputer.java
+index e0d8d09bc..ffc4c46cf 100644
+--- a/services/core/java/com/android/server/inputmethod/ImeVisibilityStateComputer.java
++++ b/services/core/java/com/android/server/inputmethod/ImeVisibilityStateComputer.java
+@@ -211,7 +211,13 @@ public final class ImeVisibilityStateComputer {
+         }
+         final boolean imeHiddenByPolicy = displayToShowIme == INVALID_DISPLAY;
+         mPolicy.setImeHiddenByDisplayPolicy(imeHiddenByPolicy);
+-        return displayToShowIme;
++        if (imeHiddenByPolicy) {
++            return displayToShowIme;
++        }
++        // The user pinned the keyboard to the secondary built-in display: the window manager
++        // decides which display that is, and hosts the IME of the other displays there.
++        final int pinnedDisplayId = mWindowManagerInternal.getPinnedImeDisplayId();
++        return pinnedDisplayId != INVALID_DISPLAY ? pinnedDisplayId : displayToShowIme;
+     }
+ 
+     /**
+diff --git a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+index c7ba6657a..06fa71e4a 100644
+--- a/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
++++ b/services/core/java/com/android/server/inputmethod/InputMethodManagerService.java
+@@ -619,6 +619,9 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+                         LineageSettings.Secure.FEATURE_TOUCH_HOVERING),
+                         false, this, UserHandle.ALL);
+             }
++            resolver.registerContentObserverAsUser(Settings.System.getUriFor(
++                    WindowManagerInternal.SETTING_IME_PINNED_TO_SECONDARY_DISPLAY),
++                    false, this, UserHandle.ALL);
+         }
+ 
+         @Override
+@@ -634,11 +637,15 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+                     LineageSettings.System.HIGH_TOUCH_SENSITIVITY_ENABLE);
+             final Uri touchHoveringUri = LineageSettings.Secure.getUriFor(
+                     LineageSettings.Secure.FEATURE_TOUCH_HOVERING);
++            final Uri imePinnedUri = Settings.System.getUriFor(
++                    WindowManagerInternal.SETTING_IME_PINNED_TO_SECONDARY_DISPLAY);
+             synchronized (ImfLock.class) {
+                 if (!mConcurrentMultiUserModeEnabled && mCurrentImeUserId != userId) {
+                     return;
+                 }
+-                if (highTouchPollingRateUri.equals(uri)) {
++                if (imePinnedUri.equals(uri)) {
++                    restartInputForPinnedImeDisplay(userId);
++                } else if (highTouchPollingRateUri.equals(uri)) {
+                     updateTouchPollingRate();
+                 } else if (touchSensitivityUri.equals(uri)) {
+                     updateTouchSensitivity();
+@@ -649,6 +656,19 @@ public final class InputMethodManagerService implements IInputMethodManagerImpl.
+         }
+     }
+ 
++    /**
++     * The display of the IME is chosen when a client starts input, so the user's pin choice
++     * applies from the next one: end the current client's input, which makes it start again.
++     */
++    @GuardedBy("ImfLock.class")
++    private void restartInputForPinnedImeDisplay(@UserIdInt int userId) {
++        final var userData = getUserData(userId);
++        if (userData.mCurClient == null) {
++            return;
++        }
++        unbindCurrentClientLocked(UnbindReason.SWITCH_CLIENT, userId);
++    }
++
+     private final ImeTracing.ServiceDumper mDumper = new ImeTracing.ServiceDumper() {
+         /**
+          * {@inheritDoc}
+diff --git a/services/core/java/com/android/server/wm/DisplayContent.java b/services/core/java/com/android/server/wm/DisplayContent.java
+index c55085d3e..bfa14f898 100644
+--- a/services/core/java/com/android/server/wm/DisplayContent.java
++++ b/services/core/java/com/android/server/wm/DisplayContent.java
+@@ -4712,7 +4712,10 @@
+                 && target.getDisplayContent().getImePolicy() == DISPLAY_IME_POLICY_LOCAL) {
+             return target;
+         }
+-        final DisplayContent defaultDc = getUserMainDisplayContent();
++        final int pinned = mWmService.mPinnedImeDisplayId;
++        final DisplayContent pinnedDc = pinned != INVALID_DISPLAY
++                ? mWmService.mRoot.getDisplayContent(pinned) : null;
++        final DisplayContent defaultDc = pinnedDc != null ? pinnedDc : getUserMainDisplayContent();
+         return defaultDc.mRemoteInsetsControlTarget;
+     }
+ 
+@@ -4769,12 +4772,30 @@
+     // changes to those result in RootWindowContainer.updateDisplayImePolicyCache()
+     // being called.
+     @DisplayImePolicy int getImePolicy() {
++        final int policy = getBaseImePolicy();
++        // With the keyboard pinned to the secondary built-in display, the default display hosts
++        // no IME: like a display that cannot show one, it uses the fallback display.
++        if (policy == DISPLAY_IME_POLICY_LOCAL && isDefaultDisplay
++                && mWmService.mPinnedImeDisplayId != INVALID_DISPLAY) {
++            return DISPLAY_IME_POLICY_FALLBACK_DISPLAY;
++        }
++        return policy;
++    }
++
++    /** The IME policy of the display, whether or not the keyboard is pinned to another one. */
++    @DisplayImePolicy int getBaseImePolicy() {
+         if (!isTrusted()) {
+             return DISPLAY_IME_POLICY_FALLBACK_DISPLAY;
+         }
+         return mWmService.mDisplayWindowSettings.getImePolicyLocked(this);
+     }
+ 
++    /** Whether the IME of the displays that cannot host one is shown on this display. */
++    private boolean isImeFallbackDisplay() {
++        final int pinned = mWmService.mPinnedImeDisplayId;
++        return pinned != INVALID_DISPLAY ? mDisplayId == pinned : isUserMainDisplay();
++    }
++
+     /** @see WindowManagerInternal#onToggleImeRequested */
+     void onShowImeRequested() {
+         if (mImeWindow == null) {
+@@ -4907,7 +4928,11 @@
+                 mWmService.dispatchImeInputTargetVisibilityChanged(targetWin.mClient.asBinder(),
+                         targetWin.isVisible() /* visible */, false /* removed */, mDisplayId);
+             }
+-        } else if (mImeControlTarget != null && mImeControlTarget == mRemoteInsetsControlTarget) {
++        } else if (mImeControlTarget != null && mImeControlTarget == mRemoteInsetsControlTarget
++                && !(mDisplayId == mWmService.mPinnedImeDisplayId
++                        && mWmService.getDefaultDisplayContentLocked().getImeInputTarget() != null)) {
++            // The display the keyboard is pinned to has no input target of its own while it shows
++            // the IME of the default display's one: telling it "hidden" would hide that keyboard.
+             // TODO(b/421886264) Verify the case when the current display policy doesn't allow
+             //  showing the IME and use default display remoteInsetsControlTarget instead.
+             // The IME is not visible by definition of WindowInsets.Type.defaultVisible()
+@@ -5301,13 +5326,19 @@
+             final boolean isFocusedOnAnotherDisplay =
+                     mWmService.mRoot.getTopFocusedDisplayContent() != this;
+             if (isFocusedOnAnotherDisplay && mRemoteInsetsControlTarget != null
+-                    && isUserMainDisplay()) {
++                    && isImeFallbackDisplay()) {
+                 return mRemoteInsetsControlTarget;
+             }
+             return null;
+         }
+ 
+         final WindowState imeInputTargetWindow = mImeInputTarget.getWindowState();
++        if (isDefaultDisplay && mWmService.mPinnedImeDisplayId != INVALID_DISPLAY) {
++            // The keyboard is pinned to another display: this display hosts no IME and, like a
++            // display that cannot show one, its input target controls it. The pinned display's
++            // remote insets control target shows the IME (see getImeHost).
++            return imeInputTargetWindow;
++        }
+         if (!isImeControlledByApp() && mRemoteInsetsControlTarget != null
+                 || getImeHost(imeInputTargetWindow) == mRemoteInsetsControlTarget) {
+             return mRemoteInsetsControlTarget;
+diff --git a/services/core/java/com/android/server/wm/ImeInsetsSourceProvider.java b/services/core/java/com/android/server/wm/ImeInsetsSourceProvider.java
+index 353914dd8..ec6a9003d 100644
+--- a/services/core/java/com/android/server/wm/ImeInsetsSourceProvider.java
++++ b/services/core/java/com/android/server/wm/ImeInsetsSourceProvider.java
+@@ -16,6 +16,7 @@
+ 
+ package com.android.server.wm;
+ 
++import static android.view.Display.INVALID_DISPLAY;
+ import static android.view.InsetsSource.ID_IME;
+ 
+ import static com.android.internal.protolog.WmProtoLogGroups.WM_DEBUG_IME;
+@@ -414,6 +415,9 @@ final class ImeInsetsSourceProvider extends InsetsSourceProvider {
+             }
+             return false;
+         }
++        if (caller == controlTarget) {
++            reportImeRequestToPinnedHost(caller);
++        }
+         final boolean changed = super.updateClientVisibility(controlTarget, statsToken);
+         if (changed) {
+             ImeTracker.forLogging().onProgress(statsToken,
+@@ -454,10 +458,32 @@ final class ImeInsetsSourceProvider extends InsetsSourceProvider {
+                     reportImeInputTargetStateToControlTarget(imeInputTarget, imeControlTarget,
+                             statsToken);
+                 }
++            } else {
++                reportImeRequestToPinnedHost(imeInputTarget);
+             }
+         }
+     }
+ 
++    /**
++     * When the keyboard is pinned to another display, the input target of the default display
++     * controls the IME itself, so nothing reports its request to the remote insets control target
++     * of the display that hosts the IME window: do it here, that target shows and hides the window.
++     */
++    private void reportImeRequestToPinnedHost(@NonNull InsetsTarget imeInputTarget) {
++        final var wms = mDisplayContent.mWmService;
++        final int hostDisplayId = wms.mPinnedImeDisplayId;
++        if (hostDisplayId == INVALID_DISPLAY || !mDisplayContent.isDefaultDisplay) {
++            return;
++        }
++        final DisplayContent host = wms.mRoot.getDisplayContent(hostDisplayId);
++        if (host == null || host.mRemoteInsetsControlTarget == null) {
++            return;
++        }
++        host.mRemoteInsetsControlTarget.setImeInputTargetRequestedVisibility(
++                imeInputTarget.isRequestedVisible(WindowInsets.Type.ime()),
++                ImeTracker.Token.empty());
++    }
++
+     private void reportImeInputTargetStateToControlTarget(@NonNull InsetsTarget imeInputTarget,
+             InsetsControlTarget controlTarget, @NonNull ImeTracker.Token statsToken) {
+         // In case of the multi window mode, update the requestedVisibleTypes from
+@@ -493,9 +519,31 @@ final class ImeInsetsSourceProvider extends InsetsSourceProvider {
+         }
+     }
+ 
++    /**
++     * Whether this display shows the IME of the default display's input target (the keyboard is
++     * pinned to this display) and {@code controlTarget} is not a window of this display: its
++     * remote target, or the empty target used while the display has none yet.
++     */
++    private boolean isHostingImeOfAnotherDisplay(@NonNull InsetsControlTarget controlTarget) {
++        final var wms = mDisplayContent.mWmService;
++        return wms.mPinnedImeDisplayId == mDisplayContent.getDisplayId()
++                && controlTarget.getWindow() == null
++                && mDisplayContent.getImeInputTarget() == null
++                && wms.getDefaultDisplayContentLocked().getImeInputTarget() != null;
++    }
++
+     // TODO(b/353463205) check callers to see if we can make statsToken @NonNull
+     private void invokeOnImeRequestedChangedListener(@NonNull InsetsControlTarget controlTarget,
+             @Nullable ImeTracker.Token statsToken) {
++        if (isHostingImeOfAnotherDisplay(controlTarget)) {
++            // The keyboard is pinned to this display for the input target of the default display:
++            // this display's target did not request the IME, the input target did, and the input
++            // method service already follows the input target's own requests. When the keyboard
++            // window moves here on a re-pin, the empty target would otherwise report a hide.
++            ImeTracker.forLogging().onCancelled(statsToken,
++                    ImeTracker.PHASE_SERVER_DISPATCH_IME_REQUESTED_CHANGED);
++            return;
++        }
+         final var imeListener = mDisplayContent.mWmService.mOnImeRequestedChangedListener;
+         if (imeListener != null) {
+             final boolean imeAnimating =
+diff --git a/services/core/java/com/android/server/wm/RootWindowContainer.java b/services/core/java/com/android/server/wm/RootWindowContainer.java
+index fe3df5775..3f363a285 100644
+--- a/services/core/java/com/android/server/wm/RootWindowContainer.java
++++ b/services/core/java/com/android/server/wm/RootWindowContainer.java
+@@ -31,6 +31,7 @@ import static android.internal.perfetto.protos.Windowmanagerservice.RootWindowCo
+ import static android.os.Trace.TRACE_TAG_WINDOW_MANAGER;
+ import static android.view.Display.DEFAULT_DISPLAY;
+ import static android.view.Display.INVALID_DISPLAY;
++import static android.view.WindowManager.DISPLAY_IME_POLICY_LOCAL;
+ import static android.view.WindowManager.LayoutParams.RENDERING_HINT_SUSTAINED_PERFORMANCE_MODE;
+ import static android.view.WindowManager.LayoutParams.TYPE_KEYGUARD_DIALOG;
+ import static android.view.WindowManager.LayoutParams.TYPE_NOTIFICATION_SHADE;
+@@ -2933,7 +2934,27 @@ class RootWindowContainer extends WindowContainer<DisplayContent>
+         updateDisplayImePolicyCache();
+     }
+ 
++    /**
++     * The secondary built-in display the keyboard is pinned to, or INVALID_DISPLAY: the user
++     * pinned it, and the display is not the default one, is built in and can host an IME.
++     */
++    private int computePinnedImeDisplayId() {
++        if (!mWmService.mImePinnedToSecondaryDisplay) {
++            return INVALID_DISPLAY;
++        }
++        final int[] pinned = {INVALID_DISPLAY};
++        forAllDisplays(dc -> {
++            if (pinned[0] == INVALID_DISPLAY && !dc.isDefaultDisplay
++                    && dc.getDisplayInfo().type == Display.TYPE_INTERNAL
++                    && dc.getBaseImePolicy() == DISPLAY_IME_POLICY_LOCAL) {
++                pinned[0] = dc.getDisplayId();
++            }
++        });
++        return pinned[0];
++    }
++
+     void updateDisplayImePolicyCache() {
++        mWmService.mPinnedImeDisplayId = computePinnedImeDisplayId();
+         ArrayMap<Integer, Integer> displayImePolicyMap = new ArrayMap<>();
+         forAllDisplays(dc -> displayImePolicyMap.put(dc.getDisplayId(), dc.getImePolicy()));
+         mWmService.mDisplayImePolicyCache = Collections.unmodifiableMap(displayImePolicyMap);
+diff --git a/services/core/java/com/android/server/wm/WindowManagerInternal.java b/services/core/java/com/android/server/wm/WindowManagerInternal.java
+index 4fdf64379..4f10f5108 100644
+--- a/services/core/java/com/android/server/wm/WindowManagerInternal.java
++++ b/services/core/java/com/android/server/wm/WindowManagerInternal.java
+@@ -952,6 +952,20 @@ public abstract class WindowManagerInternal {
+      */
+     public abstract @DisplayImePolicy int getDisplayImePolicy(int displayId);
+ 
++    /**
++     * The display the keyboard is pinned to: the secondary built-in display, when the user pinned
++     * the keyboard to it and it can host an IME.
++     *
++     * @return the id of that display, or {@link Display#INVALID_DISPLAY} when the keyboard is not
++     *         pinned or the device has no such display.
++     */
++    public static final String SETTING_IME_PINNED_TO_SECONDARY_DISPLAY =
++            "astraloid_ime_pinned_to_secondary_display";
++
++    public int getPinnedImeDisplayId() {
++        return Display.INVALID_DISPLAY;
++    }
++
+     /**
+      * Called by UiModeManager when the UI mode for the given display has changed.
+      *
+diff --git a/services/core/java/com/android/server/wm/WindowManagerService.java b/services/core/java/com/android/server/wm/WindowManagerService.java
+index e0fb1bb17..7ced85984 100644
+--- a/services/core/java/com/android/server/wm/WindowManagerService.java
++++ b/services/core/java/com/android/server/wm/WindowManagerService.java
+@@ -659,6 +659,18 @@ public class WindowManagerService extends IWindowManager.Stub
+      */
+     final ArrayList<WindowState> mFrameChangingWindows = new ArrayList<>();
+ 
++    /**
++     * Whether the user pinned the keyboard to the secondary built-in display, see
++     * {@link WindowManagerInternal#SETTING_IME_PINNED_TO_SECONDARY_DISPLAY}.
++     */
++    volatile boolean mImePinnedToSecondaryDisplay = true;
++
++    /**
++     * The display the keyboard is pinned to, or INVALID_DISPLAY. Recomputed with
++     * {@link #mDisplayImePolicyCache}.
++     */
++    volatile int mPinnedImeDisplayId = INVALID_DISPLAY;
++
+     /**
+      * Mapping of displayId to {@link DisplayImePolicy}.
+      * Note that this can be accessed without holding the lock.
+@@ -862,6 +874,9 @@ public class WindowManagerService extends IWindowManager.Stub
+                 Settings.Global.MAXIMUM_OBSCURING_OPACITY_FOR_TOUCH);
+         private final Uri mDevelopmentOverrideDesktopExperienceUri = Settings.Global.getUriFor(
+                 Settings.Global.DEVELOPMENT_OVERRIDE_DESKTOP_EXPERIENCE_FEATURES);
++        private final Uri mImePinnedToSecondaryDisplayUri =
++                Settings.System.getUriFor(
++                        WindowManagerInternal.SETTING_IME_PINNED_TO_SECONDARY_DISPLAY);
+ 
+         public SettingsObserver() {
+             super(new Handler());
+@@ -898,6 +913,8 @@ public class WindowManagerService extends IWindowManager.Stub
+                     UserHandle.USER_ALL);
+             resolver.registerContentObserver(mDevelopmentOverrideDesktopExperienceUri, false, this,
+                     UserHandle.USER_ALL);
++            resolver.registerContentObserver(mImePinnedToSecondaryDisplayUri, false, this,
++                    UserHandle.USER_ALL);
+         }
+ 
+         @Override
+@@ -906,6 +923,11 @@ public class WindowManagerService extends IWindowManager.Stub
+                 return;
+             }
+ 
++            if (mImePinnedToSecondaryDisplayUri.equals(uri)) {
++                updateImePinnedToSecondaryDisplay();
++                return;
++            }
++
+             if (mForceDesktopModeOnExternalDisplaysUri.equals(uri)) {
+                 updateForceDesktopModeOnExternalDisplays();
+                 return;
+@@ -966,7 +988,44 @@ public class WindowManagerService extends IWindowManager.Stub
+             mH.sendMessage(m);
+         }
+ 
++        void updateImePinnedToSecondaryDisplay() {
++            mImePinnedToSecondaryDisplay = Settings.System.getIntForUser(
++                    mContext.getContentResolver(),
++                    WindowManagerInternal.SETTING_IME_PINNED_TO_SECONDARY_DISPLAY, 1,
++                    UserHandle.USER_CURRENT) != 0;
++            synchronized (mGlobalLock) {
++                final int oldPinnedDisplayId = mPinnedImeDisplayId;
++                // The IME policy of the displays depends on the choice.
++                mRoot.updateDisplayImePolicyCache();
++                if (oldPinnedDisplayId != mPinnedImeDisplayId) {
++                    syncPinnedImeVisibility(oldPinnedDisplayId, mPinnedImeDisplayId);
++                }
++            }
++        }
++
++        /**
++         * The client of the focused field does not report its IME request again when the keyboard
++         * changes display, so tell the remote insets control targets: the former host hides the
++         * IME window, the new one shows it if the default display's input target wants it.
++         */
++        private void syncPinnedImeVisibility(int oldDisplayId, int newDisplayId) {
++            final DisplayContent oldDc = mRoot.getDisplayContent(oldDisplayId);
++            if (oldDc != null && oldDc.mRemoteInsetsControlTarget != null) {
++                oldDc.mRemoteInsetsControlTarget.setImeInputTargetRequestedVisibility(
++                        false /* visible */, ImeTracker.Token.empty());
++            }
++            final DisplayContent newDc = mRoot.getDisplayContent(newDisplayId);
++            final DisplayContent defaultDc = mRoot.getDefaultDisplay();
++            if (newDc != null && newDc.mRemoteInsetsControlTarget != null && defaultDc != null) {
++                final InputTarget target = defaultDc.getImeInputTarget();
++                newDc.mRemoteInsetsControlTarget.setImeInputTargetRequestedVisibility(
++                        target != null && target.isRequestedVisible(WindowInsets.Type.ime()),
++                        ImeTracker.Token.empty());
++            }
++        }
++
+         void loadSettings() {
++            updateImePinnedToSecondaryDisplay();
+             updateMaximumObscuringOpacityForTouch();
+             updateDisableSecureWindows();
+             updateMagnifyIme();
+@@ -9191,6 +9250,11 @@ public class WindowManagerService extends IWindowManager.Stub
+             return WindowManagerService.this.getDisplayImePolicy(displayId);
+         }
+ 
++        @Override
++        public int getPinnedImeDisplayId() {
++            return mPinnedImeDisplayId;
++        }
++
+         @Override
+         public void onDisplayUiModeChanged(int displayId) {
+             synchronized (mGlobalLock) {
+@@ -9286,6 +9350,17 @@ public class WindowManagerService extends IWindowManager.Stub
+                     if (show) {
+                         dc.onShowImeRequested();
+                     }
++                    final WindowState requester = mWindowMap.get(requestToken);
++                    if (dc.getDisplayId() == mPinnedImeDisplayId
++                            && dc.mRemoteInsetsControlTarget != null
++                            && requester != null && requester.getDisplayContent() != dc) {
++                        // The keyboard is pinned to this display for a window of another
++                        // display, whose own display has no IME to report the request: nothing
++                        // else tells this display's remote insets control target, which shows
++                        // and hides the IME window.
++                        dc.mRemoteInsetsControlTarget.setImeInputTargetRequestedVisibility(show,
++                                ImeTracker.Token.empty());
++                    }
+                 } else {
+                     imeLayeringTargetName = "no-display";
+                     imeInputTargetName = "no-display";

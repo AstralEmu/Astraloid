@@ -1,0 +1,366 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# Contract tests for the branding (L28): the boot animation replaces the
+# LineageOS one, and the launcher icon is generated from the two SVG logos.
+# Run from tests/test.sh or directly.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+b=$root/overlay/branding
+app=$root/overlay/thor-assistant
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
+
+TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
+mkdir -p "$TMPDIR"
+tmp=$(mktemp -d "$TMPDIR/branding.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+# Boot animation: desc.txt grammar, and every frame of every part is present.
+python3 -I - "$b/bootanimation.zip" <<'PY'
+import re
+import sys
+import zipfile
+
+z = zipfile.ZipFile(sys.argv[1])
+names = set(z.namelist())
+lines = z.read("desc.txt").decode().split("\n")
+head = lines[0].split()
+if len(head) != 3 or not all(v.isdigit() for v in head) or int(head[2]) <= 0:
+    raise SystemExit("desc.txt header must be: <width> <height> <fps>")
+parts = []
+for line in lines[1:]:
+    if not line.strip():
+        continue
+    fields = line.split()
+    if len(fields) < 4 or fields[0] not in ("p", "c") or not fields[1].isdigit() or not fields[2].isdigit():
+        raise SystemExit("bad part line: %r" % line)
+    parts.append(fields[3])
+if not parts:
+    raise SystemExit("desc.txt declares no part")
+for part in parts:
+    frames = sorted(n for n in names if re.fullmatch(re.escape(part) + r"/[^/]+\.(png|jpg)", n))
+    if not frames:
+        raise SystemExit("part %s has no frame" % part)
+bad = z.testzip()
+if bad:
+    raise SystemExit("corrupt member: %s" % bad)
+PY
+
+# Boot animation wiring: upstream's own variable, so one module installs product/media/bootanimation.zip.
+# A second module with that file name made kati fail (CI run 48552237238: overriding commands for target).
+has "$root/overlay/BoardConfigExtra.mk" 'TARGET_BOOTANIMATION := vendor/extra/branding/bootanimation.zip' 'BoardConfigExtra.mk'
+[ ! -e "$b/Android.bp" ] || die "overlay/branding/Android.bp: a module of the overlay must not install bootanimation.zip next to upstream's"
+if grep -Rn --include=Android.bp -e 'bootanimation' "$root/overlay"; then
+    die "an overlay module mentions bootanimation: the upstream module already installs it"
+fi
+if grep -q 'astraloid-bootanimation' "$b/product.mk"; then die "product fragment still installs the removed module"; fi
+has "$root/overlay/product.mk" 'vendor/extra/branding/product.mk' 'overlay/product.mk'
+
+# ROM names (L29): static overlays on the LineageOS platform resources and LineageParts.
+has "$b/product.mk" 'AstraloidSdkOverlay' 'product fragment'
+has "$b/product.mk" 'AstraloidPartsOverlay' 'product fragment'
+has "$b/sdk/Android.bp" 'name: "AstraloidSdkOverlay"' 'sdk Android.bp'
+has "$b/parts/Android.bp" 'name: "AstraloidPartsOverlay"' 'parts Android.bp'
+for m in "sdk lineageos.platform org.astraloid.overlay.sdk" "parts org.lineageos.lineageparts org.astraloid.overlay.parts"; do
+    # shellcheck disable=SC2086
+    set -- $m
+    python3 -I - "$b/$1" "$2" "$3" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+A = "{http://schemas.android.com/apk/res/android}"
+d, target, package = sys.argv[1:]
+root = ET.parse(d + "/AndroidManifest.xml").getroot()
+assert root.get("package") == package, root.get("package")
+overlays = root.findall("overlay")
+assert len(overlays) == 1, len(overlays)
+o = overlays[0]
+assert o.get(A + "targetPackage") == target, o.get(A + "targetPackage")
+assert o.get(A + "isStatic") == "true"
+assert int(o.get(A + "priority")) > 0
+PY
+done
+python3 -I - "$b" <<'PY'
+import glob
+import sys
+import xml.etree.ElementTree as ET
+
+b = sys.argv[1]
+for module in ("sdk", "parts"):
+    default = ET.parse("%s/%s/res/values/strings.xml" % (b, module)).getroot()
+    names = {s.get("name") for s in default.findall("string")}
+    assert names, module
+    for text in (s.text or "" for s in default.findall("string")):
+        assert "Lineage" not in text, "%s: LineageOS still shown: %s" % (module, text)
+    for path in glob.glob("%s/%s/res/values-*/strings.xml" % (b, module)):
+        root = ET.parse(path).getroot()
+        for s in root.findall("string"):
+            assert s.get("name") in names, "%s: %s is not in the default strings" % (path, s.get("name"))
+            assert "Lineage" not in (s.text or ""), "%s: LineageOS still shown" % path
+PY
+python3 -I "$root/scripts/svg-to-vector.py" --plain "$b/logo_couleur.svg" "$tmp/logo.xml"
+cmp "$tmp/logo.xml" "$b/parts/res/drawable/logo_lineage.xml" \
+    || die "logo_lineage.xml is stale: run scripts/svg-to-vector.py --plain"
+
+# Setup wizard (first boot): name, logo and welcome animation.
+has "$b/product.mk" 'AstraloidSetupWizardOverlay' 'product fragment'
+has "$b/setupwizard/Android.bp" 'name: "AstraloidSetupWizardOverlay"' 'setupwizard Android.bp'
+has "$b/setupwizard/AndroidManifest.xml" 'android:targetPackage="org.lineageos.setupwizard"' 'setupwizard manifest'
+has "$b/setupwizard/res/values/strings.xml" '<string name="os_name" translatable="false">Astraloid</string>' 'setupwizard name'
+cmp "$tmp/logo.xml" "$b/setupwizard/res/drawable/logo.xml" \
+    || die "setupwizard logo.xml is stale: run scripts/svg-to-vector.py --plain"
+python3 -I "$root/tests/branding/check_lottie.py" "$b/setupwizard/res/raw/lottie_welcome.json"
+
+# Diagnostics removal: applied on a git checkout, repeatable, undone before a sync, loud when stale.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    wizard=$tmp/diag/packages/apps/SetupWizard
+    vendor=$tmp/diag/vendor/lineage
+    defaults=overlay/common/lineage-sdk/defaults.xml
+    patches=$tmp/diagrepo/overlay/branding/diagnostics
+    mkdir -p "$wizard" "$vendor/${defaults%/*}" "$patches"
+    printf 'step\n' > "$wizard/script.xml"
+    printf 'true\n' > "$vendor/$defaults"
+    for repo in "$wizard" "$vendor"; do
+        git -C "$repo" init -q
+        git -C "$repo" add .
+        git -C "$repo" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    done
+    printf -- '--- a/script.xml\n+++ b/script.xml\n@@ -1 +1 @@\n-step\n+none\n' > "$patches/setupwizard.patch"
+    printf -- '--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-true\n+false\n' "$defaults" "$defaults" > "$patches/vendor-lineage.patch"
+    remove_diagnostics "$tmp/diagrepo" "$tmp/diag"
+    remove_diagnostics "$tmp/diagrepo" "$tmp/diag"
+    [ "$(cat "$wizard/script.xml")" = none ] || die 'the setup wizard patch was not applied'
+    [ "$(cat "$vendor/$defaults")" = false ] || die 'the diagnostics default patch was not applied'
+    restore_diagnostics "$tmp/diag"
+    [ -z "$(git -C "$wizard" status --porcelain)$(git -C "$vendor" status --porcelain)" ] \
+        || die 'restore_diagnostics left changes behind'
+    printf -- '--- a/script.xml\n+++ b/script.xml\n@@ -1 +1 @@\n-gone\n+none\n' > "$patches/setupwizard.patch"
+    if (remove_diagnostics "$tmp/diagrepo" "$tmp/diag") 2>/dev/null; then die 'a stale diagnostics patch was accepted'; fi
+)
+
+# The app list patch applies after the diagnostics one and a stale one stops the build.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    has "$root/scripts/in-container.sh" 'open_apps_after_setup /astraloid /tree' 'in-container.sh'
+    has "$root/overlay/apps/setupwizard.patch" '+        openAppList(context)' 'wizard patch'
+    wizard=$tmp/open/packages/apps/SetupWizard
+    mkdir -p "$wizard" "$tmp/openrepo/overlay/apps"
+    printf 'finish\n' > "$wizard/utils.kt"
+    git -C "$wizard" init -q
+    printf -- '--- a/utils.kt\n+++ b/utils.kt\n@@ -1 +1 @@\n-finish\n+open\n' > "$tmp/openrepo/overlay/apps/setupwizard.patch"
+    open_apps_after_setup "$tmp/openrepo" "$tmp/open"
+    [ "$(cat "$wizard/utils.kt")" = open ] || die 'the app list wizard patch was not applied'
+    if (open_apps_after_setup "$tmp/openrepo" "$tmp/open") 2>/dev/null; then die 'a stale app list patch was accepted'; fi
+)
+
+# Default wallpaper: the same picture under every qualifier LineageOS ships one for,
+# so that none of the upstream variants is picked instead.
+has "$b/product.mk" 'AstraloidWallpaperOverlay' 'product fragment'
+has "$b/wallpaper/AndroidManifest.xml" 'android:targetPackage="android"' 'wallpaper manifest'
+for q in nodpi sw600dp-nodpi sw720dp-nodpi hdpi xhdpi xxhdpi xxxhdpi; do
+    cmp "$b/wallpaper/res/drawable-nodpi/default_wallpaper.jpg" \
+        "$b/wallpaper/res/drawable-$q/default_wallpaper.jpg" || die "wallpaper missing or different: $q"
+done
+
+# Launcher icon: the committed vectors equal what the converter produces from the logos.
+python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_couleur.svg" "$tmp/fg.xml"
+python3 -I "$root/scripts/svg-to-vector.py" "$b/logo_gris.svg" "$tmp/mono.xml"
+cmp "$tmp/fg.xml" "$app/res/drawable/ic_launcher_foreground.xml" \
+    || die "ic_launcher_foreground.xml is stale: run scripts/svg-to-vector.py"
+cmp "$tmp/fg.xml" "$b/setupwizard/res/drawable/ic_launcher_foreground.xml" \
+    || die "the wizard ic_launcher_foreground.xml is stale: run scripts/svg-to-vector.py"
+for lesson in "$b"/setupwizard/res/raw/lottie_system_nav_*.json; do
+    python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$lesson"
+done
+cmp "$tmp/mono.xml" "$app/res/drawable/ic_launcher_monochrome.xml" \
+    || die "ic_launcher_monochrome.xml is stale: run scripts/svg-to-vector.py"
+printf '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="1" height="1"/></svg>' > "$tmp/bad.svg"
+if python3 -I "$root/scripts/svg-to-vector.py" "$tmp/bad.svg" "$tmp/bad.xml" 2>/dev/null; then
+    die "the converter accepted an SVG without a path"
+fi
+
+has "$app/AndroidManifest.xml" 'android:icon="@mipmap/ic_launcher"' 'manifest'
+for f in "$app/res/mipmap-anydpi-v26/ic_launcher.xml" "$app/res/drawable/ic_launcher_background.xml"; do
+    python3 -I -c 'import sys, xml.etree.ElementTree as E; E.parse(sys.argv[1])' "$f"
+done
+has "$app/res/mipmap-anydpi-v26/ic_launcher.xml" '<monochrome android:drawable="@drawable/ic_launcher_monochrome" />' 'adaptive icon'
+# Recovery branding: applied on a git checkout, repeatable, undone before a sync, loud when stale.
+# shellcheck source=scripts/lib.sh
+source "$root/scripts/lib.sh"
+fake=$tmp/repo
+rec=$tmp/tree/bootable/recovery
+mkdir -p "$fake/scripts" "$fake/overlay/branding/recovery/res-xxhdpi" "$rec/res-xxhdpi/images"
+cp "$root/scripts/recovery-images.py" "$fake/scripts/"
+python3 -I - "$rec/res-xxhdpi/images" <<'PY'
+import struct, sys, zlib
+def chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 3, 0, 0, 0))
+       + chunk(b"PLTE", bytes((0x7c, 0x4d, 0xff))) + chunk(b"IDAT", zlib.compress(b"\0\0")) + chunk(b"IEND", b""))
+for name in ("icon.png", "logo_image.png"):
+    open(sys.argv[1] + "/" + name, "wb").write(png)
+PY
+printf 'black\n' > "$rec/ui.cpp"
+git -C "$rec" init -q
+git -C "$rec" add .
+git -C "$rec" -c user.name=t -c user.email=t@localhost commit -qm upstream
+printf 'ours\n' > "$fake/overlay/branding/recovery/res-xxhdpi/logo_image.png"
+printf -- '--- a/ui.cpp\n+++ b/ui.cpp\n@@ -1 +1 @@\n-black\n+night\n' > "$fake/overlay/branding/recovery/colors.patch"
+ayn=$tmp/tree/hardware/ayn
+mkdir -p "$ayn/services/recovery_rgb"
+printf 'purple\n' > "$ayn/services/recovery_rgb/main.cpp"
+git -C "$ayn" init -q
+git -C "$ayn" add .
+git -C "$ayn" -c user.name=t -c user.email=t@localhost commit -qm upstream
+printf -- '--- a/services/recovery_rgb/main.cpp\n+++ b/services/recovery_rgb/main.cpp\n@@ -1 +1 @@\n-purple\n+blue\n' > "$fake/overlay/branding/recovery/led.patch"
+brand_recovery "$fake" "$tmp/tree"
+brand_recovery "$fake" "$tmp/tree"
+[ "$(cat "$ayn/services/recovery_rgb/main.cpp")" = blue ] || die 'the recovery LED patch was not applied'
+[ "$(cat "$rec/ui.cpp")" = night ] || die 'the recovery color patch was not applied'
+[ "$(cat "$rec/res-xxhdpi/images/logo_image.png")" = ours ] || die 'the recovery logo was not replaced'
+LC_ALL=C grep -q "PLTE$(printf '\075\126\304')" "$rec/res-xxhdpi/images/icon.png" || die 'the purple of the icon was not turned midnight blue'
+restore_recovery "$tmp/tree"
+[ -z "$(git -C "$rec" status --porcelain)" ] || die 'restore_recovery left changes behind'
+[ -z "$(git -C "$ayn" status --porcelain)" ] || die 'restore_recovery left the LED patch behind'
+printf -- '--- a/ui.cpp\n+++ b/ui.cpp\n@@ -1 +1 @@\n-white\n+night\n' > "$fake/overlay/branding/recovery/colors.patch"
+if (brand_recovery "$fake" "$tmp/tree") 2>/dev/null; then die 'a stale recovery patch was accepted'; fi
+grep -q '^--- a/recovery_ui/screen_ui.cpp' <<< "$(head -n 1 "$b/recovery/colors.patch")" \
+    || die 'colors.patch is not a unified diff of the recovery'
+for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+    for name in logo_image logo_image_switch fastbootd loop00000 loop00029; do
+        [ -s "$b/recovery/res-$density/$name.png" ] || die "missing recovery picture: $density/$name"
+    done
+done
+# Launcher screen choice: applied on a git checkout, repeatable, undone before a sync, loud when stale.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    launcher=$tmp/launch/packages/apps/Launcher3
+    patches=$tmp/launchrepo/overlay/branding/launcher
+    mkdir -p "$launcher" "$patches"
+    printf 'tap\n' > "$launcher/menu"
+    git -C "$launcher" init -q
+    git -C "$launcher" add .
+    git -C "$launcher" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-tap\n+choice\n' > "$patches/screen-choice.patch"
+    patch_launcher "$tmp/launchrepo" "$tmp/launch"
+    patch_launcher "$tmp/launchrepo" "$tmp/launch"
+    [ "$(cat "$launcher/menu")" = choice ] || die 'the launcher patch was not applied'
+    restore_launcher "$tmp/launch"
+    [ -z "$(git -C "$launcher" status --porcelain)" ] || die 'restore_launcher left changes behind'
+    printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-other\n+choice\n' > "$patches/screen-choice.patch"
+    if (patch_launcher "$tmp/launchrepo" "$tmp/launch") 2>/dev/null; then die 'a stale launcher patch was accepted'; fi
+    has "$root/scripts/in-container.sh" 'restore_launcher /tree' 'sync restores the launcher'
+    has "$root/scripts/in-container.sh" 'patch_launcher /astraloid /tree' 'build patches the launcher'
+)
+
+# Boot animation refresh: the generated copy of upstream is dropped when ours changed, kept otherwise.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    has "$root/scripts/in-container.sh" 'refresh_bootanimation /astraloid /tree' 'in-container.sh'
+    anim=$tmp/anim
+    gen=$anim/tree/out/soong/.intermediates/vendor/lineage/bootanimation/gen
+    mkdir -p "$anim/repo/overlay/branding" "$gen"
+    printf 'first\n' > "$anim/repo/overlay/branding/bootanimation.zip"
+    printf 'old\n' > "$gen/bootanimation.zip"
+    refresh_bootanimation "$anim/repo" "$anim/tree"
+    [ ! -e "$gen/bootanimation.zip" ] || die 'the generated animation survived a first build'
+    mkdir -p "$gen"
+    printf 'kept\n' > "$gen/bootanimation.zip"
+    refresh_bootanimation "$anim/repo" "$anim/tree"
+    [ "$(cat "$gen/bootanimation.zip")" = kept ] || die 'an unchanged animation was regenerated'
+    printf 'second\n' > "$anim/repo/overlay/branding/bootanimation.zip"
+    refresh_bootanimation "$anim/repo" "$anim/tree"
+    [ ! -e "$gen/bootanimation.zip" ] || die 'a changed animation did not invalidate the generated copy'
+    rm "$anim/repo/overlay/branding/bootanimation.zip"
+    if (refresh_bootanimation "$anim/repo" "$anim/tree") 2>/dev/null; then die 'a missing animation was accepted'; fi
+)
+
+# Framework patches: every patch of overlay/branding/framework is applied in sorted order on a
+# git checkout, repeatable, undone before a sync, loud when stale, and the restore touches only
+# the files the patches write.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    wm=services/core/java/com/android/server/wm
+    base=$tmp/framework/frameworks/base
+    patches=$tmp/frameworkrepo/overlay/branding/framework
+    mkdir -p "$base/$wm" "$patches"
+    printf 'left\n' > "$base/$wm/WallpaperController.java"
+    printf 'three\n' > "$base/$wm/DisplayPolicy.java"
+    printf 'untouched\n' > "$base/$wm/Task.java"
+    git -C "$base" init -q
+    git -C "$base" add .
+    git -C "$base" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    printf -- '--- a/%s/WallpaperController.java\n+++ b/%s/WallpaperController.java\n@@ -1 +1 @@\n-left\n+centre\n' "$wm" "$wm" \
+        > "$patches/wallpaper-offset.patch"
+    printf -- '--- a/%s/DisplayPolicy.java\n+++ b/%s/DisplayPolicy.java\n@@ -1 +1 @@\n-three\n+gesture\n' "$wm" "$wm" \
+        > "$patches/zz-second.patch"
+    patch_framework "$tmp/frameworkrepo" "$tmp/framework"
+    patch_framework "$tmp/frameworkrepo" "$tmp/framework"
+    [ "$(cat "$base/$wm/WallpaperController.java")" = centre ] || die 'the wallpaper offset patch was not applied'
+    [ "$(cat "$base/$wm/DisplayPolicy.java")" = gesture ] || die 'a second framework patch was not applied'
+    printf 'local\n' > "$base/$wm/Task.java"
+    restore_framework "$tmp/frameworkrepo" "$tmp/framework"
+    [ "$(cat "$base/$wm/WallpaperController.java")" = left ] || die 'restore_framework kept the wallpaper offset patch'
+    [ "$(cat "$base/$wm/DisplayPolicy.java")" = three ] || die 'restore_framework kept a second framework patch'
+    [ "$(cat "$base/$wm/Task.java")" = local ] || die 'restore_framework discarded a file no patch writes'
+    printf -- '--- a/%s/DisplayPolicy.java\n+++ b/%s/DisplayPolicy.java\n@@ -1 +1 @@\n-other\n+gesture\n' "$wm" "$wm" \
+        > "$patches/zz-second.patch"
+    if (patch_framework "$tmp/frameworkrepo" "$tmp/framework") 2>/dev/null; then die 'a stale framework patch was accepted'; fi
+    has "$root/scripts/in-container.sh" 'restore_framework /astraloid /tree' 'sync restores the framework patches'
+    has "$root/scripts/in-container.sh" 'patch_framework /astraloid /tree' 'build patches the framework'
+    has "$b/framework/wallpaper-offset.patch" '!mDisplayContent.isDefaultDisplay ? 0.5f' 'centred on a secondary display'
+    # A built-in secondary panel follows the device gesture navigation: it keeps a back
+    # gesture handler, while an external display still needs desktop mode.
+    has "$b/framework/edge-back-internal-display.patch" '&& display.getType() != Display.TYPE_INTERNAL' 'back gesture on built-in displays'
+)
+
+# Gesture navigation on the bottom panel: the launcher stops forcing 3-button navigation there.
+# A built-in display follows the device interaction mode; an external one keeps 3 buttons.
+launcher_patch=$b/launcher/navigation-mode-secondary-display.patch
+[ -f "$launcher_patch" ] || die 'the navigation mode launcher patch is missing'
+has "$launcher_patch" 'display.getType() != Display.TYPE_INTERNAL' 'external displays keep 3-button nav'
+has "$launcher_patch" 'return DisplayController.getNavigationMode(this);' 'the taskbar follows the device mode'
+! grep -qE '^\+[[:space:]]+return NavigationMode\.THREE_BUTTONS;' "$launcher_patch" \
+    || die 'the launcher patch still forces 3-button navigation somewhere'
+# The wizard and Settings offer the zones SettingsLib lists, upstream without Paris.
+timezone_patch=$b/framework/timezone-paris.patch
+has "$timezone_patch" '+    <timezone id="Europe/Paris"></timezone>' 'Paris is offered as a time zone'
+
+for patch in "$launcher_patch" "$b/framework/edge-back-internal-display.patch" "$timezone_patch"; do
+    [ "$(tail -c 1 "$patch" | wc -l)" = 1 ] || die "$patch has no final newline"
+done
+
+# The synced tree, when this host has one: each new patch must apply to the HEAD revision of
+# the files it touches, read without touching the worktree.
+check_patch_head() { # <repository> <patch>
+    local repo=$1 patch=$2 path head
+    [ -e "$repo/.git" ] || return 0
+    head=$tmp/head-$(basename "$patch" .patch)
+    rm -rf "$head"
+    mkdir -p "$head"
+    git -C "$head" init -q
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        mkdir -p "$head/$(dirname "$path")"
+        git -C "$repo" show "HEAD:$path" > "$head/$path" \
+            || die "cannot read $path from the synced tree"
+    done < <(patch_targets "$patch")
+    git -C "$head" apply --check "$patch" \
+        || die "the patch $patch no longer applies to the synced tree: regenerate it"
+}
+tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
+check_patch_head "$tree/packages/apps/Launcher3" "$launcher_patch"
+check_patch_head "$tree/frameworks/base" "$b/framework/edge-back-internal-display.patch"
+check_patch_head "$tree/frameworks/base" "$timezone_patch"
+for id in launch_on_top_screen launch_on_bottom_screen; do
+    grep -q "^+.*<string name=\"$id\">" "$b/launcher/screen-choice.patch" || die "missing launcher label: $id"
+done
+# The tap path decides the screen of a plain launch: the patch must not touch it.
+! grep -q 'views/ActivityContext' "$b/launcher/screen-choice.patch" || die 'the launcher patch must not force launch targets'
+printf 'branding: ok\n'

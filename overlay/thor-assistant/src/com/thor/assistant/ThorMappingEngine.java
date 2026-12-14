@@ -2,6 +2,7 @@ package com.thor.assistant;
 
 import android.content.Context;
 import android.graphics.Point;
+import android.os.Binder;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.ServiceManager;
@@ -20,6 +21,9 @@ public class ThorMappingEngine {
     private static final String TAG = "ThorMapping";
 
     private final Context context;
+    private final ImeOverride imeOverride;
+    /** Dies with this process, which makes the daemon end the session. */
+    private final IBinder  clientToken = new Binder();
     private IThorInput     input;
     private String         currentPkg = "";
     private boolean        grabActive = false;
@@ -27,6 +31,8 @@ public class ThorMappingEngine {
 
     public ThorMappingEngine(Context ctx) {
         this.context = ctx;
+        this.imeOverride = new ImeOverride(new SecureImeStore(ctx));
+        imeOverride.update(false);  // restore what a dead process left overridden
         startService();
     }
 
@@ -54,15 +60,15 @@ public class ThorMappingEngine {
             return;
         }
         try {
-            input.start("", size.x, size.y);  // empty path: discovery
+            input.start(clientToken, "", size.x, size.y);  // empty path: discovery
             input.sendLine("t 0 0 0 " + size.x + " " + size.y);
-        } catch (RemoteException first) {
+        } catch (RemoteException | IllegalStateException first) {
             // A session left by a previous app process: replace it once.
             try {
                 input.stop();
-                input.start("", size.x, size.y);
+                input.start(clientToken, "", size.x, size.y);
                 input.sendLine("t 0 0 0 " + size.x + " " + size.y);
-            } catch (RemoteException second) {
+            } catch (RemoteException | RuntimeException second) {
                 Log.e(TAG, "cannot start the input session", second);
                 try { input.stop(); } catch (RemoteException ignored) {}
                 input = null;
@@ -90,6 +96,7 @@ public class ThorMappingEngine {
             input = null;
         }
         grabActive = false;
+        imeOverride.update(false);
     }
 
     public synchronized boolean isRunning() {
@@ -117,15 +124,15 @@ public class ThorMappingEngine {
 
     /** Reload the layout for currentPkg without checking equality (used after save). */
     public synchronized void reloadCurrentPkg() {
-        if (ctrlStyleEntries != null && !ctrlStyleEntries.isEmpty()) {
-            loadLayout(ctrlStyleEntries, true);
-            return;
-        }
-        String json = readLayoutFile(currentPkg);
+        String json = readProfileFile(currentPkg);
         List<MappingEntry> perApp = json != null ? parseLayoutJson(json) : null;
         boolean normDpad = json != null ? parseNormDpad(json) : true;
-        if (perApp != null && !perApp.isEmpty()) {
-            loadLayout(perApp, normDpad);
+        /* The per-game profile and the controller style are both real layouts:
+         * apply the profile over the style instead of letting one hide the
+         * other. The style used to return early and ignore the saved remap. */
+        List<MappingEntry> entries = LayoutMerge.merge(perApp, ctrlStyleEntries);
+        if (!entries.isEmpty()) {
+            loadLayout(entries, normDpad);
         } else {
             unloadLayout();
         }
@@ -153,6 +160,7 @@ public class ThorMappingEngine {
         if (!normDpad) sb.append("opt norm 0\n");
         for (MappingEntry e : entries) sb.append(e.toProtocolLine()).append('\n');
         if (!grabActive) sb.append("g 1\n");
+        imeOverride.update(input != null && entries.stream().anyMatch(e -> e.mode == 'k'));
         sendBatch(sb.toString());
         grabActive = true;
         Log.d(TAG, "layout loaded: " + entries.size() + " entries, normDpad=" + normDpad);
@@ -165,6 +173,7 @@ public class ThorMappingEngine {
         } else {
             sendBatch("c\nl\n");
         }
+        imeOverride.update(false);
         Log.d(TAG, "layout unloaded");
     }
 
@@ -180,6 +189,7 @@ public class ThorMappingEngine {
     public synchronized void suspendForEdit() {
         sendBatch("l\ng 0\n");
         grabActive = false;
+        imeOverride.update(false);
     }
 
     /* ---- Layout persistence ---- */
@@ -188,6 +198,58 @@ public class ThorMappingEngine {
         File dir = new File(context.getFilesDir(), "layouts");
         dir.mkdirs();
         return dir;
+    }
+
+    /* ---- Layout profiles (tk-c1fb85) ---- */
+
+    /** File holding the profile a game applies; "default" is <pkg>.json itself. */
+    private File slotFile(String pkg) {
+        return new File(layoutDir(), pkg + ".slot");
+    }
+
+    private String readSlot(String pkg) {
+        File f = slotFile(pkg);
+        if (!f.exists()) return "default";
+        try {
+            StringBuilder sb = new StringBuilder();
+            BufferedReader r = new BufferedReader(new FileReader(f));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line.trim());
+            r.close();
+            return sb.length() == 0 ? "default" : sb.toString();
+        } catch (Exception e) {
+            Log.w(TAG, "readSlot " + pkg, e);
+            return "default";
+        }
+    }
+
+    /** Record the profile a game applies; "default" removes the pointer file. */
+    public synchronized boolean saveActiveSlot(String pkg, String slot) {
+        try {
+            File f = slotFile(pkg);
+            if (slot == null || slot.isEmpty() || "default".equals(slot)) {
+                f.delete();
+            } else {
+                java.io.FileWriter w = new java.io.FileWriter(f);
+                w.write(slot);
+                w.close();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "saveActiveSlot " + pkg, e);
+            return false;
+        }
+        if (pkg != null && pkg.equals(currentPkg)) reloadCurrentPkg();
+        return true;
+    }
+
+    /** The active profile's layout: <pkg>--<slot>.json, else <pkg>.json. */
+    private String readProfileFile(String pkg) {
+        String slot = readSlot(pkg);
+        if (!"default".equals(slot)) {
+            String json = readLayoutFile(pkg + "--" + slot);
+            if (json != null) return json;
+        }
+        return readLayoutFile(pkg);
     }
 
     private String readLayoutFile(String pkg) {

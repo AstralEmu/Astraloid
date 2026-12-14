@@ -10,6 +10,23 @@ Requirements: Node.js >= 22.12 (Vite 8). The build image installs Node.js 22
 from the NodeSource repository; the host test builds the same bundle in a
 temporary copy and checks it is a single self-contained ASCII file.
 
+## Checks
+
+The quality gate of the UI is a clean install from the lockfile followed by the
+linter, the formatter check and the dependency audit:
+
+    npm ci
+    npm run lint
+    npm run format:check
+    npm audit --audit-level=high
+
+`npm run format` rewrites the sources with Prettier. `scripts/gate-node.sh`,
+run from the repository root, performs the same sequence for the node gate
+stages. The two `// prettier-ignore` markers in `src/App.tsx` and
+`src/components/mapping-keys.tsx` keep the aligned binding tables that
+`tests/assistant/test.sh` reads verbatim; do not remove them without updating
+that contract test.
+
 ## Input axes
 
 Gamepad axes use Linux input codes: ABS_X/ABS_Y (0/1) for the left stick and

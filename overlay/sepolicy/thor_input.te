@@ -3,7 +3,9 @@
 # binder service, checks the caller's signature permission through system_server,
 # reads and grabs a physical input node, and feeds /dev/uinput.
 
-type thor_input, domain;
+# coredomain: the binary is a system_file_type (system_ext), and domain.te
+# neverallows entrypoint on it for any domain outside coredomain.
+type thor_input, domain, coredomain;
 type thor_input_exec, exec_type, file_type, system_file_type;
 type thor_input_service, service_manager_type;
 
@@ -22,9 +24,9 @@ allow thor_input input_device:chr_file { rw_file_perms ioctl };
 # Virtual touchscreen, gamepad, keyboard and mouse through /dev/uinput.
 allow thor_input uhid_device:chr_file { rw_file_perms ioctl };
 
-# Callers: platform-signed apps that hold
-# com.thor.assistant.permission.CONTROL_INPUT. The daemon re-checks the
-# permission on every transaction; this label only gates service discovery.
-allow { platform_app priv_app } thor_input_service:service_manager find;
-binder_call(platform_app, thor_input)
-binder_call(priv_app, thor_input)
+# Caller: Thor Assistant. seapp_contexts runs com.thor.assistant in
+# thor_assistant_app, not in platform_app or priv_app, so the grants go to that
+# domain. The daemon re-checks com.thor.assistant.permission.CONTROL_INPUT on
+# every transaction; this label only gates service discovery.
+allow thor_assistant_app thor_input_service:service_manager find;
+binder_call(thor_assistant_app, thor_input)

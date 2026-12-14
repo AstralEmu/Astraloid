@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: MPL-2.0
+// Static runtime resource overlay on LineageParts (org.lineageos.lineageparts): the app
+// name shown in Settings and the logo of the about-phone version easter egg.
+
+runtime_resource_overlay {
+    name: "AstraloidPartsOverlay",
+    system_ext_specific: true,
+}

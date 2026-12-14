@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: MPL-2.0
+// Static runtime resource overlay on the LineageOS platform resources
+// (lineageos.platform, built from lineage-sdk): the names shown on the about-phone screen.
+
+runtime_resource_overlay {
+    name: "AstraloidSdkOverlay",
+    vendor: true,
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <string name="app_name">Shizuku</string>
+    <string name="tile_title">Shizuku</string>
+    <string name="tile_summary">Grant ADB-level access to apps</string>
+    <string name="manager_missing">The Shizuku app is not installed.</string>
+</resources>

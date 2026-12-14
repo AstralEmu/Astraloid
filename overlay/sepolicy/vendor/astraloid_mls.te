@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+# Thor Assistant runs with MLS categories (seapp levelFrom=all). Writing a sysfs
+# node, which carries none, needs the node type to be a trusted object.
+typeattribute vendor_sysfs_ayn_leds mlstrustedobject;
+typeattribute vendor_sysfs_joystick mlstrustedobject;

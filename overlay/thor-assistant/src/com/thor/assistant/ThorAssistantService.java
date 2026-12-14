@@ -16,6 +16,8 @@ import android.content.pm.ServiceInfo;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Display;
@@ -33,16 +35,17 @@ public class ThorAssistantService extends Service {
     private ThorOverlay        overlay;
     private ThorMappingEngine  mappingEngine;
     private ThorTopOverlay     topOverlay;
+    private ThorDeviceServices deviceServices;
     private TaskStackListener  taskListener;
     private final Handler      mainHandler = new Handler(Looper.getMainLooper());
     private BroadcastReceiver  dbgReceiver;
-    private BroadcastReceiver  dreamReceiver;
+    private DreamReceiver      dreamReceiver;
 
     @Override
     public void onCreate() {
         super.onCreate();
         // Must run before any WebView is instantiated in this process, whichever
-        // overlay (top white/edit or bottom stats) is created first.
+        // overlay (top edit or bottom stats) is created first.
         android.webkit.WebView.setDataDirectorySuffix("thor_assistant");
         createNotificationChannel();
         startForeground(NOTIF_ID, buildNotification(),
@@ -55,7 +58,8 @@ public class ThorAssistantService extends Service {
         topOverlay    = new ThorTopOverlay(this, overlay.getBridge());
         overlay.getBridge().setMappingEngine(mappingEngine);
         overlay.getBridge().setTopOverlay(topOverlay);
-        overlay.getBridge().setThorOverlay(overlay);
+        deviceServices = new ThorDeviceServices(this);
+        deviceServices.start();
 
         // The foreground package comes from the system task stack and the AYN
         // button from the accessibility key filter; no broadcast is involved.
@@ -66,11 +70,14 @@ public class ThorAssistantService extends Service {
             Log.w("ThorAssistantService", "cannot observe the task stack", e);
         }
 
-        dbgReceiver = new DebugReceiver(mappingEngine, topOverlay, overlay.getBridge(), overlay);
+        dbgReceiver = new DebugReceiver(mappingEngine, overlay.getBridge());
         // The debug receiver evaluates JavaScript and drives the overlays: restrict it
-        // to ADB shell (DUMP) so no third-party app can reach it.
+        // to ADB shell (DUMP) so no third-party app can reach it. The app targets the
+        // current SDK, so the export state is mandatory for a non-system action
+        // (BroadcastController.registerReceiverWithFeatureTraced); EXPORTED keeps the
+        // shell reachable, the DUMP permission is the access control.
         registerReceiver(dbgReceiver, new IntentFilter(ACTION_DEBUG),
-            android.Manifest.permission.DUMP, null);
+            android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
 
         // Hide overlays while the screensaver is active so they don't occlude it.
         dreamReceiver = new DreamReceiver(overlay, topOverlay);
@@ -105,6 +112,7 @@ public class ThorAssistantService extends Service {
         if (dreamReceiver != null) {
             try { unregisterReceiver(dreamReceiver); } catch (Exception ignored) {}
         }
+        if (deviceServices != null) deviceServices.stop();
         if (mappingEngine != null) mappingEngine.shutdown();
         if (overlay != null) overlay.hide();
         super.onDestroy();
@@ -123,6 +131,12 @@ public class ThorAssistantService extends Service {
         }
 
         @Override
+        public void onTaskStackChanged() {
+            // A task may have changed panel: the bottom volume follows it.
+            mainHandler.post(() -> overlay.getBridge().onTasksChanged());
+        }
+
+        @Override
         public void onTaskMovedToFront(RunningTaskInfo taskInfo) {
             if (taskInfo == null || taskInfo.topActivity == null) return;
             // The overlay covers the primary display; a task moved to the front
@@ -136,14 +150,19 @@ public class ThorAssistantService extends Service {
         }
     }
 
-    /** AYN button action: repair cancel, bottom-screen restore, or toggle. */
+    /** AYN button action: bottom-screen restore, or toggle. */
     private void handleAynButton() {
-        // OLED white repair active → cancel it, same priority as bottom-screen restore.
-        if (topOverlay.isWhiteMode() || overlay.isWhiteActive()) {
-            topOverlay.hideWhiteMode();
-            overlay.stopWhiteMode();
-            ThorJsBridge b = overlay.getBridge();
-            if (b != null) b.cancelOledPoweroff();
+        // As the module: during the screensaver the button only wakes the device.
+        if (dreamReceiver.dreaming) {
+            getSystemService(PowerManager.class).wakeUp(
+                SystemClock.uptimeMillis(), PowerManager.WAKE_REASON_APPLICATION,
+                "thor:ayn-button");
+            return;
+        }
+        if (overlay.getBridge().isBottomScreenOff()) {
+            // As the module: the button first brings the dark panel back.
+            overlay.getBridge().setDisplayMode(ControlValues.DISPLAY_DUAL);
+            overlay.show();
         } else {
             overlay.toggle();
         }
@@ -179,11 +198,9 @@ public class ThorAssistantService extends Service {
      *  The eval result is logged under ThorDebug. */
     static class DebugReceiver extends BroadcastReceiver {
         private final ThorMappingEngine engine;
-        private final ThorTopOverlay    topOverlay;
         private final ThorJsBridge      bridge;
-        private final ThorOverlay       overlay;
-        DebugReceiver(ThorMappingEngine e, ThorTopOverlay t, ThorJsBridge b, ThorOverlay o) {
-            engine = e; topOverlay = t; bridge = b; overlay = o;
+        DebugReceiver(ThorMappingEngine e, ThorJsBridge b) {
+            engine = e; bridge = b;
         }
         @Override
         public void onReceive(Context ctx, Intent intent) {
@@ -198,21 +215,6 @@ public class ThorAssistantService extends Service {
                 case "hide":    bridge.hideTopOverlay(); break;
                 case "eval":    { String js = intent.getStringExtra("js");
                                   if (js != null) bridge.evalInTopOverlay(js); } break;
-                case "white":
-                    // Debug: enter white mode on both screens, no poweroff.
-                    if (!topOverlay.isEditing()) topOverlay.showWhiteMode();
-                    overlay.setWhiteActive(true);
-                    overlay.navigateTo("file:///android_asset/white.html");
-                    break;
-                case "restore":
-                    topOverlay.hideWhiteMode();
-                    overlay.stopWhiteMode();
-                    bridge.cancelOledPoweroff();
-                    break;
-                case "repair":
-                    // Debug: real OLED repair flow including scheduled poweroff.
-                    bridge.startOledRepair(intent.getIntExtra("mins", 1));
-                    break;
             }
         }
     }
@@ -220,6 +222,8 @@ public class ThorAssistantService extends Service {
     static class DreamReceiver extends BroadcastReceiver {
         private final ThorOverlay    overlay;
         private final ThorTopOverlay topOverlay;
+        private final DreamRestore   restore = new DreamRestore();
+        boolean dreaming;
         DreamReceiver(ThorOverlay o, ThorTopOverlay t) { overlay = o; topOverlay = t; }
 
         @Override
@@ -227,11 +231,14 @@ public class ThorAssistantService extends Service {
             String action = intent.getAction();
             if (Intent.ACTION_DREAMING_STARTED.equals(action)) {
                 // Screensaver starting — pull both overlays off the display.
+                dreaming = true;
                 if (topOverlay.isEditing()) topOverlay.hideEditMode();
+                restore.started(overlay.isAttached());
                 overlay.hide();
             } else if (Intent.ACTION_DREAMING_STOPPED.equals(action)) {
-                // Screensaver ending — restore the stats overlay.
-                overlay.show();
+                // Screensaver ending — restore the panel only if it was open.
+                dreaming = false;
+                if (restore.stopped()) overlay.show();
             }
         }
     }

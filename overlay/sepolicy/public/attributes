@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
+# Domains reading the GPU load and clock. Public so that vendor policy, which
+# owns the kgsl types, can grant them.
+attribute thor_gpu_reader;
