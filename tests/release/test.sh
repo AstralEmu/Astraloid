@@ -263,9 +263,8 @@ run_release "$c2" 20261303 9
 echo zero > "$ASTRALOID_MAJOR_FILE"
 expect_failure "bad major" "positive integer" publish_in_repo plan "$c2" "$tmp/p$n" 1
 printf '{"last": 0, "tags": {}, "releases": []}' > "$tmp/empty.json"
-expect_failure "unknown release" "does not exist" env PATH="$tmp/bin:$PATH" GH_STATE="$tmp/empty.json" \
-    bash -c 'cd "$1" && shift && exec "$@"' _ "$tmp/relrepo" "$publish" \
-    publish "$tmp/ps1" v1.0 append "$c1" -
+expect_failure "unknown release" "does not exist" env -C "$tmp/relrepo" PATH="$tmp/bin:$PATH" GH_STATE="$tmp/empty.json" \
+    "$publish" publish "$tmp/ps1" v1.0 append "$c1" -
 # Assets are uploaded to uploads.github.com: the same path on api.github.com answers 404
 # (run 49118981453).
 grep -Eq -- '-X POST .*https://uploads.github.com/repos/AstralEmu/Astraloid/releases/[0-9]+/assets\?name=' "$GH_LOG" \

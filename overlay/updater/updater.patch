@@ -264,3 +264,130 @@ index df56e15..f490c21 100644
      <string name="list_update_size">Update size: <xliff:g id="size" example="1.34 GB">%1$s</xliff:g></string>
      <string name="list_security_update">Security update: <xliff:g id="date" example="Jan 2026">%1$s</xliff:g></string>
      <string name="list_major_android_upgrade">Major Android upgrade</string>
+diff --git a/schemas/org.lineageos.updater.data.source.local.UpdatesDatabase/5.json b/schemas/org.lineageos.updater.data.source.local.UpdatesDatabase/5.json
+new file mode 100644
+--- /dev/null
++++ b/schemas/org.lineageos.updater.data.source.local.UpdatesDatabase/5.json
+@@ -0,0 +1,121 @@
++{
++  "formatVersion": 1,
++  "database": {
++    "version": 5,
++    "identityHash": "fb72067fed29f88262ef5cb304f9aab6",
++    "entities": [
++      {
++        "tableName": "updates",
++        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`download_id` TEXT NOT NULL, `status` INTEGER NOT NULL, `path` TEXT, `timestamp` INTEGER NOT NULL, `type` TEXT, `version` TEXT NOT NULL, `size` INTEGER NOT NULL, `name` TEXT NOT NULL, `os_patch_level` TEXT, `os_sdk_level` INTEGER, `payload_metadata_offset` INTEGER, `payload_metadata_size` INTEGER, `payload_offset` INTEGER, `payload_size` INTEGER, `payload_properties_offset` INTEGER, `payload_properties_size` INTEGER, `download_url` TEXT, `description` TEXT, PRIMARY KEY(`download_id`))",
++        "fields": [
++          {
++            "fieldPath": "downloadId",
++            "columnName": "download_id",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "status",
++            "columnName": "status",
++            "affinity": "INTEGER",
++            "notNull": true
++          },
++          {
++            "fieldPath": "path",
++            "columnName": "path",
++            "affinity": "TEXT"
++          },
++          {
++            "fieldPath": "timestamp",
++            "columnName": "timestamp",
++            "affinity": "INTEGER",
++            "notNull": true
++          },
++          {
++            "fieldPath": "type",
++            "columnName": "type",
++            "affinity": "TEXT"
++          },
++          {
++            "fieldPath": "version",
++            "columnName": "version",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "size",
++            "columnName": "size",
++            "affinity": "INTEGER",
++            "notNull": true
++          },
++          {
++            "fieldPath": "name",
++            "columnName": "name",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "osPatchLevel",
++            "columnName": "os_patch_level",
++            "affinity": "TEXT"
++          },
++          {
++            "fieldPath": "osSdkLevel",
++            "columnName": "os_sdk_level",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadMetadataOffset",
++            "columnName": "payload_metadata_offset",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadMetadataSize",
++            "columnName": "payload_metadata_size",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadOffset",
++            "columnName": "payload_offset",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadSize",
++            "columnName": "payload_size",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadPropertiesOffset",
++            "columnName": "payload_properties_offset",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadPropertiesSize",
++            "columnName": "payload_properties_size",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "downloadUrl",
++            "columnName": "download_url",
++            "affinity": "TEXT"
++          },
++          {
++            "fieldPath": "description",
++            "columnName": "description",
++            "affinity": "TEXT"
++          }
++        ],
++        "primaryKey": {
++          "autoGenerate": false,
++          "columnNames": [
++            "download_id"
++          ]
++        }
++      }
++    ],
++    "setupQueries": [
++      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
++      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fb72067fed29f88262ef5cb304f9aab6')"
++    ]
++  }
++}
+\ No newline at end of file

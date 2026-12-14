@@ -348,8 +348,16 @@ check_patch_head() { # <repository> <patch>
     while IFS= read -r path; do
         [ -n "$path" ] || continue
         mkdir -p "$head/$(dirname "$path")"
-        git -C "$repo" show "HEAD:$path" > "$head/$path" \
-            || die "cannot read $path from the synced tree"
+        if git -C "$repo" cat-file -e "HEAD:$path" 2>/dev/null; then
+            git -C "$repo" show "HEAD:$path" > "$head/$path" \
+                || die "cannot read $path from the synced tree"
+        else
+            # Only a file the patch creates may be missing: one that upstream starts to
+            # ship is copied above, and the creation then fails to apply.
+            grep -Fxq -- "+++ b/$path" < <(grep -A1 -Fx -- '--- /dev/null' "$patch") \
+                || die "$path is missing from the synced tree"
+            rm -f "$head/$path"
+        fi
     done < <(patch_targets "$patch")
     git -C "$head" apply --check "$patch" \
         || die "the patch $patch no longer applies to the synced tree: regenerate it"
@@ -467,6 +475,11 @@ PY
 
 # The build-time patch: a real diff, undone before a sync like the framework's, applied by the build.
 [ -s "$overlay_patch" ] || die "overlay/updater/updater.patch is missing"
+# Room writes the schema of a new database version into the sources during the build; the
+# patch carries it, so restore_updater removes it before a sync.
+db_version=$(sed -n 's/^+@Database(.*version = \([0-9]*\),.*/\1/p' "$overlay_patch")
+[ -n "$db_version" ] || die "the Updater patch no longer bumps the database version"
+has "$overlay_patch" "+++ b/schemas/org.lineageos.updater.data.source.local.UpdatesDatabase/$db_version.json" 'the Updater patch (Room schema)'
 [ "$(head -n 1 "$overlay_patch")" = "diff --git a/app/src/main/java/org/lineageos/updater/data/Update.kt b/app/src/main/java/org/lineageos/updater/data/Update.kt" ] \
     || die "overlay/updater/updater.patch is not a git diff of the Updater sources"
 [ "$(tail -c 1 "$overlay_patch" | wc -l)" = 1 ] || die "overlay/updater/updater.patch has no final newline"
