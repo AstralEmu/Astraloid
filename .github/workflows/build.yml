@@ -4,15 +4,12 @@ name: build
 # on a self-hosted runner, where a fork could execute arbitrary code. Push triggers are
 # safe: only people with write access can push a branch to this repository.
 # Working branches (feature/fix/chore/refactor/docs/infra) run the tests and the lint on
-# every push; the ROM build runs on main, on the schedule, and on demand for any branch:
+# every push; the ROM build and its release run on main (not for markdown-only pushes), on the
+# schedule, and on demand for any branch:
 #   gh workflow run build --ref <branch>
 on:
   workflow_dispatch:
     inputs:
-      release_tag:
-        description: Existing release to add the build to (default is the latest release); used when ASTRALOID_RELEASE_PUBLISH is true
-        required: false
-        type: string
       signing:
         description: release signs with the keys of the runner; test is a development build, never published
         type: choice
@@ -26,11 +23,11 @@ on:
 permissions:
   contents: read
 
-# A push only supersedes the earlier push of the same ref. The ROM builds (manual and scheduled runs)
-# share the one build tree of the runner, so they queue in a single group and are never cancelled:
-# a push made while a build runs used to cancel it in the middle of the sync.
+# A push to a working branch supersedes the earlier one. Every other run has its own group: the
+# ROM and release jobs queue on their own groups below, so a markdown-only push to main, which
+# skips them, never takes the place of a queued build.
 concurrency:
-  group: ${{ github.event_name == 'push' && format('push-{0}', github.ref) || 'rom-build' }}
+  group: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && format('push-{0}', github.ref) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -69,9 +66,29 @@ jobs:
       - name: shellcheck and actionlint
         run: scripts/lint.sh
 
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      rom: ${{ steps.scope.outputs.rom }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: scripts/rom-needed.sh "$GITHUB_EVENT_NAME" "$BEFORE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
   rom:
-    needs: [test, lint]
-    if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
+    needs: [test, lint, scope]
+    if: >-
+      ${{ needs.scope.outputs.rom == 'true' &&
+      (github.event_name != 'push' || github.ref == 'refs/heads/main') }}
+    # The ROM builds share the one build tree of the runner: they queue and are never cancelled.
+    concurrency:
+      group: rom-build
+      cancel-in-progress: false
     # The runner's labels come from the ASTRALOID_RUNNER_LABELS repository variable (a JSON
     # array); the default matches a runner registered with its default labels.
     runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
@@ -167,15 +184,19 @@ jobs:
 
   release:
     # On by default (owner order: releases and the OTA page); the repository variable
-    # ASTRALOID_RELEASE_PUBLISH=false is the off switch. Every monthly build adds itself,
-    # whole, to the latest release, and so does a manual dispatch with release signing. A
-    # test-signed build is never published. The channel release is created once by the step
-    # below when none exists; the original assets stay and the 4 newest dated builds are kept.
+    # ASTRALOID_RELEASE_PUBLISH=false is the off switch. Publishes the builds of main, of the
+    # schedule and of a release-signed dispatch, never a test-signed one. A new commit gets a new
+    # release v<major>.<minor>; a rebuild of the same commit adds its dated zip to it.
     needs: rom
     if: >-
       ${{ vars.ASTRALOID_RELEASE_PUBLISH != 'false' && (github.event_name == 'schedule' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && inputs.signing == 'release')) }}
     runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
+    # One publication at a time: the next version number is read from the existing ones.
+    concurrency:
+      group: release
+      cancel-in-progress: false
     permissions:
       contents: write
     env:
@@ -193,48 +214,27 @@ jobs:
         run: |
           (cd dist && sha256sum --check --strict SHA256SUMS)
           grep -qx 'signing=release' dist/build-info.txt
-      - name: Find the release to extend
-        # curl against the REST API, not the gh CLI: the self-hosted runner has no gh and the
-        # job stopped on "gh: command not found" (run 49072041497).
-        env:
-          REQUESTED_TAG: ${{ inputs.release_tag }}
+      - name: Choose the release
+        # A new release, or the latest one when it was built from this commit.
         run: |
-          api="https://api.github.com/repos/$GITHUB_REPOSITORY"
-          conf="$RUNNER_TEMP/gh-auth.conf"
-          (umask 077 && printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" > "$conf")
-          get() { curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --config "$conf" \
-                       -H 'Accept: application/vnd.github+json' "$1"; }
-          tag=$REQUESTED_TAG
-          if [ -z "$tag" ]; then
-              tag=$(get "$api/releases/latest" | python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])') \
-                  || tag=
-          fi
-          if [ -z "$tag" ]; then
-              # No release at all yet: create the channel once (ASTRALOID_RELEASE_TAG, default
-              # "astraloid"). Every later build edits that release; nothing is deleted but the
-              # dated builds beyond the newest.
-              tag="${ASTRALOID_RELEASE_TAG:-astraloid}"
-              curl -fsSL --proto '=https' --proto-redir '=https' --tlsv1.2 --config "$conf" \
-                  -X POST -H 'Accept: application/vnd.github+json' \
-                  -H 'Content-Type: application/json' \
-                  --data "{\"tag_name\":\"$tag\",\"name\":\"Astraloid builds\",\"body\":\"Signed Astraloid builds for the AYN Thor. The four newest dated builds are kept beside the original assets; the Updater feed is published on GitHub Pages.\"}" \
-                  "$api/releases" > /dev/null \
-                  || { echo "::error::cannot create the release $tag"; exit 1; }
-          fi
-          get "$api/releases/tags/$tag" > /dev/null \
-              || { echo "::error::no release tagged $tag"; exit 1; }
-          echo "TAG=$tag" >> "$GITHUB_ENV"
-      - name: Stage the dated build
-        # The ROM zip is published whole (it is below the 2 GiB asset limit, and the job fails
-        # above it); the other files carry the build date.
-        run: scripts/release-stage.sh dist release-assets
+          plan="$RUNNER_TEMP/release-plan"
+          scripts/release-publish.sh plan "$GITHUB_SHA" dist "$GITHUB_RUN_NUMBER" > "$plan"
+          cat "$plan" >> "$GITHUB_ENV"
+      - name: Stage the published files
+        # The ROM zip whole (below the 2 GiB asset limit, the job fails above it) and the images
+        # flashed before it; the rest of the build stays in the CI artifact.
+        run: scripts/release-stage.sh dist release-assets "$VERSION" "$STAMP"
       - name: Build the OTA feed
-        # Built from the assets about to be published, before publishing them.
+        # Built from the assets about to be published, before publishing them. The feed keeps the
+        # LineageOS version, read from the name of the built zip.
         env:
           BASE: https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/
-        run: scripts/ota-feed.sh release-assets "$BASE" feed
-      - name: Add the build to the release and apply the retention
-        run: scripts/release-publish.sh release-assets "$TAG"
+        run: |
+          zips=(dist/lineage-*.zip)
+          lineage=${zips[0]#dist/lineage-}
+          scripts/ota-feed.sh release-assets "$BASE" feed "${lineage%%-*}"
+      - name: Publish the build
+        run: scripts/release-publish.sh publish release-assets "$TAG" "$MODE" "$GITHUB_SHA"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: feed
