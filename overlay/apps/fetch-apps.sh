@@ -276,6 +276,17 @@ fetch_apps() { # <destination-directory>
     # from the repository's releases, the digest of the resolved one is in the pin.
     python3 -I "$SCRIPT_DIR/../../scripts/list-entry.py" "$dest/apps" \
         "$ARGOSY_APP_ID" "$ARGOSY_REPO" "$ARGOSY_APP_NAME" "$ARGOSY_CATEGORY" || return 1
+    local prefix field id url name category filter
+    for prefix in AURORA_STORE AURORA_DROID; do
+        for field in APP_ID URL APP_NAME CATEGORY APK_FILTER; do
+            var=${prefix}_${field}
+            [ -n "${!var:-}" ] || { printf 'error: apps.sources does not define %s\n' "$var" >&2; return 1; }
+        done
+        id=${prefix}_APP_ID url=${prefix}_URL name=${prefix}_APP_NAME
+        category=${prefix}_CATEGORY filter=${prefix}_APK_FILTER
+        python3 -I "$SCRIPT_DIR/../../scripts/list-entry.py" "$dest/apps" \
+            "${!id}" "${!url}" "${!name}" "${!category}" "${!filter}" || return 1
+    done
     write_source_offer "$dest" || return 1
 }
 
