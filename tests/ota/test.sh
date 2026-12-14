@@ -32,9 +32,9 @@ make_zip() { # <directory> <name> <timestamp> <sdk> <patch>
 }
 
 mkdir -p "$tmp/build"
-make_zip "$tmp/build" astraloid-24.0-20261211-UNOFFICIAL-odin2thor.zip 1796924107 37 2026-12-01
+make_zip "$tmp/build" astraloid-1.0-20261211-UNOFFICIAL-odin2thor.zip 1796924107 37 2026-12-01
 
-bash "$feed" "$tmp/build" https://example.invalid/releases/download/v1/ "$tmp/site" >/dev/null
+bash "$feed" "$tmp/build" https://example.invalid/releases/download/v1/ "$tmp/site" 24.0 >/dev/null
 out=$tmp/site/api/v2/devices/odin2thor/builds
 [ -f "$out" ] || die 'the feed was not written at the path the Updater requests'
 
@@ -50,7 +50,7 @@ path, build = sys.argv[1:]
 data = json.load(open(path, encoding="utf-8"))
 assert isinstance(data, list) and len(data) == 1, data
 entry = data[0]
-name = "astraloid-24.0-20261211-UNOFFICIAL-odin2thor.zip"
+name = "astraloid-1.0-20261211-UNOFFICIAL-odin2thor.zip"
 assert entry["datetime"] == 1796924107, entry
 assert entry["type"] == "UNOFFICIAL", entry
 assert entry["version"] == "24.0", entry
@@ -67,32 +67,32 @@ assert f["sha256"] == hashlib.sha256(raw).hexdigest(), f
 PY
 
 # Refusals: the feed never invents a value the release does not have.
-expect_failure "no zip" "no ROM zip" bash "$feed" "$tmp" https://example.invalid/ "$tmp/o1"
+expect_failure "no zip" "no ROM zip" bash "$feed" "$tmp" https://example.invalid/ "$tmp/o1" 24.0
 mkdir -p "$tmp/two"
 cp "$tmp/build"/*.zip "$tmp/two/"
-cp "$tmp/build"/*.zip "$tmp/two/astraloid-24.0-20261212-UNOFFICIAL-odin2thor.zip"
-expect_failure "two zips" "exactly one build" bash "$feed" "$tmp/two" https://example.invalid/ "$tmp/o2"
+cp "$tmp/build"/*.zip "$tmp/two/astraloid-1.0-20261212-UNOFFICIAL-odin2thor.zip"
+expect_failure "two zips" "exactly one build" bash "$feed" "$tmp/two" https://example.invalid/ "$tmp/o2" 24.0
 
 mkdir -p "$tmp/badname"
 cp "$tmp/build"/*.zip "$tmp/badname/astraloid-odin2thor.zip"
 expect_failure "file name" "unexpected ROM file name" \
-    bash "$feed" "$tmp/badname" https://example.invalid/ "$tmp/o3"
+    bash "$feed" "$tmp/badname" https://example.invalid/ "$tmp/o3" 24.0
 
 mkdir -p "$tmp/nometa"
 printf 'payload\n' > "$tmp/nometa/payload.bin"
-(cd "$tmp/nometa" && zip -q -X astraloid-24.0-20261211-UNOFFICIAL-odin2thor.zip payload.bin)
+(cd "$tmp/nometa" && zip -q -X astraloid-1.0-20261211-UNOFFICIAL-odin2thor.zip payload.bin)
 expect_failure "no metadata" "cannot read META-INF/com/android/metadata" \
-    bash "$feed" "$tmp/nometa" https://example.invalid/ "$tmp/o4"
+    bash "$feed" "$tmp/nometa" https://example.invalid/ "$tmp/o4" 24.0
 
 mkdir -p "$tmp/nots"
-make_zip "$tmp/nots" astraloid-24.0-20261211-UNOFFICIAL-odin2thor.zip "" 37 2026-12-01
+make_zip "$tmp/nots" astraloid-1.0-20261211-UNOFFICIAL-odin2thor.zip "" 37 2026-12-01
 expect_failure "no timestamp" "no post-timestamp" \
-    bash "$feed" "$tmp/nots" https://example.invalid/ "$tmp/o5"
+    bash "$feed" "$tmp/nots" https://example.invalid/ "$tmp/o5" 24.0
 
 expect_failure "http base" "must use https" \
-    bash "$feed" "$tmp/build" http://example.invalid/ "$tmp/o6"
+    bash "$feed" "$tmp/build" http://example.invalid/ "$tmp/o6" 24.0
 expect_failure "base without slash" "must end with /" \
-    bash "$feed" "$tmp/build" https://example.invalid/releases "$tmp/o7"
+    bash "$feed" "$tmp/build" https://example.invalid/releases "$tmp/o7" 24.0
 
 # Nothing is written when a check fails.
 [ ! -e "$tmp/o4" ] || die 'a failed feed left an output directory behind'

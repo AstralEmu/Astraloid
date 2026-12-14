@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Release of a dated build: the ROM zip is published whole into the latest release, the original
-# assets stay, the 4 newest dated builds are kept. gh is a stub that keeps the asset list of a fake release.
+# Release of a build: a new commit gets release v<major>.<minor> with the ROM zip and the flash images, a
+# rebuild of the same commit adds its dated zip to it. curl is a stub that keeps a fake repository.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
@@ -28,107 +28,212 @@ for s in "$stage" "$prune" "$publish"; do [ -x "$s" ] || die "$s is missing or n
 [ ! -e "$root/scripts/split-release.sh" ] || die "the split helper must not exist: the zip is published whole"
 [ ! -e "$root/scripts/reassemble.sh" ] || die "the reassemble helper must not exist: the zip is published whole"
 
-# Staging: the zip keeps its name, the others carry the date, the checksum file covers what is staged.
+# Staging: the ROM zip under the Astraloid version and the five flash images, nothing else.
 make_build() { # <dir> <date> [zip bytes]
     mkdir -p "$1"
     head -c "${3:-3000}" /dev/urandom > "$1/lineage-24.0-$2-UNOFFICIAL-odin2thor.zip"
     printf 'version=%s\n' "$2" > "$1/build-info.txt"
-    printf 'img' > "$1/boot.img"
+    printf '<manifest/>\n' > "$1/manifest-synced.xml"
+    local image
+    for image in boot dtbo vbmeta vendor_boot recovery; do printf '%s' "$image" > "$1/$image.img"; done
     (cd "$1" && sha256sum -- * > SHA256SUMS)
 }
+resum() { (cd "$1" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS); }
 make_build "$tmp/b1" 20261201
-"$stage" "$tmp/b1" "$tmp/s1" > /dev/null
-want='20261201-SHA256SUMS 20261201-boot.img 20261201-build-info.txt astraloid-24.0-20261201-UNOFFICIAL-odin2thor.zip '
+"$stage" "$tmp/b1" "$tmp/s1" 1.0 > /dev/null
+want='astraloid-1.0-20261201-UNOFFICIAL-odin2thor.zip boot.img dtbo.img recovery.img vbmeta.img vendor_boot.img '
 got=$(cd "$tmp/s1" && printf '%s\n' * | sort | tr '\n' ' ')
 [ "$got" = "$want" ] || die "staged names: $got"
-cmp "$tmp/b1/lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip" "$tmp/s1/astraloid-24.0-20261201-UNOFFICIAL-odin2thor.zip"
-(cd "$tmp/s1" && sha256sum --check --strict --quiet 20261201-SHA256SUMS)
-expect_failure "non-empty stage" "not empty" "$stage" "$tmp/b1" "$tmp/s1"
+cmp "$tmp/b1/lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip" "$tmp/s1/astraloid-1.0-20261201-UNOFFICIAL-odin2thor.zip"
+for image in boot dtbo vbmeta vendor_boot recovery; do cmp "$tmp/b1/$image.img" "$tmp/s1/$image.img"; done
+expect_failure "non-empty stage" "not empty" "$stage" "$tmp/b1" "$tmp/s1" 1.0
+expect_failure "bad version" "<major>.<minor>" "$stage" "$tmp/b1" "$tmp/s-ver" 24
 printf 'x' >> "$tmp/b1/build-info.txt"
-expect_failure "bad source checksum" "source checksums do not match" "$stage" "$tmp/b1" "$tmp/s-bad"
+expect_failure "bad source checksum" "source checksums do not match" "$stage" "$tmp/b1" "$tmp/s-bad" 1.0
 make_build "$tmp/b2" 20261201
 printf 'x' > "$tmp/b2/lineage-24.0-20261202-UNOFFICIAL-odin2thor.zip"
-(cd "$tmp/b2" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS)
-expect_failure "two zips" "several ROM zips" "$stage" "$tmp/b2" "$tmp/s-two"
+resum "$tmp/b2"
+expect_failure "two zips" "several ROM zips" "$stage" "$tmp/b2" "$tmp/s-two" 1.0
+make_build "$tmp/b4" 20261201
+rm "$tmp/b4/vbmeta.img"
+resum "$tmp/b4"
+expect_failure "missing image" "has no vbmeta.img" "$stage" "$tmp/b4" "$tmp/s-img" 1.0
 # A zip of 2 GiB is refused, never split (a sparse file: no disk is used).
 make_build "$tmp/b3" 20261201
 truncate -s 2147483648 "$tmp/b3/lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip"
-(cd "$tmp/b3" && rm SHA256SUMS && sha256sum -- * > SHA256SUMS)
-expect_failure "2 GiB zip" "never split" "$stage" "$tmp/b3" "$tmp/s-big"
+resum "$tmp/b3"
+expect_failure "2 GiB zip" "never split" "$stage" "$tmp/b3" "$tmp/s-big" 1.0
 
-# Retention on a fake listing: originals are never listed, the 4 newest dates stay.
+# Retention on a fake listing: only dated zips are listed; the first and the 4 newest stay.
+zip_of() { printf 'astraloid-1.0-%s-UNOFFICIAL-odin2thor.zip' "$1"; }
 listing() {
-    printf '%s\n' Astraloid.zip notes.txt \
-        astraloid-24.0-20260801-UNOFFICIAL-odin2thor.zip 20260801-boot.img 20260801-SHA256SUMS \
-        astraloid-24.0-20260901-UNOFFICIAL-odin2thor.zip 20260901-boot.img \
-        astraloid-24.0-20261001-UNOFFICIAL-odin2thor.zip \
-        astraloid-24.0-20261101-UNOFFICIAL-odin2thor.zip 20261101-boot.img \
-        astraloid-24.0-20261201-UNOFFICIAL-odin2thor.zip 20261201-boot.img
+    printf '%s\n' boot.img recovery.img notes.txt
+    local d
+    for d in 20261201 20260801 20260901 20261001 20261101.12 20261101 20261301; do zip_of "$d"; echo; done
 }
 got=$(listing | "$prune" | sort | tr '\n' ' ')
-want='20260801-SHA256SUMS 20260801-boot.img astraloid-24.0-20260801-UNOFFICIAL-odin2thor.zip '
-[ "$got" = "$want" ] || die "pruned: $got"
+[ "$got" = "$(zip_of 20260901) $(zip_of 20261001) " ] || die "pruned: $got"
 got=$(listing | ASTRALOID_RELEASE_KEEP=2 "$prune" | wc -l)
-[ "$got" = 6 ] || die "keep=2 should delete 6 assets, got $got"
-[ -z "$(printf '%s\n' Astraloid.zip notes.txt | "$prune")" ] || die "an original asset was listed"
+[ "$got" = 4 ] || die "keep=2 should delete 4 assets, got $got"
+[ -z "$(printf '%s\n' boot.img notes.txt | "$prune")" ] || die "a file of the first build was listed"
 [ -z "$(printf '' | "$prune")" ] || die "an empty release listed assets"
 expect_failure "bad keep" "positive integer" env ASTRALOID_RELEASE_KEEP=0 "$prune"
 
-# Publication against a stub curl that keeps the assets of the release in a file.
+# Publication against a stub curl that keeps releases, tags and assets in one JSON file.
 mkdir "$tmp/bin"
-cat > "$tmp/bin/curl" <<'SH'
-#!/usr/bin/env bash
-set -euo pipefail
-printf '%s\n' "$*" >> "$GH_LOG"
-base=https://api.github.com/repos/AstralEmu/Astraloid
-uploads=https://uploads.github.com/repos/AstralEmu/Astraloid
-method=GET url=
-args=("$@")
-for ((i = 0; i < ${#args[@]}; i++)); do
-    case ${args[i]} in
-        -X) method=${args[i + 1]} ;;
-        https://*) url=${args[i]} ;;
-    esac
-done
-case "$method $url" in
-    "GET $base/releases/tags/$FAKE_TAG") printf '{"id": 1, "tag_name": "%s"}\n' "$FAKE_TAG" ;;
-    "GET $base/releases/tags/"*) exit 22 ;;
-    "GET $base/releases/1/assets?per_page=100&page="*)
-        python3 -I -c 'import json, sys
-rows = [line.rstrip("\n").split("\t", 1) for line in open(sys.argv[1], encoding="utf-8") if line.strip()]
-print(json.dumps([{"id": int(i), "name": n} for i, n in rows]))' "$GH_ASSETS" ;;
-    "POST $uploads/releases/1/assets?name="*)
-        name=${url##*name=}
-        id=$(( $(wc -l < "$GH_ASSETS") + 100 ))
-        printf '%s\t%s\n' "$id" "$name" >> "$GH_ASSETS" ;;
-    "DELETE $base/releases/assets/"*)
-        id=${url##*/}
-        awk -F'\t' -v i="$id" '$1 != i' "$GH_ASSETS" > "$GH_ASSETS.new"
-        mv "$GH_ASSETS.new" "$GH_ASSETS" ;;
-    *) echo "unexpected curl call: $method $url" >&2; exit 2 ;;
-esac
-SH
+cat > "$tmp/bin/curl" <<'PY'
+#!/usr/bin/env python3
+import hashlib, json, os, sys
+args = sys.argv[1:]
+with open(os.environ["GH_LOG"], "a") as log:
+    log.write(" ".join(args) + "\n")
+method = args[args.index("-X") + 1]
+url = next(a for a in args if a.startswith("https://"))
+with open(os.environ["GH_STATE"]) as handle:
+    state = json.load(handle)
+releases, tags = state["releases"], state["tags"]
+api = "https://api.github.com/repos/AstralEmu/Astraloid"
+up = "https://uploads.github.com/repos/AstralEmu/Astraloid"
+path = url.split("?")[0]
+
+
+def done(value=None):
+    with open(os.environ["GH_STATE"], "w") as handle:
+        json.dump(state, handle)
+    if value is not None:
+        print(json.dumps(value))
+    sys.exit(0)
+
+
+def release(rid):
+    return next(r for r in releases if r["id"] == int(rid))
+
+
+def fresh():
+    state["last"] += 1
+    return state["last"]
+
+
+if method == "GET" and path == api + "/releases":
+    done([{k: r[k] for k in ("id", "tag_name", "draft")} for r in releases])
+if method == "GET" and path.startswith(api + "/git/matching-refs/tags/"):
+    prefix = path.rsplit("/", 1)[1]
+    done([{"ref": "refs/tags/" + t} for t in tags if t.startswith(prefix)])
+if method == "GET" and path.startswith(api + "/git/ref/tags/"):
+    done({"object": {"type": "commit", "sha": tags[path.rsplit("/", 1)[1]]}})
+if method == "GET" and path.startswith(api + "/releases/tags/"):
+    name = path.rsplit("/", 1)[1]
+    found = [r for r in releases if r["tag_name"] == name and not r["draft"]]
+    if not found:
+        sys.exit(22)
+    done({"id": found[0]["id"]})
+if method == "GET" and path.endswith("/assets"):
+    done(release(path.split("/")[-2])["assets"])
+if method == "POST" and path == api + "/releases":
+    data = json.loads(args[args.index("--data") + 1])
+    data.update(id=fresh(), assets=[])
+    releases.append(data)
+    done({"id": data["id"]})
+if method == "PATCH" and path.startswith(api + "/releases/"):
+    target = release(path.rsplit("/", 1)[1])
+    target.update(json.loads(args[args.index("--data") + 1]))
+    tags.setdefault(target["tag_name"], target["target_commitish"])
+    done({})
+if method == "POST" and path.startswith(up + "/releases/"):
+    name = url.split("name=")[1]
+    if name == os.environ.get("GH_FAIL_UPLOAD"):
+        sys.exit(22)
+    target = release(path.split("/")[-2])
+    assert name not in [a["name"] for a in target["assets"]], name
+    with open(args[args.index("--upload-file") + 1], "rb") as handle:
+        digest = hashlib.sha256(handle.read()).hexdigest()
+    target["assets"].append({"id": fresh(), "name": name, "digest": "sha256:" + digest})
+    done({})
+if method == "DELETE" and path.startswith(api + "/releases/assets/"):
+    aid = int(path.rsplit("/", 1)[1])
+    for r in releases:
+        r["assets"] = [a for a in r["assets"] if a["id"] != aid]
+    done()
+sys.exit("unexpected curl call: %s %s" % (method, url))
+PY
 chmod +x "$tmp/bin/curl"
-export GH_LOG=$tmp/curl.log GH_ASSETS=$tmp/assets FAKE_TAG=v1.0 GH_TOKEN=t GH_REPO=AstralEmu/Astraloid
-printf '1\tAstraloid.zip\n2\tnotes.txt\n' > "$GH_ASSETS"
-names() { cut -f2 "$GH_ASSETS"; }
-publish_date() { # <date>
-    make_build "$tmp/p$1" "$1"
-    "$stage" "$tmp/p$1" "$tmp/ps$1" > /dev/null
-    PATH=$tmp/bin:$PATH "$publish" "$tmp/ps$1" "$FAKE_TAG" > /dev/null
+export GH_LOG=$tmp/curl.log GH_STATE=$tmp/state.json GH_TOKEN=t GH_REPO=AstralEmu/Astraloid
+export ASTRALOID_MAJOR_FILE=$tmp/major
+echo 1 > "$ASTRALOID_MAJOR_FILE"
+# The channel release of the old rule stays as it is.
+printf '%s' '{"last": 10, "tags": {"astraloid": "c0"}, "releases": [{"id": 1, "tag_name": "astraloid",
+"draft": false, "assets": [{"id": 2, "name": "20261213-boot.img", "digest": ""}]}]}' > "$GH_STATE"
+q() { python3 -I -c 'import json, sys
+state = json.load(open(sys.argv[1]))
+releases = {r["tag_name"]: r for r in state["releases"]}
+print(eval(sys.argv[2]))' "$GH_STATE" "$1"; }
+assets() { q "' '.join(sorted(a['name'] for a in releases['$1']['assets']))"; }
+digest_of() { q "[a['digest'] for a in releases['$1']['assets'] if a['name'] == '$2']"; }
+n=0
+MODE='' TAG='' VERSION='' STAMP=''
+run_release() { # <commit> <date> <run number>: what the release job does with a fresh build
+    n=$((n + 1))
+    make_build "$tmp/p$n" "$2"
+    PATH=$tmp/bin:$PATH "$publish" plan "$1" "$tmp/p$n" "$3" > "$tmp/plan"
+    # shellcheck disable=SC1091
+    source "$tmp/plan"
+    "$stage" "$tmp/p$n" "$tmp/ps$n" "$VERSION" "$STAMP" > /dev/null
+    PATH=$tmp/bin:$PATH "$publish" publish "$tmp/ps$n" "$TAG" "$MODE" "$1" > /dev/null
 }
-for d in 20260801 20260901 20261001 20261101 20261201; do publish_date "$d"; done
-grep -qxF 'Astraloid.zip' <<< "$(names)" || die "the original asset was removed"
-grep -qxF 'notes.txt' <<< "$(names)" || die "the original notes were removed"
-count=$(names | grep -c '^astraloid-.*\.zip$')
-[ "$count" = 4 ] || die "expected 4 dated builds, got $count"
-if grep -q 20260801 <<< "$(names)"; then die "the oldest build was kept"; fi
-grep -qxF '20261201-boot.img' <<< "$(names)" || die "the newest build lost a file"
+images='boot.img dtbo.img recovery.img vbmeta.img vendor_boot.img'
+run_release c1 20260801 1
+[ "$MODE $TAG $VERSION" = "new v1.0 1.0" ] || die "first release: $MODE $TAG $VERSION"
+[ "$(assets v1.0)" = "$(zip_of 20260801) $images" ] || die "first release assets: $(assets v1.0)"
+[ "$(q "releases['v1.0']['name']")" = 'Astraloid v1.0 (2026-08-01)' ] || die "release title"
+[ "$(q "releases['v1.0']['draft'], releases['v1.0']['target_commitish']")" = "(False, 'c1')" ] \
+    || die "the release is not published on its commit"
+# Rebuilds of the same commit add their zip only; the first build and 4 newest zips stay.
+run=1
+for d in 20260901 20261001 20261101 20261201 20261301; do
+    run=$((run + 1))
+    run_release c1 "$d" "$run"
+    [ "$MODE $TAG" = "append v1.0" ] || die "rebuild: $MODE $TAG"
+done
+want="$(zip_of 20260801) $(zip_of 20261001) $(zip_of 20261101) $(zip_of 20261201) $(zip_of 20261301) $images"
+[ "$(assets v1.0)" = "$want" ] || die "retention: $(assets v1.0)"
+# A rerun of the same job replaces its zip and deletes nothing more.
+PATH=$tmp/bin:$PATH "$publish" publish "$tmp/ps$n" v1.0 append c1 > /dev/null
+[ "$(assets v1.0)" = "$want" ] || die "a rerun changed the asset list"
+[ "$(assets astraloid)" = 20261213-boot.img ] || die "the old channel release was touched"
+# A new commit opens the next minor; a failed publication stays a draft and is filled again.
+if (GH_FAIL_UPLOAD=dtbo.img; export GH_FAIL_UPLOAD; run_release c2 20261302 7) 2> "$tmp/err"; then
+    die "a failed upload passed"
+fi
+grep -q 'cannot upload dtbo.img' "$tmp/err" || die "failed upload: $(cat "$tmp/err")"
+[ "$(q "releases['v1.1']['draft']")" = True ] || die "a partial release was published"
+n=$((n + 1))
+run_release c2 20261302 7
+[ "$MODE $TAG" = "new v1.1" ] || die "new commit: $MODE $TAG"
+[ "$(q "[r['tag_name'] for r in state['releases']].count('v1.1'), releases['v1.1']['draft']")" = "(1, False)" ] \
+    || die "the draft was not reused"
+next_zip=astraloid-1.1-20261302-UNOFFICIAL-odin2thor.zip
+[ "$(assets v1.1)" = "$next_zip $images" ] || die "v1.1 assets: $(assets v1.1)"
+[ "$(assets v1.0)" = "$want" ] || die "a new release changed the previous one"
+# A same-day rebuild never replaces the zip of the first build.
+first=$(digest_of v1.1 "$next_zip")
+run_release c2 20261302 8
+[ "$MODE $STAMP" = "append 20261302.8" ] || die "same-day rebuild: $MODE $STAMP"
+[ "$(digest_of v1.1 "$next_zip")" = "$first" ] || die "the first zip changed"
+[[ $(assets v1.1) == *20261302.8-* ]] || die "the same-day rebuild is missing"
+# A new major starts at minor 0.
+echo 2 > "$ASTRALOID_MAJOR_FILE"
+run_release c2 20261303 9
+[ "$MODE $TAG" = "new v2.0" ] || die "new major: $MODE $TAG"
+echo zero > "$ASTRALOID_MAJOR_FILE"
+expect_failure "bad major" "positive integer" env PATH="$tmp/bin:$PATH" "$publish" plan c2 "$tmp/p$n" 1
+printf '{"last": 0, "tags": {}, "releases": []}' > "$tmp/empty.json"
+expect_failure "unknown release" "does not exist" env PATH="$tmp/bin:$PATH" GH_STATE="$tmp/empty.json" \
+    "$publish" publish "$tmp/ps1" v1.0 append c1
 # Assets are uploaded to uploads.github.com: the same path on api.github.com answers 404
 # (run 49118981453).
-grep -Eq -- '-X POST .*https://uploads.github.com/repos/AstralEmu/Astraloid/releases/1/assets\?name=' "$GH_LOG" \
+grep -Eq -- '-X POST .*https://uploads.github.com/repos/AstralEmu/Astraloid/releases/[0-9]+/assets\?name=' "$GH_LOG" \
     || die "the upload does not go through the release assets API"
-if grep -Eq -- '-X POST .*https://api.github.com/repos/AstralEmu/Astraloid/releases/1/assets' "$GH_LOG"; then
+if grep -Eq -- '-X POST .*https://api.github.com/repos/AstralEmu/Astraloid/releases/[0-9]+/assets' "$GH_LOG"; then
     die "the upload goes to the API host, which answers 404"
 fi
 # The zip is streamed: --data-binary loads it whole into memory and fails on the ROM zip.
@@ -137,28 +242,45 @@ grep -Eq -- '--upload-file [^ ]*\.zip .*https://uploads\.github\.com/' "$GH_LOG"
 if grep -q -- '--data-binary' "$GH_LOG"; then die "an upload loads its file into memory"; fi
 grep -Eq -- '-X DELETE .*https://api.github.com/repos/AstralEmu/Astraloid/releases/assets/' "$GH_LOG" \
     || die "no asset was ever deleted"
-if grep -q -- '-X POST https://api.github.com/repos/AstralEmu/Astraloid/releases$' "$GH_LOG"; then
-    die "a release was created: it must be edited"
-fi
-# A rerun of the same date replaces its assets and deletes nothing more.
-before=$(names | sort)
-rm -rf "$tmp/p20261201" "$tmp/ps20261201"
-publish_date 20261201
-[ "$before" = "$(names | sort)" ] || die "a rerun changed the asset list"
-expect_failure "unknown release" "does not exist" env PATH="$tmp/bin:$PATH" "$publish" "$tmp/ps20261201" v9.9
+
+# A markdown-only push needs no ROM build; everything else does.
+needed=$root/scripts/rom-needed.sh
+[ -x "$needed" ] || die "scripts/rom-needed.sh is missing or not executable"
+git init -q "$tmp/repo"
+commit() { # <file>: prints the new commit
+    echo x >> "$tmp/repo/$1"
+    git -C "$tmp/repo" add "$1"
+    git -C "$tmp/repo" -c user.name=t -c user.email=t@example.invalid commit -q -m "$1"
+    git -C "$tmp/repo" rev-parse HEAD
+}
+base=$(commit code.sh)
+doc=$(commit README.md)
+code=$(commit code.sh)
+needs() { (cd "$tmp/repo" && "$needed" "$@"); }
+[ "$(needs push "$base" "$doc")" = rom=false ] || die "a markdown push builds the ROM"
+[ "$(needs push "$base" "$code")" = rom=true ] || die "a code push does not build"
+[ "$(needs push 0000000000000000000000000000000000000000 "$doc")" = rom=true ] || die "a new branch does not build"
+[ "$(needs schedule "" "$doc")" = rom=true ] || die "the schedule does not build"
 
 # The workflow: monthly cron, no split, the helpers, the publication switch.
 wf=$root/.github/workflows/build.yml
 grep -Fq 'cron: "0 3 1 * *"' "$wf" || die "the build is not scheduled monthly"
 if grep -Eq 'split-release|reassemble' "$wf"; then die "the release job splits the zip"; fi
-# With no release at all the job creates the channel once; every later build edits it.
-grep -Eq -- '-X POST' "$wf" || die "the release job cannot create the first release"
-grep -Fq 'api/releases"' "$wf" || die "the first release is not posted to the releases API"
-grep -Fq 'ASTRALOID_RELEASE_TAG' "$wf" || die "the first release has no fixed tag"
+# Releases are created by the publish script, per commit, never by a channel step of the workflow.
+if grep -Eq 'ASTRALOID_RELEASE_TAG|release_tag|/releases/latest' "$wf"; then
+    die "the release job still extends a channel release"
+fi
+grep -Fq "release-publish.sh plan \"\$GITHUB_SHA\"" "$wf" || die "the release is not chosen from the built commit"
+grep -Fq "release-publish.sh publish release-assets \"\$TAG\" \"\$MODE\" \"\$GITHUB_SHA\"" "$wf" \
+    || die "the release job does not publish the planned release"
+grep -Fq "(github.event_name == 'push' && github.ref == 'refs/heads/main') ||" "$wf" \
+    || die "a push to main does not publish"
+grep -Fq 'scripts/rom-needed.sh' "$wf" || die "markdown-only pushes are not detected"
+grep -Fq "needs.scope.outputs.rom == 'true'" "$wf" || die "the ROM job ignores the detection"
+grep -Fq "needs: [test, lint, scope]" "$wf" || die "the ROM job no longer waits for tests and lint"
+[[ $(cat "$root/version-major") =~ ^[1-9][0-9]*$ ]] || die "version-major does not hold a major version"
 # The runner has no gh CLI: the release steps go through the REST API with curl.
 if grep -Eq -- '(^|[^-[:alnum:]])gh (release|api)' "$wf"; then die "the release job still calls gh"; fi
-grep -Fq '/releases/latest' "$wf" || die "the release job does not find the latest release"
-grep -Fq 'release_tag' "$wf" || die "a dispatch cannot name its release"
 # The job is on by default; the variable set to false is the off switch (owner order).
 grep -Fq "ASTRALOID_RELEASE_PUBLISH != 'false'" "$wf" \
     || die "release publication is not on by default"

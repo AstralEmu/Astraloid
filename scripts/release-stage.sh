@@ -1,22 +1,26 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Stage one dated build for upload to an existing release. The ROM zip is published whole (GitHub
-# accepts release assets below 2 GiB) as astraloid-<version>-<date>-<type>-<device>.zip.
-# Every other file is renamed <date>-<name>, so the assets of several builds live side by side in
-# one release, and a <date>-SHA256SUMS lists the staged files under their published names.
-# Usage: release-stage.sh <build dir> <stage dir>
-#   <build dir>  the rom artifact: one lineage-<version>-<date>-<type>-<device>.zip, SHA256SUMS
-#   <stage dir>  must not exist or be empty
+# Stage the published files of one build, and nothing else: the ROM zip, whole (GitHub accepts
+# release assets below 2 GiB), as astraloid-<version>-<date>-<type>-<device>.zip, and the images
+# flashed before it (LineageOS install page of the Thor: boot, dtbo, vbmeta, vendor_boot, and the
+# recovery). build-info.txt, the synced manifest and SHA256SUMS stay in the CI artifact.
+# Usage: release-stage.sh <build dir> <stage dir> <Astraloid version> [<date stamp>]
+#   <build dir>   the rom artifact: one lineage-<version>-<date>-<type>-<device>.zip, SHA256SUMS
+#   <stage dir>   must not exist or be empty
+#   <date stamp>  replaces the date of the build (release-publish.sh plan gives it)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 github_asset_limit=2147483648
-zip_name_re='^lineage-[^-]+-([0-9]{8})-[A-Za-z]+-[A-Za-z0-9_-]+\.zip$'
+zip_name_re='^lineage-[^-]+-([0-9]{8})-([A-Za-z]+-[A-Za-z0-9_-]+\.zip)$'
+flash_images=(boot.img dtbo.img vbmeta.img vendor_boot.img recovery.img)
 
 main() {
-    (( $# == 2 )) || die "usage: release-stage.sh <build dir> <stage dir>"
-    local src=$1 out=$2 zip name date size f base
+    (( $# == 3 || $# == 4 )) \
+        || die "usage: release-stage.sh <build dir> <stage dir> <Astraloid version> [<date stamp>]"
+    local src=$1 out=$2 version=$3 stamp=${4:-} zip name size f
+    [[ $version =~ ^[0-9]+\.[0-9]+$ ]] || die "the Astraloid version must be <major>.<minor>, got: $version"
     [ -d "$src" ] || die "no such directory: $src"
     [ -f "$src/SHA256SUMS" ] || die "no SHA256SUMS in $src"
     (cd "$src" && sha256sum --check --strict --quiet SHA256SUMS) \
@@ -29,25 +33,23 @@ main() {
     name=${zip##*/}
     [[ $name =~ $zip_name_re ]] \
         || die "unexpected ROM file name (lineage-<version>-<date>-<type>-<device>.zip expected): $name"
-    date=${BASH_REMATCH[1]}
+    local rest=${BASH_REMATCH[2]}
+    stamp=${stamp:-${BASH_REMATCH[1]}}
+    [[ $stamp =~ ^[0-9]{8}(\.[0-9]+)?$ ]] || die "invalid date stamp: $stamp"
+    local published=astraloid-$version-$stamp-$rest
     size=$(stat -c %s "$zip")
     (( size < github_asset_limit )) \
         || die "the ROM zip is $size bytes: GitHub refuses release assets of $github_asset_limit bytes or more, and the zip is never split"
+    for f in "${flash_images[@]}"; do
+        [ -f "$src/$f" ] || die "the build has no $f: a release holds every image flashed before the ROM"
+    done
 
     mkdir -p "$out"
-    for f in "$src"/*; do
-        [ -f "$f" ] || continue
-        base=${f##*/}
-        case $base in
-            SHA256SUMS) continue ;;
-            # Published under the name of this ROM, not of its base.
-            "$name") base=astraloid-${name#lineage-}; ln -- "$f" "$out/$base" 2>/dev/null || cp -- "$f" "$out/$base" ;;
-            *) ln -- "$f" "$out/$date-$base" 2>/dev/null || cp -- "$f" "$out/$date-$base" ;;
-        esac
+    ln -- "$zip" "$out/$published" 2>/dev/null || cp -- "$zip" "$out/$published"
+    for f in "${flash_images[@]}"; do
+        ln -- "$src/$f" "$out/$f" 2>/dev/null || cp -- "$src/$f" "$out/$f"
     done
-    (cd "$out" && sha256sum -- * > "$date-SHA256SUMS" && sha256sum --check --strict --quiet "$date-SHA256SUMS") \
-        || die "cannot write the staged checksums"
-    printf 'staged build %s in %s\n' "$date" "$out"
+    printf 'staged %s in %s\n' "$published" "$out"
 }
 
 main "$@"

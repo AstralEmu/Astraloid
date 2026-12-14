@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: MPL-2.0
 # Build the OTA feed the LineageOS Updater reads.
 #
-# Usage: ota-feed.sh <release dir> <download base url> <output dir>
+# Usage: ota-feed.sh <release dir> <download base url> <output dir> <LineageOS version>
 #   <release dir>        holds the published ROM zip (astraloid-<version>-<date>-<type>-<device>.zip)
 #   <download base url>  where that zip is served, ending with /
 #   <output dir>         receives api/v2/devices/<device>/builds, the path the Updater requests
+#   <LineageOS version>  the "version" of the entry, shown by the Updater beside ro.lineage.*; the
+#                        zip name carries the Astraloid version instead
 #
 # The Updater deserialises a list of NetworkUpdate objects
 # (packages/apps/Updater/app/src/main/java/org/lineageos/updater/data/source/network/NetworkUpdate.kt):
@@ -17,11 +19,11 @@ set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-zip_name_re='^astraloid-([^-]+)-([0-9]{8})-([A-Za-z]+)-([A-Za-z0-9_-]+)\.zip$'
+zip_name_re='^astraloid-([^-]+)-([0-9]{8}(\.[0-9]+)?)-([A-Za-z]+)-([A-Za-z0-9_-]+)\.zip$'
 
 main() {
-    (($# == 3)) || die "usage: ota-feed.sh <release dir> <download base url> <output dir>"
-    local src=$1 base=$2 out=$3 zip name version date type device meta ts patch sdk size sha
+    (($# == 4)) || die "usage: ota-feed.sh <release dir> <download base url> <output dir> <LineageOS version>"
+    local src=$1 base=$2 out=$3 version=$4 zip name date type device meta ts patch sdk size sha
 
     case $base in
         https://*/) ;;
@@ -37,10 +39,10 @@ main() {
     name=${zip##*/}
     [[ $name =~ $zip_name_re ]] \
         || die "unexpected ROM file name (astraloid-<version>-<date>-<type>-<device>.zip expected): $name"
-    version=${BASH_REMATCH[1]}
     date=${BASH_REMATCH[2]}
-    type=${BASH_REMATCH[3]}
-    device=${BASH_REMATCH[4]}
+    type=${BASH_REMATCH[4]}
+    device=${BASH_REMATCH[5]}
+    [[ $version =~ ^[0-9]+(\.[0-9]+)*$ ]] || die "invalid LineageOS version: $version"
 
     meta=$(unzip -p "$zip" META-INF/com/android/metadata 2>/dev/null) \
         || die "cannot read META-INF/com/android/metadata from $name"
