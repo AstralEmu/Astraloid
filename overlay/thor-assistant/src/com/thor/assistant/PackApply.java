@@ -8,10 +8,11 @@ import java.util.Arrays;
  * What a pack does to one destination (tk-98547f), decided before anything is
  * written so the screen can report it and the writer can act on it:
  *
- * - base is null: no pack ever applied this file. Absent on disk it is created;
+ * - absent on disk (ours null): the whole file is written, applied before or
+ *   not (CREATE).
+ * - base is null: no pack ever applied this file. When it is
  *   identical to the pack it is adopted; different it is left alone (SKIP).
- * - base present: ours and theirs are merged by PackMerge; a file the user
- *   deleted (ours null) is not recreated (KEEP), and a file past the alignment
+ * - base present: ours and theirs are merged by PackMerge; a file past the alignment
  *   bound is left alone (LARGE), its old base kept for a later pack.
  * - the pack dropped a destination it applied before: removed only when the
  *   disk still holds base, kept when the user changed it.
@@ -56,18 +57,15 @@ final class PackApply {
     private PackApply() { }
 
     static Result plan(byte[] base, byte[] ours, byte[] theirs) {
+        if (ours == null) {
+            return new Result(CREATE, theirs, 0, 0,
+                PackDiff.lines(PackDiff.text(theirs)).size(), theirs);
+        }
         if (base == null) {
-            if (ours == null) {
-                return new Result(CREATE, theirs, 0, 0,
-                    PackDiff.lines(PackDiff.text(theirs)).size(), theirs);
-            }
             if (Arrays.equals(ours, theirs)) {
                 return new Result(UNCHANGED, null, 0, 0, 0, theirs);
             }
             return new Result(SKIP, null, 0, 0, 0, null);
-        }
-        if (ours == null) {
-            return new Result(KEEP, null, 0, 0, 0, base);
         }
         if (Arrays.equals(ours, theirs)) {
             return new Result(UNCHANGED, null, 0, 0, 0, theirs);
