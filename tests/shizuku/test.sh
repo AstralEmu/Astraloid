@@ -111,11 +111,9 @@ has "$manifest" 'package="org.astraloid.shizukutile"' "tile manifest"
 has "$manifest" '<action android:name="com.android.settings.action.EXTRA_SETTINGS" />' \
     "tile manifest (Settings action)"
 has "$manifest" 'com.android.settings.category.ia.homepage' "tile manifest (homepage category)"
-# Without a group key Settings adds the tile straight to the screen and the row
-# renders flat: no card, no icon, unlike every other row (owner screenshot
-# 2026-12-13). The key must be one of the top-level categories of the Settings
-# layout, checked in the synced tree when it is present.
-has "$manifest" 'android:name="com.android.settings.drawer.group_key"' "tile manifest (group key)"
+# The group key must be one of the top-level categories of the Settings layout,
+# checked in the synced tree when it is present (the key name itself is checked
+# below, with the other row-look keys).
 group=$(sed -n 's/.*android:value="\(top_level_[a-z_]*\)".*/\1/p' "$manifest" | head -1)
 [ -n "$group" ] || die "the tile manifest names no top-level group"
 tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
@@ -130,6 +128,17 @@ has "$manifest" '<category android:name="com.android.settings.category.ia.homepa
     "tile manifest (category in the intent filter)"
 has "$manifest" 'android:name="com.android.settings.summary"' "tile manifest (row summary)"
 has "$tile/res/values/strings.xml" '<string name="tile_summary">' "tile strings (summary)"
+# Row look (tk-dd3719): the exact meta-data names SettingsLib TileUtils reads. A wrong name is
+# silently ignored and the row comes out flat, outside the cards, without an icon.
+for want in 'android:name="com.android.settings.group_key"' \
+    'android:value="top_level_system_info_category"' \
+    'android:name="com.android.settings.icon"' \
+    'android:name="com.android.settings.icon_color_scheme"' \
+    'android:name="com.android.settings.order"'; do
+    has "$manifest" "$want" "tile manifest (row look)"
+done
+lacks "$manifest" 'android:name="com.android.settings.drawer.group_key"' \
+    "tile manifest (a name nothing reads)"
 has "$manifest" 'android:exported="true"' "tile manifest (Settings must resolve it)"
 lacks "$manifest" 'android.intent.category.LAUNCHER' "tile manifest (no launcher icon)"
 [ "$(installs_of AstraloidShizukuTile)" = \

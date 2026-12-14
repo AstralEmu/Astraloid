@@ -33,16 +33,33 @@
             <meta-data
                 android:name="com.android.settings.category"
                 android:value="com.android.settings.category.ia.homepage" />
-            <!-- The group key puts the row inside an existing expressive card
-                 group: without it Settings adds the tile straight to the screen
-                 and the row renders flat, with no card and no icon, unlike every
-                 other row (owner screenshot 2026-12-13). DashboardFragment adds
-                 it to the category when the key names a PreferenceCategory
-                 (DashboardFragment.java:607-614); the key exists in both the
-                 expressive and the legacy top-level layout. -->
+            <!-- Row look, every key proven in the synced tree
+                 (frameworks/base/packages/SettingsLib/Tile/.../TileUtils.java,
+                 packages/apps/Settings/.../DashboardFeatureProviderImpl.java):
+                 - com.android.settings.group_key (NOT ...drawer.group_key, a name
+                   nothing reads: the first attempt left the row flat, outside any
+                   card, proven on the console 2026-12-14) puts the row inside the
+                   existing card; DashboardFragment adds it to the category when the
+                   key names a PreferenceCategory.
+                 - com.android.settings.icon: without it Tile.getIcon() returns null
+                   and the row has no icon at all; the activity icon is never used.
+                 - icon_color_scheme: the expressive homepage draws the icon as a
+                   tinted glyph on a round background of that scheme; the system card
+                   rows (System, About) use grey.
+                 - order: bigger comes closer to the top, About is -10, so 0 puts the
+                   row last of the card. -->
             <meta-data
-                android:name="com.android.settings.drawer.group_key"
+                android:name="com.android.settings.group_key"
                 android:value="top_level_system_info_category" />
+            <meta-data
+                android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_shizuku" />
+            <meta-data
+                android:name="com.android.settings.icon_color_scheme"
+                android:value="grey" />
+            <meta-data
+                android:name="com.android.settings.order"
+                android:value="0" />
             <meta-data
                 android:name="com.android.settings.summary"
                 android:resource="@string/tile_summary" />
