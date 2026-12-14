@@ -4,6 +4,8 @@
     <boolean name="flutter.firstRun" value="false" />
     <boolean name="flutter.googleVerificationWarningShown" value="true" />
     <long name="flutter.updateInterval" value="1440" />
+    <string name="flutter.installMethod">shizuku</string>
+    <boolean name="flutter.shizukuPretendToBeGooglePlay" value="true" />
     <boolean name="flutter.useFGService" value="true" />
     <boolean name="flutter.checkOnStart" value="true" />
     <boolean name="flutter.parallelDownloads" value="true" />
