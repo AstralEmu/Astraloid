@@ -41,11 +41,12 @@ public class PackApplyTest {
         check(skip.bytes == null, "foreign file not written");
         check(skip.base == null, "a foreign file gets no base snapshot");
 
-        // The user deleted a file a pack had applied: never recreated.
+        // A file absent on disk is written whole, even when a pack applied it
+        // before: there is no user line in it to protect.
         PackApply.Result deleted = PackApply.plan(bytes("a\n"), null, bytes("b\n"));
-        check(deleted.status.equals(PackApply.KEEP), "user deletion kept");
-        check(deleted.bytes == null, "user deletion not overwritten");
-        check("a\n".equals(text(deleted.base)), "the base of a file the user deleted stays");
+        check(deleted.status.equals(PackApply.CREATE), "absent applied file written again");
+        check(deleted.base != null && java.util.Arrays.equals(deleted.bytes, deleted.base),
+            "the whole pack file is written and becomes the base");
 
         // The pack only rewrote the line the user changed: the merge keeps the
         // user line and the disk already holds the result, so nothing is written.
