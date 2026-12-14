@@ -38,6 +38,9 @@ has "$ime" 'android.permission.WRITE_SETTINGS' 'preinstalled apps get WRITE_SETT
 has "$ime" 'suggestions_strip_pin_key' 'the button is in the keyboard strip'
 has "$ime" 'privileged: true' 'the settings provider only lets privileged apps write an unregistered system setting'
 has "$fw" 'WindowManagerInternal.SETTING_IME_PINNED_TO_SECONDARY_DISPLAY' 'both services observe the one setting name'
+has "$fw" '&& !(mDisplayId == mWmService.mPinnedImeDisplayId' \
+    'a re-pin: the pinned display, which has no input target of its own, is not told to hide'
+has "$fw" 'controlTarget.getWindow() == null' 'a re-pin: the empty control target of the pinned display hides nothing'
 has "$fw" 'reportImeRequestToPinnedHost' 'the hosting display is told when the field asks for the keyboard'
 # A keyboard on the bottom panel copies the focused field above its keys (tk-06cd10): only on a
 # secondary built-in panel, never for the floating keyboard, and NO_EXTRACT_UI does not hide it.
