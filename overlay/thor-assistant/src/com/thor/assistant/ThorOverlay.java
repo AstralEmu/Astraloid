@@ -10,6 +10,7 @@ import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -79,6 +80,17 @@ public class ThorOverlay {
         // width=device-width; these flags cause the renderer to scale down the layout.
 
         webView.addJavascriptInterface(bridge, "ThorBridge");
+        /* The status bar is drawn above this window, which covers the whole
+           panel. The page leaves that room free and drops its own clock while
+           the bar is there (tk-12f60a); CSS pixels are density independent. */
+        webView.setOnApplyWindowInsetsListener((view, insets) -> {
+            int top = insets.getInsets(WindowInsets.Type.statusBars()).top;
+            float density = view.getResources().getDisplayMetrics().density;
+            bridge.setStatusBarInset((int) Math.ceil(top / density));
+            ((WebView) view).evaluateJavascript(
+                "window.dispatchEvent(new Event('statusBarInset'))", null);
+            return view.onApplyWindowInsets(insets);
+        });
         // loadUrl is deferred to show() — the WebView must be attached to the bottom
         // panel window before loading so the Chromium sandbox allocates its surface there.
 

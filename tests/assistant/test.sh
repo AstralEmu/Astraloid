@@ -580,6 +580,47 @@ data = open(sys.argv[1], 'rb').read()
 assert all(b < 128 for b in data), 'the UI bundle contains non-ASCII bytes'
 PY
 
+# The system status bar is a window above the bottom overlay, which covers the
+# whole panel (tk-f30e33). While the bar is visible the panel starts below it
+# and leaves clock and battery to it: its own header would be a second clock
+# under the first (tk-12f60a). The real component is rendered, both ways.
+cat > "$tmp/ui/status-bar.test.mjs" <<'JS'
+import assert from 'node:assert/strict'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createServer } from 'vite'
+
+const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+try {
+  // App.tsx reads window when it loads, so the page exists before the import.
+  globalThis.window = { location: { search: '' } }
+  const { default: App } = await server.ssrLoadModule('/src/App.tsx')
+  const render = (inset) => {
+    window.ThorBridge = { getStatusBarInset: () => inset }
+    return renderToStaticMarkup(createElement(App))
+  }
+  const clock = />\d\d:\d\d</
+  for (const inset of [24, 37]) {
+    const under = render(inset)
+    assert.doesNotMatch(under, clock, 'a second clock is drawn under the status bar')
+    assert.match(under, new RegExp(`padding-top:${inset}px`), 'the content runs under the status bar')
+  }
+  const alone = render(0)
+  assert.doesNotMatch(alone, /padding-top:[1-9]/)
+  assert.match(alone, clock, 'no status bar: the panel has to show the time itself')
+  assert.match(alone, /padding-top:0/, 'no status bar: nothing to leave room for')
+} finally {
+  await server.close()
+}
+JS
+( cd "$tmp/ui" && node status-bar.test.mjs ) || die 'the panel content collides with the status bar'
+# The inset is measured on the window, never assumed, and follows the bar.
+for want in 'setOnApplyWindowInsetsListener' 'WindowInsets.Type.statusBars()' \
+    'bridge.setStatusBarInset(' 'statusBarInset' 'getDisplayMetrics().density'; do
+    has "$ov" "$want" 'ThorOverlay (status bar inset)'
+done
+has "$js" 'public int getStatusBarInset()' 'ThorJsBridge (status bar inset)'
+
 # The build property drives the merged manifest. Keep it at the API level the
 # window overlays need (createWindowContext with an explicit Display is API 31),
 # so a later edit cannot silently reintroduce the NewApi build errors lint

@@ -52,6 +52,7 @@ public class ThorJsBridge {
 
     // Last known foreground package (updated by ThorOverlay.notifyForeground)
     private volatile String currentPackage = "";
+    private volatile int statusBarInset = 0;
 
     private ThorMappingEngine mappingEngine;
     private ThorTopOverlay    topOverlay;
@@ -528,6 +529,17 @@ public class ThorJsBridge {
     @JavascriptInterface
     public void dismiss() {
         mainHandler.post(onDismiss);
+    }
+
+    /** Height of the visible status bar over the bottom panel, in CSS pixels. */
+    @JavascriptInterface
+    public int getStatusBarInset() {
+        return statusBarInset;
+    }
+
+    /** Called by ThorOverlay (not JS) when the window insets change. */
+    public void setStatusBarInset(int height) {
+        statusBarInset = height;
     }
 
     /** Returns the package name of the last foreground app reported by the system. */
