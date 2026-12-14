@@ -315,9 +315,6 @@ done
     has "$root/scripts/in-container.sh" 'restore_framework /astraloid /tree' 'sync restores the framework patches'
     has "$root/scripts/in-container.sh" 'patch_framework /astraloid /tree' 'build patches the framework'
     has "$b/framework/wallpaper-offset.patch" '!mDisplayContent.isDefaultDisplay ? 0.5f' 'centred on a secondary display'
-    # A built-in secondary panel follows the device gesture navigation: it keeps a back
-    # gesture handler, while an external display still needs desktop mode.
-    has "$b/framework/edge-back-internal-display.patch" '&& display.getType() != Display.TYPE_INTERNAL' 'back gesture on built-in displays'
 )
 
 # Gesture navigation on the bottom panel: the launcher stops forcing 3-button navigation there.
@@ -328,11 +325,27 @@ has "$launcher_patch" 'display.getType() != Display.TYPE_INTERNAL' 'external dis
 has "$launcher_patch" 'return DisplayController.getNavigationMode(this);' 'the taskbar follows the device mode'
 ! grep -qE '^\+[[:space:]]+return NavigationMode\.THREE_BUTTONS;' "$launcher_patch" \
     || die 'the launcher patch still forces 3-button navigation somewhere'
+# The bottom panel is a touch screen (tk-e798bc): a built-in secondary display gets no taskbar,
+# so no navigation button and no inset, and no swipe-up monitor, so no system gesture.
+# External displays keep the upstream behaviour.
+nogesture_patch=$b/launcher/no-gesture-secondary-display.patch
+[ -f "$nogesture_patch" ] || die 'the no-gesture launcher patch is missing'
+has "$nogesture_patch" '+        if (displayId != mPrimaryDisplayId && display.getType() == Display.TYPE_INTERNAL) {' 'no taskbar on a built-in secondary display'
+has "$nogesture_patch" '+                mDisplayModelFactory.newModel(mUiCoroutineDispatcher, this::createInputResource);' 'the swipe-up monitor is filtered'
+has "$nogesture_patch" '+                && display.getType() == Display.TYPE_INTERNAL) {' 'no monitor on a built-in secondary display'
+if grep -qE '^\+.*(getDisplayId\(\)|displayId) *[=!]= *[0-9]' "$nogesture_patch"; then
+    die 'no display id may be written in the launcher patch'
+fi
+# A built-in secondary panel gets no back gesture handler either, desktop capable or not.
+edge_patch=$b/framework/edge-back-internal-display.patch
+has "$edge_patch" '+                if (isBuiltInSecondaryDisplay(display)) {' 'no back handler on a display added later'
+has "$edge_patch" '+                    if (isBuiltInSecondaryDisplay(display)) {' 'no back handler on a display present at start'
+has "$edge_patch" '+                && display.getType() == Display.TYPE_INTERNAL;' 'external displays keep the back gesture'
 # The wizard and Settings offer the zones SettingsLib lists, upstream without Paris.
 timezone_patch=$b/framework/timezone-paris.patch
 has "$timezone_patch" '+    <timezone id="Europe/Paris"></timezone>' 'Paris is offered as a time zone'
 
-for patch in "$launcher_patch" "$b/framework/edge-back-internal-display.patch" "$timezone_patch"; do
+for patch in "$launcher_patch" "$nogesture_patch" "$b/framework/edge-back-internal-display.patch" "$timezone_patch"; do
     [ "$(tail -c 1 "$patch" | wc -l)" = 1 ] || die "$patch has no final newline"
 done
 
@@ -364,6 +377,7 @@ check_patch_head() { # <repository> <patch>
 }
 tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
 check_patch_head "$tree/packages/apps/Launcher3" "$launcher_patch"
+check_patch_head "$tree/packages/apps/Launcher3" "$nogesture_patch"
 check_patch_head "$tree/frameworks/base" "$b/framework/edge-back-internal-display.patch"
 check_patch_head "$tree/frameworks/base" "$timezone_patch"
 for id in launch_on_top_screen launch_on_bottom_screen; do
