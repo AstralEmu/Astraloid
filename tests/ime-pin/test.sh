@@ -46,6 +46,9 @@ has "$mirror" 'display.getDisplayId() != Display.DEFAULT_DISPLAY' 'only off the 
 has "$mirror" 'DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN' 'only a built-in panel'
 has "$mirror" 'editorInfo.inputType == InputType.TYPE_NULL' 'a field that takes no text has no copy'
 has "$mirror" 'mIsFloatingKeyboardEnabled' 'the floating keyboard leaves the screen visible'
+has "$mirror" 'android.R.style.Theme_DeviceDefault_DayNight' 'the copy follows the light and dark theme'
+has "$mirror" 'android.R.attr.colorBackground' 'its background is a theme attribute'
+! grep -qE '^\+.*(#[0-9a-fA-F]{6}|0x[0-9a-fA-F]{8}|Color\.(WHITE|BLACK|GRAY))' "$mirror" || die 'the copy hardcodes a colour'
 has "$mirror" 'public void onUpdateExtractingVisibility' 'NO_EXTRACT_UI does not hide the copy'
 for patch in "$fw" "$ime" "$mirror"; do
     [ "$(tail -c 1 "$patch" | wc -l)" = 1 ] || die "$patch has no final newline"

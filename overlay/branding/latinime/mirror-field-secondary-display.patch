@@ -1,16 +1,29 @@
 diff --git a/java/src/com/android/inputmethod/latin/LatinIME.java b/java/src/com/android/inputmethod/latin/LatinIME.java
-index dd13879..98e040f 100644
+index dd13879..fd76d4a 100644
 --- a/java/src/com/android/inputmethod/latin/LatinIME.java
 +++ b/java/src/com/android/inputmethod/latin/LatinIME.java
-@@ -33,6 +33,7 @@ import android.content.Intent;
+@@ -33,6 +33,8 @@ import android.content.Intent;
  import android.content.IntentFilter;
  import android.content.res.Configuration;
  import android.content.res.Resources;
++import android.content.res.TypedArray;
 +import android.hardware.display.DeviceProductInfo;
  import android.graphics.Color;
  import android.graphics.Rect;
  import android.graphics.drawable.ColorDrawable;
-@@ -1389,6 +1390,33 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+@@ -50,9 +52,11 @@ import android.util.Log;
+ import android.util.PrintWriterPrinter;
+ import android.util.Printer;
+ import android.util.SparseArray;
++import android.view.ContextThemeWrapper;
+ import android.view.Display;
+ import android.view.Gravity;
+ import android.view.KeyEvent;
++import android.view.LayoutInflater;
+ import android.view.View;
+ import android.view.ViewGroup.LayoutParams;
+ import android.view.Window;
+@@ -1389,6 +1393,48 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
          return super.onEvaluateInputViewShown();
      }
  
@@ -31,6 +44,21 @@ index dd13879..98e040f 100644
 +                        == DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN;
 +    }
 +
++    // The framework inflates the copy of the field with the input method theme, which has one set
++    // of colours: inflate the same layout again with the device theme that follows light and dark.
++    @Override
++    public View onCreateExtractTextView() {
++        final Context themed =
++                new ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_DayNight);
++        final View view = LayoutInflater.from(themed)
++                .inflate(super.onCreateExtractTextView().getSourceLayoutResId(), null);
++        final TypedArray colors = themed.obtainStyledAttributes(
++                new int[] { android.R.attr.colorBackground });
++        view.setBackgroundColor(colors.getColor(0, Color.TRANSPARENT));
++        colors.recycle();
++        return view;
++    }
++
 +    @Override
 +    public void onUpdateExtractingVisibility(final EditorInfo ei) {
 +        // The framework hides the copy for IME_FLAG_NO_EXTRACT_UI; the mirror ignores it.
@@ -44,7 +72,7 @@ index dd13879..98e040f 100644
      @Override
      public boolean onEvaluateFullscreenMode() {
          final SettingsValues settingsValues = mSettings.getCurrent();
-@@ -1399,6 +1427,9 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+@@ -1399,6 +1445,9 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
          if (settingsValues.mIsFloatingKeyboardEnabled) {
              return false;
          }
