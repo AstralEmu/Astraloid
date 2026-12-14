@@ -1,0 +1,393 @@
+diff --git a/app/src/main/java/org/lineageos/updater/data/Update.kt b/app/src/main/java/org/lineageos/updater/data/Update.kt
+index 194dc02..bb538c0 100644
+--- a/app/src/main/java/org/lineageos/updater/data/Update.kt
++++ b/app/src/main/java/org/lineageos/updater/data/Update.kt
+@@ -31,6 +31,7 @@ data class Update(
+     val timestamp: Long = 0,
+     val type: String? = null,
+     val version: String = "",
++    val description: String? = null,
+ ) {
+     fun withAvailableOnline(v: Boolean) = copy(isAvailableOnline = v)
+     fun withDownloadId(v: String) = copy(downloadId = v)
+@@ -49,6 +50,7 @@ data class Update(
+     fun withTimestamp(v: Long) = copy(timestamp = v)
+     fun withType(v: String?) = copy(type = v)
+     fun withVersion(v: String) = copy(version = v)
++    fun withDescription(v: String?) = copy(description = v)
+ 
+     fun toBuilder() = Builder(this)
+ 
+@@ -76,6 +78,7 @@ data class Update(
+         private var timestamp: Long = 0,
+         private var type: String? = null,
+         private var version: String = "",
++        private var description: String? = null,
+     ) {
+         constructor(update: Update) : this(
+             update.isAvailableOnline, update.downloadId, update.downloadUrl,
+@@ -84,7 +87,7 @@ data class Update(
+             update.payloadMetadataOffset, update.payloadMetadataSize, update.payloadOffset,
+             update.payloadSize, update.payloadPropertiesOffset, update.payloadPropertiesSize,
+             update.progress, update.speed, update.status, update.timestamp, update.type,
+-            update.version,
++            update.version, update.description,
+         )
+ 
+         fun setAvailableOnline(v: Boolean) = apply { isAvailableOnline = v }
+@@ -110,11 +113,12 @@ data class Update(
+         fun setTimestamp(v: Long) = apply { timestamp = v }
+         fun setType(v: String?) = apply { type = v }
+         fun setVersion(v: String) = apply { version = v }
++        fun setDescription(v: String?) = apply { description = v }
+         fun build() = Update(
+             isAvailableOnline, downloadId, downloadUrl, eta, file, fileSize,
+             isFinalizing, installProgress, name, osPatchLevel, osSdkLevel, payloadMetadataOffset,
+             payloadMetadataSize, payloadOffset, payloadSize, payloadPropertiesOffset,
+-            payloadPropertiesSize, progress, speed, status, timestamp, type, version,
++            payloadPropertiesSize, progress, speed, status, timestamp, type, version, description,
+         )
+     }
+ 
+diff --git a/app/src/main/java/org/lineageos/updater/data/source/local/UpdateEntity.kt b/app/src/main/java/org/lineageos/updater/data/source/local/UpdateEntity.kt
+index 357694f..195ef38 100644
+--- a/app/src/main/java/org/lineageos/updater/data/source/local/UpdateEntity.kt
++++ b/app/src/main/java/org/lineageos/updater/data/source/local/UpdateEntity.kt
+@@ -70,7 +70,10 @@ data class UpdateEntity(
+     val payloadPropertiesSize: Long?,
+ 
+     @ColumnInfo(name = "download_url")
+-    val downloadUrl: String?
++    val downloadUrl: String?,
++
++    @ColumnInfo(name = "description")
++    val description: String?
+ )
+ 
+ fun Update.toEntity() = UpdateEntity(
+@@ -90,7 +93,8 @@ fun Update.toEntity() = UpdateEntity(
+     payloadSize = payloadSize,
+     payloadPropertiesOffset = payloadPropertiesOffset,
+     payloadPropertiesSize = payloadPropertiesSize,
+-    downloadUrl = downloadUrl
++    downloadUrl = downloadUrl,
++    description = description
+ )
+ 
+ fun UpdateEntity.toUpdate() = Update(
+@@ -110,5 +114,6 @@ fun UpdateEntity.toUpdate() = Update(
+     payloadSize = payloadSize,
+     payloadPropertiesOffset = payloadPropertiesOffset,
+     payloadPropertiesSize = payloadPropertiesSize,
+-    downloadUrl = downloadUrl
++    downloadUrl = downloadUrl,
++    description = description
+ )
+diff --git a/app/src/main/java/org/lineageos/updater/data/source/local/UpdatesDatabase.kt b/app/src/main/java/org/lineageos/updater/data/source/local/UpdatesDatabase.kt
+index 87333b3..2c13c51 100644
+--- a/app/src/main/java/org/lineageos/updater/data/source/local/UpdatesDatabase.kt
++++ b/app/src/main/java/org/lineageos/updater/data/source/local/UpdatesDatabase.kt
+@@ -17,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
+  *
+  * Use [UpdatesLocalDataSource] to interact with data.
+  */
+-@Database(entities = [UpdateEntity::class], version = 4, exportSchema = true)
++@Database(entities = [UpdateEntity::class], version = 5, exportSchema = true)
+ abstract class UpdatesDatabase : RoomDatabase() {
+     abstract fun updateDao(): UpdateDao
+ 
+@@ -76,6 +76,12 @@ abstract class UpdatesDatabase : RoomDatabase() {
+             }
+         }
+ 
++        private val MIGRATION_4_5 = object : Migration(4, 5) {
++            override fun migrate(db: SupportSQLiteDatabase) {
++                db.execSQL("ALTER TABLE `updates` ADD COLUMN `description` TEXT")
++            }
++        }
++
+         @JvmStatic
+         fun getInstance(context: Context): UpdatesDatabase = instance ?: synchronized(this) {
+             instance ?: Room.databaseBuilder(
+@@ -83,7 +89,7 @@ abstract class UpdatesDatabase : RoomDatabase() {
+                 UpdatesDatabase::class.java,
+                 "updates.db"
+             )
+-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
++                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                 .build()
+                 .also { instance = it }
+         }
+diff --git a/app/src/main/java/org/lineageos/updater/data/source/network/NetworkUpdate.kt b/app/src/main/java/org/lineageos/updater/data/source/network/NetworkUpdate.kt
+index 8e2ff5b..41e17a8 100644
+--- a/app/src/main/java/org/lineageos/updater/data/source/network/NetworkUpdate.kt
++++ b/app/src/main/java/org/lineageos/updater/data/source/network/NetworkUpdate.kt
+@@ -22,6 +22,9 @@ import org.lineageos.updater.misc.Constants
+ @JsonIgnoreUnknownKeys
+ data class NetworkUpdate(
+     // @SerialName("date") val date: String,
++    // The release notes of the build, written by scripts/release-publish.sh. Absent from a feed
++    // that predates them, hence the default.
++    @SerialName("description") val description: String? = null,
+     @SerialName("datetime") val datetime: Long,
+     @SerialName("files") val files: List<NetworkUpdateFile>,
+     @SerialName("type") val type: String,
+@@ -84,5 +87,6 @@ fun NetworkUpdate.toUpdate(): Update {
+         payloadPropertiesOffset = payloadPropertiesRange?.offset,
+         payloadPropertiesSize = payloadPropertiesRange?.size,
+         isAvailableOnline = true,
++        description = description,
+     )
+ }
+diff --git a/app/src/main/java/org/lineageos/updater/deviceinfo/DeviceInfoUtils.kt b/app/src/main/java/org/lineageos/updater/deviceinfo/DeviceInfoUtils.kt
+index 126a7a4..933c93f 100644
+--- a/app/src/main/java/org/lineageos/updater/deviceinfo/DeviceInfoUtils.kt
++++ b/app/src/main/java/org/lineageos/updater/deviceinfo/DeviceInfoUtils.kt
+@@ -15,6 +15,7 @@ object DeviceInfoUtils : SettingsLibDeviceInfoUtils() {
+     private const val PROP_ALLOW_MAJOR_UPGRADES = "lineage.updater.allow_major_upgrades"
+     private const val PROP_BUILD_DATE = "ro.build.date.utc"
+     private const val PROP_BUILD_VERSION = "ro.lineage.build.version"
++    private const val PROP_RELEASE = "ro.astraloid.release"
+     private const val PROP_BUILD_VERSION_INCREMENTAL = "ro.build.version.incremental"
+     private const val PROP_DEVICE = "ro.lineage.device"
+     private const val PROP_NEXT_DEVICE = "ro.updater.next_device"
+@@ -33,8 +34,12 @@ object DeviceInfoUtils : SettingsLibDeviceInfoUtils() {
+     @JvmStatic
+     val buildDateTimestamp: Long = SystemProperties.getLong(PROP_BUILD_DATE, 0)
+ 
++    // The version shown is the Astraloid release. ro.lineage.build.version stays the platform
++    // version (InstallUtils compares Android levels and build timestamps); only its display is
++    // replaced here.
+     @JvmStatic
+-    val buildVersion: String = SystemProperties.get(PROP_BUILD_VERSION, "")
++    val buildVersion: String = SystemProperties.get(PROP_RELEASE)
++        .ifEmpty { SystemProperties.get(PROP_BUILD_VERSION, "") }
+ 
+     @JvmStatic
+     val buildVersionIncremental: String = SystemProperties.get(PROP_BUILD_VERSION_INCREMENTAL, "")
+diff --git a/app/src/main/java/org/lineageos/updater/notifications/NotificationHelper.kt b/app/src/main/java/org/lineageos/updater/notifications/NotificationHelper.kt
+index 47489ac..6ae7033 100644
+--- a/app/src/main/java/org/lineageos/updater/notifications/NotificationHelper.kt
++++ b/app/src/main/java/org/lineageos/updater/notifications/NotificationHelper.kt
+@@ -78,7 +78,10 @@ class NotificationHelper(context: Context) {
+             installTimestamp,
+         )
+         val buildInfo = appContext.getString(
+-            R.string.list_build_version_date, DeviceInfoUtils.buildVersion, buildDate,
++            R.string.list_build_version_date_branded,
++            appContext.getString(R.string.brand_name),
++            DeviceInfoUtils.buildVersion,
++            buildDate,
+         )
+         val intent = PendingIntent.getActivity(
+             appContext, 0,
+diff --git a/app/src/main/java/org/lineageos/updater/updates/UpdateItem.kt b/app/src/main/java/org/lineageos/updater/updates/UpdateItem.kt
+index f9c3fed..dbffa4c 100644
+--- a/app/src/main/java/org/lineageos/updater/updates/UpdateItem.kt
++++ b/app/src/main/java/org/lineageos/updater/updates/UpdateItem.kt
+@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.buildAnnotatedString
++import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.text.withStyle
+ import com.android.settingslib.spa.debug.UiModePreviews
+ import com.android.settingslib.spa.framework.theme.SettingsDimension
+@@ -109,6 +110,15 @@ fun UpdateItem(
+                         LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                         LocalTextStyle provides MaterialTheme.typography.bodySmall,
+                     ) {
++                        // The release notes of the feed, when it carries them; an empty
++                        // description renders exactly as before.
++                        if (state.description.isNotEmpty()) {
++                            Text(
++                                text = state.description,
++                                maxLines = 3,
++                                overflow = TextOverflow.Ellipsis,
++                            )
++                        }
+                         when (val progress = state.progress) {
+                             is ProgressState.Determinate -> {
+                                 Row(
+diff --git a/app/src/main/java/org/lineageos/updater/updates/state/UpdateItemState.kt b/app/src/main/java/org/lineageos/updater/updates/state/UpdateItemState.kt
+index 5a95c6a..a7d16cc 100644
+--- a/app/src/main/java/org/lineageos/updater/updates/state/UpdateItemState.kt
++++ b/app/src/main/java/org/lineageos/updater/updates/state/UpdateItemState.kt
+@@ -23,6 +23,9 @@ data class UpdateItemState(
+ 
+     val progress: ProgressState?,
+     val actions: UpdateActions,
++
++    // The release notes of the build; empty when the feed carries none.
++    val description: String = "",
+ )
+ 
+ sealed interface ProgressState {
+diff --git a/app/src/main/java/org/lineageos/updater/updates/state/UpdateItemStateMapper.kt b/app/src/main/java/org/lineageos/updater/updates/state/UpdateItemStateMapper.kt
+index 1b97368..ad5196a 100644
+--- a/app/src/main/java/org/lineageos/updater/updates/state/UpdateItemStateMapper.kt
++++ b/app/src/main/java/org/lineageos/updater/updates/state/UpdateItemStateMapper.kt
+@@ -169,8 +169,12 @@ class UpdateItemStateMapper(
+             downloadId = update.downloadId,
+             isLocal = state.isFullyDownloaded,
+             buildDate = StringUtil.formatBuildDate(context, update.timestamp),
++            // The brand comes from brand_name (translatable="false", replaced by
++            // AstraloidUpdaterOverlay in every locale): the upstream labels bake "LineageOS"
++            // into their translations, which an overlay of the default config cannot reach.
+             buildVersion = context.getString(
+-                R.string.list_build_version,
++                R.string.list_build_version_branded,
++                context.getString(R.string.brand_name),
+                 update.version,
+             ),
+             status = state.titleRes?.let { context.getString(it) } ?: "",
+@@ -195,6 +199,7 @@ class UpdateItemStateMapper(
+             },
+             progress = progress,
+             actions = actions,
++            description = update.description.orEmpty().trim(),
+         )
+     }
+ 
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index df56e15..f490c21 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -128,6 +128,10 @@
+ 
+     <string name="list_build_version">LineageOS <xliff:g id="version" example="14.1">%1$s</xliff:g></string>
+     <string name="list_build_version_date">LineageOS <xliff:g id="version" example="14.1">%1$s</xliff:g> - <xliff:g id="date" example="July 11, 2017">%2$s</xliff:g></string>
++    <!-- Astraloid (tk-2645e6): the brand is brand_name, which AstraloidUpdaterOverlay replaces
++         in every locale; upstream baked "LineageOS" into the translations of the two labels. -->
++    <string name="list_build_version_branded"><xliff:g id="brand_name" example="Astraloid">%1$s</xliff:g> <xliff:g id="version" example="v1.5">%2$s</xliff:g></string>
++    <string name="list_build_version_date_branded"><xliff:g id="brand_name" example="Astraloid">%1$s</xliff:g> <xliff:g id="version" example="v1.5">%2$s</xliff:g> - <xliff:g id="date" example="December 14, 2026">%3$s</xliff:g></string>
+     <string name="list_update_size">Update size: <xliff:g id="size" example="1.34 GB">%1$s</xliff:g></string>
+     <string name="list_security_update">Security update: <xliff:g id="date" example="Jan 2026">%1$s</xliff:g></string>
+     <string name="list_major_android_upgrade">Major Android upgrade</string>
+diff --git a/schemas/org.lineageos.updater.data.source.local.UpdatesDatabase/5.json b/schemas/org.lineageos.updater.data.source.local.UpdatesDatabase/5.json
+new file mode 100644
+--- /dev/null
++++ b/schemas/org.lineageos.updater.data.source.local.UpdatesDatabase/5.json
+@@ -0,0 +1,121 @@
++{
++  "formatVersion": 1,
++  "database": {
++    "version": 5,
++    "identityHash": "fb72067fed29f88262ef5cb304f9aab6",
++    "entities": [
++      {
++        "tableName": "updates",
++        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`download_id` TEXT NOT NULL, `status` INTEGER NOT NULL, `path` TEXT, `timestamp` INTEGER NOT NULL, `type` TEXT, `version` TEXT NOT NULL, `size` INTEGER NOT NULL, `name` TEXT NOT NULL, `os_patch_level` TEXT, `os_sdk_level` INTEGER, `payload_metadata_offset` INTEGER, `payload_metadata_size` INTEGER, `payload_offset` INTEGER, `payload_size` INTEGER, `payload_properties_offset` INTEGER, `payload_properties_size` INTEGER, `download_url` TEXT, `description` TEXT, PRIMARY KEY(`download_id`))",
++        "fields": [
++          {
++            "fieldPath": "downloadId",
++            "columnName": "download_id",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "status",
++            "columnName": "status",
++            "affinity": "INTEGER",
++            "notNull": true
++          },
++          {
++            "fieldPath": "path",
++            "columnName": "path",
++            "affinity": "TEXT"
++          },
++          {
++            "fieldPath": "timestamp",
++            "columnName": "timestamp",
++            "affinity": "INTEGER",
++            "notNull": true
++          },
++          {
++            "fieldPath": "type",
++            "columnName": "type",
++            "affinity": "TEXT"
++          },
++          {
++            "fieldPath": "version",
++            "columnName": "version",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "size",
++            "columnName": "size",
++            "affinity": "INTEGER",
++            "notNull": true
++          },
++          {
++            "fieldPath": "name",
++            "columnName": "name",
++            "affinity": "TEXT",
++            "notNull": true
++          },
++          {
++            "fieldPath": "osPatchLevel",
++            "columnName": "os_patch_level",
++            "affinity": "TEXT"
++          },
++          {
++            "fieldPath": "osSdkLevel",
++            "columnName": "os_sdk_level",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadMetadataOffset",
++            "columnName": "payload_metadata_offset",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadMetadataSize",
++            "columnName": "payload_metadata_size",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadOffset",
++            "columnName": "payload_offset",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadSize",
++            "columnName": "payload_size",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadPropertiesOffset",
++            "columnName": "payload_properties_offset",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "payloadPropertiesSize",
++            "columnName": "payload_properties_size",
++            "affinity": "INTEGER"
++          },
++          {
++            "fieldPath": "downloadUrl",
++            "columnName": "download_url",
++            "affinity": "TEXT"
++          },
++          {
++            "fieldPath": "description",
++            "columnName": "description",
++            "affinity": "TEXT"
++          }
++        ],
++        "primaryKey": {
++          "autoGenerate": false,
++          "columnNames": [
++            "download_id"
++          ]
++        }
++      }
++    ],
++    "setupQueries": [
++      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
++      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fb72067fed29f88262ef5cb304f9aab6')"
++    ]
++  }
++}
+\ No newline at end of file

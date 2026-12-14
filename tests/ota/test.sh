@@ -34,7 +34,9 @@ make_zip() { # <directory> <name> <timestamp> <sdk> <patch>
 mkdir -p "$tmp/build"
 make_zip "$tmp/build" astraloid-1.0-20261211-UNOFFICIAL-odin2thor.zip 1796924107 37 2026-12-01
 
-bash "$feed" "$tmp/build" https://example.invalid/releases/download/v1/ "$tmp/site" 24.0 >/dev/null
+# The release text of the Updater, as the release job writes it.
+printf 'Changes since v0.9:\n\n* one change\n* another\n' > "$tmp/body.md"
+bash "$feed" "$tmp/build" https://example.invalid/releases/download/v1/ "$tmp/site" v1.0 "$tmp/body.md" >/dev/null
 out=$tmp/site/api/v2/devices/odin2thor/builds
 [ -f "$out" ] || die 'the feed was not written at the path the Updater requests'
 
@@ -53,7 +55,10 @@ entry = data[0]
 name = "astraloid-1.0-20261211-UNOFFICIAL-odin2thor.zip"
 assert entry["datetime"] == 1796924107, entry
 assert entry["type"] == "UNOFFICIAL", entry
-assert entry["version"] == "24.0", entry
+# The entry offers the Astraloid version: what the app shows, beside the zip it names.
+assert entry["version"] == "v1.0", entry
+# The release text travels with the entry, what the update row displays.
+assert entry["description"] == "Changes since v0.9:\n\n* one change\n* another\n", entry
 files = entry["files"]
 assert isinstance(files, list) and len(files) == 1, files
 f = files[0]
@@ -67,32 +72,32 @@ assert f["sha256"] == hashlib.sha256(raw).hexdigest(), f
 PY
 
 # Refusals: the feed never invents a value the release does not have.
-expect_failure "no zip" "no ROM zip" bash "$feed" "$tmp" https://example.invalid/ "$tmp/o1" 24.0
+expect_failure "no zip" "no ROM zip" bash "$feed" "$tmp" https://example.invalid/ "$tmp/o1" v1.0
 mkdir -p "$tmp/two"
 cp "$tmp/build"/*.zip "$tmp/two/"
 cp "$tmp/build"/*.zip "$tmp/two/astraloid-1.0-20261212-UNOFFICIAL-odin2thor.zip"
-expect_failure "two zips" "exactly one build" bash "$feed" "$tmp/two" https://example.invalid/ "$tmp/o2" 24.0
+expect_failure "two zips" "exactly one build" bash "$feed" "$tmp/two" https://example.invalid/ "$tmp/o2" v1.0
 
 mkdir -p "$tmp/badname"
 cp "$tmp/build"/*.zip "$tmp/badname/astraloid-odin2thor.zip"
 expect_failure "file name" "unexpected ROM file name" \
-    bash "$feed" "$tmp/badname" https://example.invalid/ "$tmp/o3" 24.0
+    bash "$feed" "$tmp/badname" https://example.invalid/ "$tmp/o3" v1.0
 
 mkdir -p "$tmp/nometa"
 printf 'payload\n' > "$tmp/nometa/payload.bin"
 (cd "$tmp/nometa" && zip -q -X astraloid-1.0-20261211-UNOFFICIAL-odin2thor.zip payload.bin)
 expect_failure "no metadata" "cannot read META-INF/com/android/metadata" \
-    bash "$feed" "$tmp/nometa" https://example.invalid/ "$tmp/o4" 24.0
+    bash "$feed" "$tmp/nometa" https://example.invalid/ "$tmp/o4" v1.0
 
 mkdir -p "$tmp/nots"
 make_zip "$tmp/nots" astraloid-1.0-20261211-UNOFFICIAL-odin2thor.zip "" 37 2026-12-01
 expect_failure "no timestamp" "no post-timestamp" \
-    bash "$feed" "$tmp/nots" https://example.invalid/ "$tmp/o5" 24.0
+    bash "$feed" "$tmp/nots" https://example.invalid/ "$tmp/o5" v1.0
 
 expect_failure "http base" "must use https" \
-    bash "$feed" "$tmp/build" http://example.invalid/ "$tmp/o6" 24.0
+    bash "$feed" "$tmp/build" http://example.invalid/ "$tmp/o6" v1.0
 expect_failure "base without slash" "must end with /" \
-    bash "$feed" "$tmp/build" https://example.invalid/releases "$tmp/o7" 24.0
+    bash "$feed" "$tmp/build" https://example.invalid/releases "$tmp/o7" v1.0
 
 # Nothing is written when a check fails.
 [ ! -e "$tmp/o4" ] || die 'a failed feed left an output directory behind'
@@ -105,13 +110,19 @@ has "$root/.github/workflows/build.yml" 'scripts/ota-feed.sh' 'build.yml (feed s
 has "$root/.github/workflows/build.yml" 'actions/upload-pages-artifact@' 'build.yml (feed upload)'
 has "$root/.github/workflows/build.yml" 'actions/deploy-pages@' 'build.yml (feed publication)'
 has "$root/.github/workflows/build.yml" 'scripts/ota-feed.sh release-assets' 'build.yml (feed of the published assets)'
-# The feed names an asset of the tag the release job publishes, and its "version" stays the
-# LineageOS one read from the built zip: the Astraloid version must never reach that field.
-has "$root/.github/workflows/build.yml" "releases/download/\${{ env.TAG }}/" 'build.yml (feed URL of the published tag)'
-has "$root/.github/workflows/build.yml" "lineage=\${zips[0]#dist/lineage-}" 'build.yml (LineageOS version read from the zip name)'
+# The feed names an asset of the tag the release job publishes, offers that same release
+# as its "version" (what the app shows) and carries the release text. The searched text is
+# literal (grep -F), so its shell and workflow expressions must not expand here.
+# shellcheck disable=SC2016
+has "$root/.github/workflows/build.yml" 'releases/download/${{ env.TAG }}/' 'build.yml (feed URL of the published tag)'
+# shellcheck disable=SC2016
 has "$root/.github/workflows/build.yml" \
-    "scripts/ota-feed.sh release-assets \"\$BASE\" feed \"\${lineage%%-*}\"" \
-    'build.yml (feed gets the LineageOS version, not the Astraloid one)'
+    'scripts/ota-feed.sh release-assets "$BASE" feed "$TAG" "$RUNNER_TEMP/release-body.md"' \
+    'build.yml (the feed gets the tag and the release text)'
+# shellcheck disable=SC2016
+if grep -Fq 'lineage=${zips[0]#dist/lineage-}' "$root/.github/workflows/build.yml"; then
+    die 'build.yml still feeds the LineageOS version: the entry must offer the Astraloid one'
+fi
 # A property that is not ro.* holds at most 91 characters.
 uri=$(sed -n 's/^ *lineage\.updater\.uri=//p' "$root/overlay/product.mk")
 ((${#uri} <= 91)) || die "lineage.updater.uri is longer than an Android property value"

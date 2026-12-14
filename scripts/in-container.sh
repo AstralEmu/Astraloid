@@ -58,6 +58,7 @@ repo_sync() {
     restore_latinime /astraloid /tree
     restore_appdata_neverallows /tree
     restore_vold /tree
+    restore_updater /astraloid /tree
     repo sync -c --no-clone-bundle --no-tags --optimized-fetch --fail-fast \
         --retry-fetches=3 --force-sync -j"$ASTRALOID_SYNC_JOBS"
 }
@@ -114,6 +115,7 @@ do_build() {
     open_apps_after_setup /astraloid /tree
     patch_appdata_neverallows /astraloid /tree
     patch_vold /astraloid /tree
+    patch_updater /astraloid /tree
     build_ui
     setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
@@ -146,6 +148,12 @@ do_build() {
         || die "cannot dump PRODUCT_PRODUCT_PROPERTIES"
     if ! grep -q 'ro\.astraloid\.version' <<< "$product_props"; then
         die "the Astraloid overlay is not applied: ro.astraloid.version is absent from PRODUCT_PRODUCT_PROPERTIES"
+    fi
+    # The Updater shows this release version (ro.astraloid.release); the release job refuses to
+    # publish a tag other than the one baked here, so a build that lost it stops now.
+    if [ -n "${ASTRALOID_RELEASE_VERSION:-}" ] \
+        && ! grep -qx "ro\.astraloid\.release=$ASTRALOID_RELEASE_VERSION" <<< "$product_props"; then
+        die "ro.astraloid.release is not $ASTRALOID_RELEASE_VERSION in PRODUCT_PRODUCT_PROPERTIES"
     fi
     m -j"$jobs" bacon
 }

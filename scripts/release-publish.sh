@@ -7,9 +7,16 @@
 # The GitHub REST API through curl, never the gh CLI: the self-hosted runner has no gh (run
 # 49072041497 stopped on "gh: command not found" in the release job).
 # Needs GH_TOKEN (contents: write) and GH_REPO in the environment.
-# Usage: release-publish.sh plan <commit> <build dir> <run number>
-#            prints MODE=new|append, TAG=, VERSION= and STAMP= lines
-#        release-publish.sh publish <stage dir> <tag> <new|append> <commit>
+# Usage: release-publish.sh plan-version <commit>
+#            the release this commit becomes, from the releases alone: MODE=new|append, TAG=,
+#            VERSION=, PREVIOUS= (the latest tag of the same major, or -). The ROM job bakes
+#            VERSION into ro.astraloid.release before the build, so the app can show it.
+#        release-publish.sh describe <commit> <previous tag or ->
+#            the release text: the commit subjects since the previous release (the last 50
+#            for the first one), then a footer line the plan reads back.
+#        release-publish.sh plan <commit> <build dir> <run number>
+#            prints MODE=new|append, TAG=, VERSION=, STAMP= and PREVIOUS= lines
+#        release-publish.sh publish <stage dir> <tag> <new|append> <commit> <previous tag or ->
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -106,44 +113,91 @@ tag_commit() { # <tag>
     printf '%s\n' "$sha"
 }
 
-plan() { # <commit> <build dir> <run number>
-    local commit=$1 src=$2 run=$3 major_file major releases refs latest next head tag mode zip
+# The release a build of this commit becomes, without the build: plan_version is what the ROM job
+# bakes into ro.astraloid.release, plan is the same choice plus the dated file name.
+choose() { # <commit>
+    local commit=$1 major_file major releases refs latest next head tag mode line previous=-
     major_file=${ASTRALOID_MAJOR_FILE:-$(dirname "${BASH_SOURCE[0]}")/../version-major}
     major=$(cat "$major_file") || die "cannot read the major version: $major_file"
     [[ $major =~ ^[1-9][0-9]*$ ]] || die "$major_file must hold a positive integer, got: $major"
-    [[ $run =~ ^[0-9]+$ ]] || die "invalid run number: $run"
-    zip=$(find "$src" -maxdepth 1 -type f -name 'lineage-*.zip')
-    [[ ${zip##*/} =~ ^lineage-[^-]+-([0-9]{8})-(.+)$ ]] || die "one ROM zip is expected in $src"
-    local date=${BASH_REMATCH[1]} suffix=${BASH_REMATCH[2]}
 
     releases=$(api_list /releases) || die "cannot list the releases"
     refs=$(api_call GET "/git/matching-refs/tags/v$major.") || die "cannot list the tags"
-    # "<minor of the latest published release, or -1> <next free minor>"
+    # "<minor of the latest published release, or -1> <next free minor> <commit recorded in its body>"
     local versions
     versions=$(printf '%s' "$releases" | "$PYTHON" -I -c 'import json, re, sys
 pattern = re.compile(r"v%s\.(\d+)" % sys.argv[1])
 published, used = [-1], [-1]
+bodies = {}
 for line in sys.stdin:
     release = json.loads(line)
     match = pattern.fullmatch(release["tag_name"])
     if match and not release["draft"]:
         published.append(int(match[1]))
+        bodies[int(match[1])] = release.get("body") or ""
 for ref in json.loads(sys.argv[2]):
     match = pattern.fullmatch(ref["ref"].removeprefix("refs/tags/"))
     if match:
         used.append(int(match[1]))
-print(max(published), max(used + published) + 1)' "$major" "$refs") || die "cannot read the releases"
-    read -r latest next <<< "$versions"
+latest = max(published)
+recorded = ""
+if latest >= 0:
+    found = re.search(r"<!-- astraloid-release commit=([0-9a-f]{40}) -->", bodies.get(latest) or "")
+    recorded = found.group(1) if found else ""
+print(latest, max(used + published) + 1, recorded)' "$major" "$refs") || die "cannot read the releases"
+    read -r latest next recorded <<< "$versions"
 
     mode=new
     tag=v$major.$next
     if (( latest >= 0 )); then
-        head=$(tag_commit "v$major.$latest") || die "cannot resolve the tag v$major.$latest"
+        previous=v$major.$latest
+        # The commit is read back from the footer of the release body; a release written before
+        # that footer existed is resolved through its tag.
+        head=$recorded
+        [ -n "$head" ] || head=$(tag_commit "$previous") || die "cannot resolve the tag $previous"
         if [ "$head" = "$commit" ]; then
             mode=append
-            tag=v$major.$latest
+            tag=$previous
         fi
     fi
+    printf 'MODE=%s\nTAG=%s\nVERSION=%s\nPREVIOUS=%s\n' "$mode" "$tag" "${tag#v}" "$previous"
+}
+
+plan-version() { # <commit>
+    [ -n "$1" ] || die "usage: release-publish.sh plan-version <commit>"
+    choose "$1"
+}
+
+# The release text of a build: the commit subjects since the previous release (the last 50 for
+# the first one, said in the text), then a footer the plan reads back.
+describe() { # <commit> <previous tag or ->
+    local commit=$1 previous=$2 base subjects count
+    [ -n "$commit" ] || die "usage: release-publish.sh describe <commit> <previous tag or ->"
+    if [ "$previous" = - ]; then
+        subjects=$(git log -n 50 --no-merges --format='* %s' "$commit") || die "cannot read the commits"
+        count=$(printf '%s\n' "$subjects" | wc -l)
+        printf 'Changes of this first Astraloid release (the last %s commits):\n\n' "$count"
+    else
+        base=$(tag_commit "$previous") || die "cannot resolve the tag $previous"
+        subjects=$(git log --no-merges --format='* %s' "$base..$commit") || die "cannot read the commits"
+        [ -n "$subjects" ] || die "no commit between $previous and $commit"
+        printf 'Changes since %s:\n\n' "$previous"
+    fi
+    printf '%s\n\n' "$subjects"
+    printf '<!-- astraloid-release commit=%s -->\n' "$(git rev-parse "$commit")" \
+        || die "cannot resolve $commit"
+}
+
+plan() { # <commit> <build dir> <run number>
+    local commit=$1 src=$2 run=$3 latest tag mode zip plan previous
+    [[ $run =~ ^[0-9]+$ ]] || die "invalid run number: $run"
+    zip=$(find "$src" -maxdepth 1 -type f -name 'lineage-*.zip')
+    [[ ${zip##*/} =~ ^lineage-[^-]+-([0-9]{8})-(.+)$ ]] || die "one ROM zip is expected in $src"
+    local date=${BASH_REMATCH[1]} suffix=${BASH_REMATCH[2]}
+
+    plan=$(choose "$commit") || exit 1
+    mode=$(sed -n 's/^MODE=//p' <<< "$plan")
+    tag=$(sed -n 's/^TAG=//p' <<< "$plan")
 
     local stamp=$date version=${tag#v}
     if [ "$mode" = append ]; then
@@ -158,13 +212,15 @@ print(max(published), max(used + published) + 1)' "$major" "$refs") || die "cann
             stamp=$date.$run
         fi
     fi
-    printf 'MODE=%s\nTAG=%s\nVERSION=%s\nSTAMP=%s\n' "$mode" "$tag" "$version" "$stamp"
+    previous=$(sed -n 's/^PREVIOUS=//p' <<< "$plan")
+    printf 'MODE=%s\nTAG=%s\nVERSION=%s\nSTAMP=%s\nPREVIOUS=%s\n' \
+        "$mode" "$tag" "$version" "$stamp" "$previous"
 }
 
 # The id of the draft of a new release, created when an earlier run left none. A release stays a
 # draft until every file is there: a failed publication never becomes the latest release.
-draft_release() { # <tag> <commit> <version> <day>
-    local releases id data
+draft_release() { # <tag> <commit> <version> <day> <body>
+    local releases id data body=$5
     releases=$(api_list /releases) || return 1
     id=$(printf '%s' "$releases" | "$PYTHON" -I -c 'import json, sys
 for line in sys.stdin:
@@ -174,20 +230,18 @@ for line in sys.stdin:
         break' "$1") || return 1
     if [ -z "$id" ]; then
         data=$("$PYTHON" -I -c 'import json, sys
-tag, commit, version, day = sys.argv[1:]
+tag, commit, version, day, body = sys.argv[1:]
 print(json.dumps({"tag_name": tag, "target_commitish": commit, "draft": True,
     "name": "Astraloid v%s (%s)" % (version, day),
-    "body": "Signed Astraloid v%s for the AYN Thor. Flash boot, dtbo, vbmeta, vendor_boot and "
-        "recovery, then sideload the ROM zip. Rebuilds of the same sources add dated ROM zips "
-        "here; the flash images are those of the first build." % version}))' "$@") || return 1
+    "body": body}))' "$tag" "$commit" "$version" "$day" "$body") || return 1
         id=$(api_call POST /releases -H 'Content-Type: application/json' --data "$data" | json_field id) \
             || return 1
     fi
     printf '%s\n' "$id"
 }
 
-publish() { # <stage dir> <tag> <new|append> <commit>
-    local stage=$1 tag=$2 mode=$3 commit=$4 id here f name aid row sum
+publish() { # <stage dir> <tag> <new|append> <commit> <previous tag or ->
+    local stage=$1 tag=$2 mode=$3 commit=$4 previous=${5:-} id here f name aid row sum body
     local -a files assets zips
     [ -d "$stage" ] || die "no such stage directory: $stage"
     zips=("$stage"/astraloid-*.zip)
@@ -200,7 +254,11 @@ publish() { # <stage dir> <tag> <new|append> <commit>
         new)
             [ "$tag" = "v$version" ] || die "the staged zip is version $version, not $tag"
             files=("$stage"/*)
-            id=$(draft_release "$tag" "$commit" "$version" "$day") || die "cannot create the release $tag" ;;
+            # A new release carries the commit subjects since the previous one; a rebuild
+            # (append) keeps the body it was published with.
+            body=$(describe "$commit" "${previous:--}") || die "cannot describe the release $tag"
+            id=$(draft_release "$tag" "$commit" "$version" "$day" "$body") \
+                || die "cannot create the release $tag" ;;
         append)
             files=("${zips[0]}")
             id=$(api_call GET "/releases/tags/$tag" | json_field id) || die "the release $tag does not exist"
@@ -248,8 +306,9 @@ publish() { # <stage dir> <tag> <new|append> <commit>
 main() {
     local command=${1:-}
     case "$command $#" in
-        "plan 4"|"publish 5") ;;
-        *) die "usage: release-publish.sh plan <commit> <build dir> <run number> | publish <stage dir> <tag> <new|append> <commit>" ;;
+        "plan 4"|"publish 6"|"plan-version 2"|"describe 3") ;;
+
+        *) die "usage: release-publish.sh plan <commit> <build dir> <run number> | publish <stage dir> <tag> <new|append> <commit> <previous tag or -> | plan-version <commit> | describe <commit> <previous tag or ->" ;;
     esac
     shift
     [ -n "${GH_TOKEN:-}" ] || die "GH_TOKEN is not set: the release job passes the job token"

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- The Astraloid palette, the same midnight blue and logo yellow as overlay/branding/recovery
+     and scripts/wizard-colors.py (BLUE, YELLOW): the midnight blue the wallpaper seeds the
+     Material You palette with, a lighter tint of it for the tiled pattern, and the logo yellow
+     for the sheen. White stays readable on the blue (contrast 6.3:1). -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <color name="brand_primary">#3D56C4</color>
+    <color name="brand_pattern">#6F82D3</color>
+    <color name="on_brand_surface">#FFFFFF</color>
+    <color name="brand_sheen">#F2D974</color>
+
+    <!-- The update menu's downloads page: the releases of the Astraloid repository. -->
+    <string name="menu_downloads_url" translatable="false">https://github.com/AstralEmu/Astraloid/releases</string>
+</resources>

@@ -125,6 +125,19 @@ jobs:
       # cancelled job and still writes to the tree.
       - name: Remove a leftover build container
         run: ./astraloid stop
+      - name: Resolve the release version
+        # The version this commit is published under, from the releases alone: the app shows it
+        # (ro.astraloid.release) and the release job refuses a tag other than the baked one.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          plan="$RUNNER_TEMP/release-version"
+          scripts/release-publish.sh plan-version "$GITHUB_SHA" > "$plan"
+          # The tag, with its v: the app shows "Astraloid v1.2".
+          tag=$(sed -n 's/^TAG=//p' "$plan")
+          [ -n "$tag" ] || { echo "::error::no release tag for this commit"; exit 1; }
+          echo "ASTRALOID_RELEASE_VERSION=$tag" >> "$GITHUB_ENV"
       - name: Sync, build and package
         env:
           # Authenticates the app resolver's GitHub API calls (read-only token of the job).
@@ -147,8 +160,9 @@ jobs:
           out="$home/tree/out/target/product/odin2thor"
           rm -rf dist
           mkdir -p dist
-          printf 'version=%s\ncommit=%s\nevent=%s\nrun=%s/%s\nsigning=%s\n' \
-              "$(git describe --always --dirty)" "$(git rev-parse HEAD)" \
+          printf 'version=%s\nrelease=%s\ncommit=%s\nevent=%s\nrun=%s/%s\nsigning=%s\n' \
+              "$(git describe --always --dirty)" "${ASTRALOID_RELEASE_VERSION:-}" \
+              "$(git rev-parse HEAD)" \
               "${GITHUB_EVENT_NAME:-local}" "${GITHUB_RUN_ID:-0}" "${GITHUB_RUN_ATTEMPT:-0}" \
               "${ASTRALOID_SIGNING:?}" > dist/build-info.txt
           if [ -f "$home/tree/.repo/astraloid-synced.xml" ]; then
@@ -220,21 +234,35 @@ jobs:
           plan="$RUNNER_TEMP/release-plan"
           scripts/release-publish.sh plan "$GITHUB_SHA" dist "$GITHUB_RUN_NUMBER" > "$plan"
           cat "$plan" >> "$GITHUB_ENV"
+      - name: Refuse a tag the build did not bake
+        # The app shows the version of its own build: publishing this build under another tag,
+        # or publishing a build that baked none, would leave the Updater lying about itself.
+        run: |
+          baked=$(sed -n 's/^release=//p' dist/build-info.txt)
+          [ -n "$baked" ] || { echo "::error::dist/build-info.txt carries no release= line"; exit 1; }
+          if [ "$baked" != "$TAG" ]; then
+              echo "::error::the build baked release=$baked, but it would be published as $TAG"
+              exit 1
+          fi
+      - name: Describe the release
+        # The commit subjects since the previous release, the text the Updater shows.
+        run: |
+          scripts/release-publish.sh describe "$GITHUB_SHA" "${PREVIOUS:--}" \
+              > "$RUNNER_TEMP/release-body.md"
+          cat "$RUNNER_TEMP/release-body.md"
       - name: Stage the published files
         # The ROM zip whole (below the 2 GiB asset limit, the job fails above it) and the images
         # flashed before it; the rest of the build stays in the CI artifact.
         run: scripts/release-stage.sh dist release-assets "$VERSION" "$STAMP"
       - name: Build the OTA feed
-        # Built from the assets about to be published, before publishing them. The feed keeps the
-        # LineageOS version, read from the name of the built zip.
+        # Built from the assets about to be published, before publishing them. The entry carries
+        # the Astraloid version (what the app shows) and the release text (what it displays).
         env:
           BASE: https://github.com/${{ github.repository }}/releases/download/${{ env.TAG }}/
         run: |
-          zips=(dist/lineage-*.zip)
-          lineage=${zips[0]#dist/lineage-}
-          scripts/ota-feed.sh release-assets "$BASE" feed "${lineage%%-*}"
+          scripts/ota-feed.sh release-assets "$BASE" feed "$TAG" "$RUNNER_TEMP/release-body.md"
       - name: Publish the build
-        run: scripts/release-publish.sh publish release-assets "$TAG" "$MODE" "$GITHUB_SHA"
+        run: scripts/release-publish.sh publish release-assets "$TAG" "$MODE" "$GITHUB_SHA" "$PREVIOUS"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: feed

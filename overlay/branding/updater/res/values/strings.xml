@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Every user-visible LineageOS string of the Updater, as Astraloid's. The default config is
+     what a device without a translation of the target uses: brand_name is translatable="false"
+     upstream and reaches every locale, which is why the build-time patch (overlay/updater) builds
+     the update labels from it instead of from the translated list_build_version strings. -->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="brand_name" translatable="false">Astraloid</string>
+    <string name="header_build_version" translatable="false">Astraloid <xliff:g id="version" example="v1.5">%1$s</xliff:g></string>
+    <string name="list_build_version">Astraloid <xliff:g id="version" example="v1.5">%1$s</xliff:g></string>
+    <string name="list_build_version_date">Astraloid <xliff:g id="version" example="v1.5">%1$s</xliff:g> - <xliff:g id="date" example="December 14, 2026">%2$s</xliff:g></string>
+    <string name="export_path" translatable="false">Astraloid updates/</string>
+    <string name="header_download_url" translatable="false">github.com/AstralEmu/Astraloid/releases</string>
+    <string name="report_issue_url" translatable="false">https://github.com/AstralEmu/Astraloid/issues</string>
+    <string name="menu_changelog_url" translatable="false">https://github.com/AstralEmu/Astraloid/releases</string>
+    <!-- The link of the "update blocked" dialog and of its guide action. -->
+    <string name="blocked_update_info_url" translatable="false">https://github.com/AstralEmu/Astraloid/releases</string>
+    <string name="updater_server_url" translatable="false">https://astralemu.github.io/Astraloid/api/v2/devices/{device}/builds</string>
+</resources>

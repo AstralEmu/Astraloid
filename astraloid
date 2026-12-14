@@ -141,6 +141,7 @@ exec "${awake[@]}" "$engine" run --rm --init --name "$container" "${user_args[@]
     -v "$ASTRALOID_HOME/home:/home/build" \
     -e HOME=/home/build -e USER=build \
     -e ASTRALOID_VERSION="$version" \
+    -e ASTRALOID_RELEASE_VERSION="${ASTRALOID_RELEASE_VERSION:-}" \
     -e ASTRALOID_BRANCH="${ASTRALOID_BRANCH:-lineage-24.0}" \
     -e ASTRALOID_DEVICE="$(default_device)" \
     -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}" \
