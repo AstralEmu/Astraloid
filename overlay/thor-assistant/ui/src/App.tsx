@@ -103,7 +103,6 @@ declare global {
       getConfigPacks(): string
       getConfigPack(id: string): string
       refreshConfigPacks(): boolean
-      setConfigPackHunk(id: string, dest: string, index: number, side: string): boolean
       applyConfigPack(id: string): boolean
       denyConfigPack(id: string): boolean
       getConfigPackAuto(): boolean

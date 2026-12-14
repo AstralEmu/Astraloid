@@ -63,6 +63,39 @@ public class PackStoreTest {
             "applied digest recorded");
         check(store.applied("other").isEmpty(), "state per pack");
 
+        // The base snapshot is what the previous pack applied, kept apart from
+        // the file on disk and checked against its digest before a merge.
+        byte[] baseBytes = "base\n".getBytes(StandardCharsets.UTF_8);
+        String baseSha = PackStore.sha256(baseBytes);
+        store.writeBase("aurora", "Android/data/com.app/files/a.json", baseBytes);
+        check("base\n".equals(new String(store.readBase("aurora",
+            "Android/data/com.app/files/a.json", baseSha), StandardCharsets.UTF_8)),
+            "base snapshot read back");
+        try {
+            store.readBase("aurora", "Android/data/com.app/files/a.json", "00");
+            throw new AssertionError("a base snapshot with the wrong digest was accepted");
+        } catch (PackStore.Invalid expected) {
+            // the digest of the snapshot does not match its record
+        }
+        check(store.readBase("aurora", "Android/data/com.app/files/missing", baseSha) == null,
+            "missing base snapshot is null");
+        store.deleteBase("aurora", "Android/data/com.app/files/a.json");
+        check(store.readBase("aurora", "Android/data/com.app/files/a.json", baseSha) == null,
+            "base snapshot deleted");
+
+        // The package a pack targets survives a restart, so an install re-checks
+        // the pack without downloading the zip first.
+        check(store.packApp("aurora") == null, "no app recorded yet");
+        store.recordApp("aurora", "com.aurora.store");
+        check("com.aurora.store".equals(store.packApp("aurora")), "pack app recorded");
+
+        // A destination the pack dropped loses its applied record.
+        store.recordApplied("aurora", "1.3.0", "Documents/notes.txt", "def");
+        store.removeApplied("aurora", "Documents/notes.txt");
+        check(!store.applied("aurora").containsKey("Documents/notes.txt"), "applied record removed");
+        check(store.applied("aurora").containsKey("Android/data/com.app/files/a.json"),
+            "other applied records kept");
+
         check(store.seen("aurora") == null, "no seen tag yet");
         store.markSeen("aurora", "v3");
         check("v3".equals(store.seen("aurora")), "seen tag");

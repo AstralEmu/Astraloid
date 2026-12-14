@@ -14,24 +14,30 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * Config packs on the device (tk-98547f): resolves the mirror releases named by
- * config-packs.sources, keeps the pack contents and the per-hunk choices in
- * memory, writes a file only when asked or when nothing conflicts, and records
- * what it applied. The network and the file logic live in PackClient and
- * PackStore, which the host tests exercise; this class only wires them to
- * Android (shared storage root, LauncherApps install callback, preferences).
+ * config-packs.sources, merges every pack file with what is on disk, keeps the
+ * base snapshot of what the previous pack applied, and records what it did.
+ * The network, the merge and the file logic live in PackClient, PackMerge,
+ * PackApply and PackStore, which the host tests exercise; this class only wires
+ * them to Android (shared storage root, LauncherApps install callback,
+ * preferences).
  *
- * v1 writes shared storage only (/storage/emulated/0 and Android/data/<pkg>).
+ * The merge never asks a question: a line the user changed is never touched and
+ * every other line takes the new pack. The screen only reports the outcome, per
+ * file, with a pack-level apply-all / deny-all.
+ *
+ * v1 writes shared storage only (/storage/emulated/0 and Android/data/&lt;pkg&gt;).
  * An app's private /data/data configuration is out of scope: it needs the
- * UID/MLS writer helper (docs/config-packs.md).
+ * UID/MLS writer helper (docs/Technique-Config-Packs.md).
  */
 final class ConfigPacks {
 
@@ -48,6 +54,7 @@ final class ConfigPacks {
     private final Map<String, Pack> packs = new LinkedHashMap<>();
     private String sourcesError = "";
     private boolean loading;
+    private String forcePackage;
     private LauncherApps.Callback callback;
 
     static final class Pack {
@@ -56,9 +63,10 @@ final class ConfigPacks {
         String error = "";
         String tag = "";
         PackManifest manifest;
-        final Map<String, List<PackDiff.Segment>> segments = new LinkedHashMap<>();
-        final Map<String, boolean[]> choices = new LinkedHashMap<>();
-        int conflicts;
+        /** Pack bytes of a release waiting for the user; dropped once applied or denied. */
+        Map<String, byte[]> files;
+        /** What the merge did or would do, per destination. */
+        final Map<String, PackApply.Result> report = new LinkedHashMap<>();
 
         Pack(PackSources.Source source) { this.source = source; }
 
@@ -97,7 +105,7 @@ final class ConfigPacks {
                 @Override
                 public void onPackageAdded(String pkg, UserHandle user) {
                     // A pack configures the app right after Obtainium installs it.
-                    if (targets(pkg)) refresh();
+                    refresh(pkg);
                 }
 
                 @Override
@@ -111,7 +119,7 @@ final class ConfigPacks {
             };
             launcher.registerCallback(callback);
         }
-        refresh();
+        refresh(null);
     }
 
     void stop() {
@@ -119,17 +127,6 @@ final class ConfigPacks {
         if (launcher != null && callback != null) launcher.unregisterCallback(callback);
         callback = null;
         worker.shutdownNow();
-    }
-
-    private synchronized boolean targets(String pkg) {
-        boolean known = false;
-        for (Pack pack : packs.values()) {
-            if (!pack.app().isEmpty()) {
-                known = true;
-                if (pack.app().equals(pkg)) return true;
-            }
-        }
-        return !known;
     }
 
     boolean autoApply() {
@@ -143,15 +140,23 @@ final class ConfigPacks {
 
     /** Starts the network pass in the background; false when one is already running. */
     synchronized boolean refresh() {
+        return refresh((String) null);
+    }
+
+    /** Re-checks after an install: a pack targeting the package is adopted even at a seen tag. */
+    private synchronized boolean refresh(String installed) {
         if (loading) return false;
         if (packs.isEmpty()) return false;
         loading = true;
+        forcePackage = installed;
         for (Pack pack : packs.values()) pack.state = "checking";
         worker.execute(this::loadAll);
         return true;
     }
 
     private void loadAll() {
+        String installed;
+        synchronized (this) { installed = forcePackage; }
         PackClient client = new PackClient(API, new PackClient.HttpsTransport());
         synchronized (this) {
             for (Pack pack : packs.values()) {
@@ -159,7 +164,14 @@ final class ConfigPacks {
                     PackClient.Release release = client.latest(pack.source);
                     pack.tag = release.tag;
                     String seen = store.seen(pack.source.id);
-                    if (seen != null && !PackClient.newer(release.tag, seen)) {
+                    boolean seenTag = seen != null && !PackClient.newer(release.tag, seen);
+                    // A pack the freshly installed app belongs to is adopted again
+                    // so its settings land right after the install, even when the
+                    // release tag did not move; apps.tsv remembers the package.
+                    boolean forInstall = installed != null
+                        && (installed.equals(pack.app())
+                            || installed.equals(store.packApp(pack.source.id)));
+                    if (seenTag && !forInstall) {
                         pack.state = "uptodate";
                         continue;
                     }
@@ -183,95 +195,107 @@ final class ConfigPacks {
         });
     }
 
-    /** Compares the pack with the current files; writes the absent ones when auto-apply is on. */
+    /** Merges the pack with the files on disk, applying it at once when auto-apply is on. */
     private void adopt(Pack pack, PackArchive.Content content)
             throws IOException, PackStore.Invalid, PackArchive.Invalid {
         pack.manifest = content.manifest;
-        pack.segments.clear();
-        pack.choices.clear();
-        pack.conflicts = 0;
+        pack.files = content.files;
         boolean auto = autoApply();
-        for (PackManifest.Entry entry : content.manifest.files) {
-            byte[] wanted = content.files.get(entry.source);
-            File target = store.resolve(entry.dest);
-            byte[] current = store.read(target);
-            if (current != null && !PackDiff.isText(current)) {
-                throw new PackArchive.Invalid("the current " + entry.dest + " is not a text file");
-            }
-            if (current != null && Arrays.equals(current, wanted)) {
-                store.recordApplied(pack.source.id, content.manifest.version, entry.dest,
-                    PackStore.sha256(wanted));
-                continue;
-            }
-            List<PackDiff.Segment> segments = current == null
-                ? PackDiff.diff(List.of(), PackDiff.lines(PackDiff.text(wanted)))
-                : PackDiff.diff(PackDiff.lines(PackDiff.text(current)),
-                    PackDiff.lines(PackDiff.text(wanted)));
-            if (current == null && auto) {
-                // Nothing to keep: the app has no settings yet, so the pack is silent.
-                store.write(target, wanted);
-                store.recordApplied(pack.source.id, content.manifest.version, entry.dest,
-                    PackStore.sha256(wanted));
-                continue;
-            }
-            pack.segments.put(entry.dest, segments);
-            pack.choices.put(entry.dest, new boolean[countChanges(segments)]);
-            pack.conflicts++;
-        }
-        if (pack.conflicts == 0) {
+        applyPlan(pack, content.files, auto);
+        store.recordApp(pack.source.id, content.manifest.app);
+        if (auto) {
             store.markSeen(pack.source.id, pack.tag);
             pack.state = "applied";
+            pack.files = null;
         } else {
             pack.state = "pending";
         }
         pack.error = "";
     }
 
-    private static int countChanges(List<PackDiff.Segment> segments) {
-        int count = 0;
-        for (PackDiff.Segment segment : segments) {
-            if (segment.change) count++;
+    /**
+     * Plans every destination (and every file the pack dropped), then writes the
+     * plan when asked. Planning reads the base snapshot and checks its digest;
+     * a base that does not match refuses the pack instead of merging blindly.
+     */
+    private void applyPlan(Pack pack, Map<String, byte[]> files, boolean write)
+            throws IOException, PackStore.Invalid, PackArchive.Invalid {
+        String id = pack.source.id;
+        Map<String, PackStore.Applied> applied = store.applied(id);
+        Set<String> declared = new HashSet<>();
+        Map<String, PackApply.Result> planned = new LinkedHashMap<>();
+        Map<String, File> targets = new LinkedHashMap<>();
+        Map<String, byte[]> theirs = new LinkedHashMap<>();
+        for (PackManifest.Entry entry : pack.manifest.files) {
+            File target = store.resolve(entry.dest);
+            byte[] ours = store.read(target);
+            if (ours != null && !PackDiff.isText(ours)) {
+                throw new PackStore.Invalid("the current " + entry.dest + " is not a text file");
+            }
+            byte[] snapshot = baseOf(applied, id, entry.dest);
+            byte[] wanted = files.get(entry.source);
+            declared.add(entry.dest);
+            planned.put(entry.dest, PackApply.plan(snapshot, ours, wanted));
+            targets.put(entry.dest, target);
+            theirs.put(entry.dest, wanted);
         }
-        return count;
+        List<String> dropped = new ArrayList<>();
+        for (String dest : applied.keySet()) {
+            if (declared.contains(dest)) continue;
+            File target = store.resolve(dest);
+            byte[] ours = store.read(target);
+            byte[] snapshot = baseOf(applied, id, dest);
+            planned.put(dest, new PackApply.Result(PackApply.removal(snapshot, ours), null, 0, 0, 0));
+            targets.put(dest, target);
+            dropped.add(dest);
+        }
+        pack.report.clear();
+        pack.report.putAll(planned);
+        if (!write) return;
+
+        for (PackManifest.Entry entry : pack.manifest.files) {
+            PackApply.Result result = planned.get(entry.dest);
+            if (PackApply.SKIP.equals(result.status) || PackApply.KEEP.equals(result.status)) continue;
+            if (PackApply.CREATE.equals(result.status) || PackApply.UPDATE.equals(result.status)) {
+                store.write(targets.get(entry.dest), result.bytes);
+            }
+            byte[] wanted = theirs.get(entry.dest);
+            store.writeBase(id, entry.dest, wanted);
+            store.recordApplied(id, pack.manifest.version, entry.dest, PackStore.sha256(wanted));
+        }
+        for (String dest : dropped) {
+            String status = planned.get(dest).status;
+            if (PackApply.DELETE.equals(status)) {
+                Files.deleteIfExists(targets.get(dest).toPath());
+            }
+            if (PackApply.DELETE.equals(status) || PackApply.GONE.equals(status)) {
+                store.deleteBase(id, dest);
+                store.removeApplied(id, dest);
+            }
+        }
     }
 
-    synchronized boolean setHunk(String id, String dest, int index, String side) {
-        Pack pack = packs.get(id);
-        if (pack == null) return false;
-        boolean[] choices = pack.choices.get(dest);
-        if (choices == null || index < 0 || index >= choices.length) return false;
-        if (!"pack".equals(side) && !"base".equals(side)) return false;
-        choices[index] = "pack".equals(side);
-        return true;
+    /** The previous pack's bytes for a destination, verified against its recorded digest. */
+    private byte[] baseOf(Map<String, PackStore.Applied> applied, String id, String dest)
+            throws IOException, PackStore.Invalid {
+        PackStore.Applied record = applied.get(dest);
+        if (record == null) return null;
+        return store.readBase(id, dest, record.sha256);
     }
 
+    /** Applies the plan of a pack the user reviewed; false when there is nothing to apply. */
     synchronized boolean apply(String id) {
         Pack pack = packs.get(id);
-        if (pack == null || pack.manifest == null) return false;
+        if (pack == null || pack.manifest == null || pack.files == null) return false;
         try {
-            for (PackManifest.Entry entry : pack.manifest.files) {
-                List<PackDiff.Segment> segments = pack.segments.get(entry.dest);
-                File target = store.resolve(entry.dest);
-                byte[] current = store.read(target);
-                byte[] result;
-                if (segments == null) {
-                    if (current == null) return false; // a file the load could not see
-                    result = current;
-                } else {
-                    String merged = PackDiff.merge(segments, pack.choices.get(entry.dest));
-                    result = merged.getBytes(StandardCharsets.UTF_8);
-                    if (current != null && Arrays.equals(result, current)) continue;
-                    store.write(target, result);
-                }
-                store.recordApplied(id, pack.manifest.version, entry.dest, PackStore.sha256(result));
-            }
+            applyPlan(pack, pack.files, true);
+            store.recordApp(id, pack.manifest.app);
             store.markSeen(id, pack.tag);
             pack.state = "applied";
-            pack.conflicts = 0;
-            pack.segments.clear();
-            pack.choices.clear();
+            pack.error = "";
+            pack.files = null;
             return true;
-        } catch (IOException | PackStore.Invalid e) {
+        } catch (IOException | PackStore.Invalid | PackArchive.Invalid e) {
             pack.error = e.getMessage();
             pack.state = "error";
             Log.w(TAG, id + ": " + e.getMessage());
@@ -290,9 +314,8 @@ final class ConfigPacks {
             pack.state = "error";
             return false;
         }
-        pack.segments.clear();
-        pack.choices.clear();
-        pack.conflicts = 0;
+        pack.files = null;
+        pack.report.clear();
         pack.state = "denied";
         return true;
     }
@@ -310,8 +333,8 @@ final class ConfigPacks {
                .append(",\"tag\":").append(quote(pack.tag))
                .append(",\"state\":").append(quote(pack.state))
                .append(",\"error\":").append(quote(pack.error))
-               .append(",\"files\":").append(pack.manifest == null ? 0 : pack.manifest.files.size())
-               .append(",\"conflicts\":").append(pack.conflicts)
+               .append(",\"files\":").append(pack.report.size())
+               .append(",\"changes\":").append(changes(pack))
                .append('}');
         }
         out.append(']');
@@ -319,6 +342,17 @@ final class ConfigPacks {
             return "[{\"id\":\"\",\"state\":\"error\",\"error\":" + quote(sourcesError) + "}]";
         }
         return out.toString();
+    }
+
+    private static int changes(Pack pack) {
+        int count = 0;
+        for (PackApply.Result result : pack.report.values()) {
+            if (PackApply.CREATE.equals(result.status) || PackApply.UPDATE.equals(result.status)
+                    || PackApply.DELETE.equals(result.status)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     synchronized String detailJson(String id) {
@@ -333,58 +367,20 @@ final class ConfigPacks {
            .append(",\"error\":").append(quote(pack.error))
            .append(",\"auto\":").append(autoApply())
            .append(",\"files\":[");
-        if (pack.manifest != null) {
-            boolean first = true;
-            for (PackManifest.Entry entry : pack.manifest.files) {
-                if (!first) out.append(',');
-                first = false;
-                List<PackDiff.Segment> segments = pack.segments.get(entry.dest);
-                out.append("{\"dest\":").append(quote(entry.dest))
-                   .append(",\"state\":").append(quote(segments == null ? "same" : "conflict"))
-                   .append(",\"segments\":");
-                if (segments == null) {
-                    out.append("[{\"same\":true,\"lines\":[]}]");
-                } else {
-                    appendSegments(out, segments, pack.choices.get(entry.dest));
-                }
-                out.append('}');
-            }
+        boolean first = true;
+        for (Map.Entry<String, PackApply.Result> entry : pack.report.entrySet()) {
+            if (!first) out.append(',');
+            first = false;
+            PackApply.Result result = entry.getValue();
+            out.append("{\"dest\":").append(quote(entry.getKey()))
+               .append(",\"status\":").append(quote(result.status))
+               .append(",\"kept\":").append(result.kept)
+               .append(",\"updated\":").append(result.updated)
+               .append(",\"added\":").append(result.added)
+               .append('}');
         }
         out.append("]}");
         return out.toString();
-    }
-
-    private static void appendSegments(StringBuilder out, List<PackDiff.Segment> segments,
-            boolean[] choices) {
-        out.append('[');
-        boolean first = true;
-        for (PackDiff.Segment segment : segments) {
-            if (!first) out.append(',');
-            first = false;
-            if (!segment.change) {
-                out.append("{\"same\":true,\"lines\":");
-                appendLines(out, segment.base);
-                out.append('}');
-                continue;
-            }
-            out.append("{\"change\":").append(segment.index)
-               .append(",\"side\":").append(quote(choices[segment.index] ? "pack" : "base"))
-               .append(",\"base\":");
-            appendLines(out, segment.base);
-            out.append(",\"pack\":");
-            appendLines(out, segment.pack);
-            out.append('}');
-        }
-        out.append(']');
-    }
-
-    private static void appendLines(StringBuilder out, List<String> lines) {
-        out.append('[');
-        for (int i = 0; i < lines.size(); i++) {
-            if (i > 0) out.append(',');
-            out.append(quote(lines.get(i)));
-        }
-        out.append(']');
     }
 
     private static String quote(String value) {

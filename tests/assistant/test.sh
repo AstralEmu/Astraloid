@@ -340,19 +340,22 @@ done < <(grep -rhoE 'bridge\(\)\?\.[A-Za-z]+|b\.(get|set)[A-Za-z]+' "$app/ui/src
     | sed -E 's/.*\.//' | sort -u)
 
 # ── Config packs (tk-98547f) ─────────────────────────────────────────────────
-# Host tests of the resolution, the archive, the inline hunk diff and the
-# shared-storage store: the same classes the app runs.
+# Host tests of the resolution, the archive, the three-way merge, the per-file
+# decision and the shared-storage store: the same classes the app runs.
 pack_work=$(mktemp -d "${TMPDIR:-/tmp}/thor-packs.XXXXXX")
 pack_src=$src
 javac -Xlint:all -Werror -J-Dpack.repo="$root" -d "$pack_work" \
     "$pack_src/Json.java" "$pack_src/PackManifest.java" "$pack_src/PackDiff.java" \
+    "$pack_src/PackMerge.java" "$pack_src/PackApply.java" \
     "$pack_src/PackArchive.java" "$pack_src/PackSources.java" "$pack_src/PackClient.java" \
     "$pack_src/PackStore.java" \
     "$root/tests/assistant/PackManifestTest.java" "$root/tests/assistant/PackDiffTest.java" \
+    "$root/tests/assistant/PackMergeTest.java" "$root/tests/assistant/PackApplyTest.java" \
     "$root/tests/assistant/PackArchiveTest.java" "$root/tests/assistant/PackStoreTest.java" \
     "$root/tests/assistant/PackClientTest.java" \
     || die 'the config pack classes do not compile on the host'
-for pack_test in PackManifestTest PackDiffTest PackArchiveTest PackStoreTest PackClientTest; do
+for pack_test in PackManifestTest PackDiffTest PackMergeTest PackApplyTest PackArchiveTest \
+        PackStoreTest PackClientTest; do
     java -cp "$pack_work" -Dpack.repo="$root" "com.thor.assistant.$pack_test"
 done
 rm -rf "$pack_work"
@@ -368,21 +371,28 @@ lacks "$pack_src/PackClient.java" 'AstralEmu/Astraloid-config-packs' 'PackClient
 has "$app/AndroidManifest.xml" 'android.permission.INTERNET' 'manifest (pack download)'
 has "$pack_src/ConfigPacks.java" 'registerCallback(callback)' 'ConfigPacks (install callback)'
 has "$pack_src/ConfigPacks.java" 'onPackageAdded' 'ConfigPacks (auto-apply on install)'
+# The merge keeps three versions per file: base (what the last pack applied,
+# with its digest), ours (on disk), theirs (the new pack).
+has "$pack_src/ConfigPacks.java" 'PackApply.plan(snapshot, ours, wanted)' 'ConfigPacks (three-way plan)'
+has "$pack_src/ConfigPacks.java" 'store.readBase(id, dest, record.sha256)' 'ConfigPacks (base verified by digest)'
+has "$pack_src/ConfigPacks.java" 'store.writeBase(id, entry.dest, wanted)' 'ConfigPacks (base snapshot written)'
+lacks "$pack_src/ConfigPacks.java" 'setHunk' 'ConfigPacks (no per-line choice)'
 
-# Conflict UI: inline themed diff, red = current lines, green = pack lines, tap
-# a block to keep that side, icon-only apply-all / deny-all, default deny, and
-# the v1 limit on screen. No colour is written in the component.
+# Report UI: a read-only report of what the merge did per file (lines kept,
+# updated, added), icon-only apply-all / deny-all, no per-line prompt, and the
+# v1 limit on screen. No colour is written in the component.
 view=$app/ui/src/components/config-packs.tsx
 i18n=$app/ui/src/lib/i18n.ts
 [ -f "$view" ] || die 'the config pack view is missing'
 for want in \
-    "t('pack.applyAll')" "t('pack.denyAll')" "t('pack.keepCurrent')" "t('pack.takePack')" \
-    "t('pack.limit')" 'bg-pack-del/20' 'bg-pack-add/20' 'ring-pack-del' 'ring-pack-add' \
-    'setConfigPackHunk(' 'applyConfigPack(' 'denyConfigPack(' 'aria-label=' \
-    "segment.side === 'base'" "segment.side === 'pack'"; do
+    "t('pack.applyAll')" "t('pack.denyAll')" "t('pack.kept')" "t('pack.updated')" \
+    "t('pack.added')" "t('pack.limit')" 'text-pack-del' 'text-pack-add' \
+    'applyConfigPack(' 'denyConfigPack(' 'aria-label=' 'tFile(file.status)'; do
     has "$view" "$want" 'config-packs.tsx'
 done
-lacks "$view" 'side-by-side' 'config-packs.tsx (inline view only)'
+lacks "$view" 'setConfigPackHunk' 'config-packs.tsx (no per-line choice)'
+lacks "$view" "segment" 'config-packs.tsx (no line segments on screen)'
+lacks "$view" 'side-by-side' 'config-packs.tsx (read-only report)'
 if grep -nE '#[0-9a-fA-F]{3,8}|hsl\(' "$view"; then
     die 'config-packs.tsx writes a colour instead of a theme token'
 fi
@@ -404,7 +414,7 @@ PY
 packs_doc=$root/docs/Technique-Config-Packs.md
 [ -f "$packs_doc" ] || die 'docs/Technique-Config-Packs.md is missing'
 for want in 'pack.json' 'config-packs.sources' 'SHA-256' 'shared storage' \
-    '/data/data' 'out of scope' 'default' 'red' 'green' 'LauncherApps' \
+    '/data/data' 'out of scope' 'LauncherApps' 'three-way' 'base snapshot' \
     'tests/assistant/PackManifestTest.java'; do
     has "$packs_doc" "$want" 'docs/Technique-Config-Packs.md'
 done

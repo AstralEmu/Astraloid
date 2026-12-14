@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: MPL-2.0
-// Config pack screen (tk-98547f): the list of packs of the ROM, and the inline
-// conflict choice. Unchanged lines are plain themed text; a line the pack would
-// remove or replace sits on the red block, a line it would add on the green
-// block, and tapping a block keeps that side for the hunk. Before any tap the
-// current side is kept (deny). The two icon-only buttons at the top right apply
-// or deny the whole pack. No colour is written here: --pack-del and --pack-add
-// are theme tokens of index.css, so light and dark both work.
+// Config pack screen (tk-98547f): the list of packs of the ROM, and the
+// read-only report of the three-way merge. Each file shows how many of the
+// user's lines the merge kept, how many lines the pack updated and how many it
+// added; no line is chosen by hand and there is no per-line prompt. The two
+// icon-only buttons at the top right apply or deny the whole pack. Colours come
+// from the theme tokens --pack-del (lines the pack rewrote) and --pack-add
+// (lines it added), so light and dark both work.
 
 import { useCallback, useEffect, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Cancel01Icon, CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { t, tState } from '@/lib/i18n'
+import { t, tFile, tState } from '@/lib/i18n'
 
-type Segment =
-  | { same: true; lines: string[] }
-  | { change: number; side: 'base' | 'pack'; base: string[]; pack: string[] }
-
-type PackFile = { dest: string; state: string; segments: Segment[] }
+type PackFile = {
+  dest: string
+  status: string
+  kept: number
+  updated: number
+  added: number
+}
 
 type PackStatus = {
   id: string
@@ -29,7 +31,7 @@ type PackStatus = {
   state: string
   error: string
   files: number
-  conflicts: number
+  changes: number
 }
 
 type PackDetail = {
@@ -88,21 +90,8 @@ export default function ConfigPacksView() {
     setDetail(readDetail(id))
   }
 
-  const choose = (dest: string, change: number, side: 'base' | 'pack') => {
-    if (!open) return
-    bridge()?.setConfigPackHunk(open, dest, change, side)
-    setDetail(readDetail(open))
-  }
-
   const applyAll = () => {
-    if (!open || !detail) return
-    for (const file of detail.files) {
-      for (const segment of file.segments) {
-        if ('same' in segment) continue
-        if (segment.side !== 'pack')
-          bridge()?.setConfigPackHunk(open, file.dest, segment.change, 'pack')
-      }
-    }
+    if (!open) return
     bridge()?.applyConfigPack(open)
     setOpen(null)
     setDetail(null)
@@ -118,6 +107,7 @@ export default function ConfigPacksView() {
   }
 
   if (open && detail) {
+    const pending = detail.state === 'pending'
     return (
       <div className="flex h-full flex-col gap-2 overflow-hidden p-3">
         <div className="flex items-start justify-between gap-2">
@@ -133,6 +123,7 @@ export default function ConfigPacksView() {
               size="icon-sm"
               aria-label={t('pack.applyAll')}
               title={t('pack.applyAll')}
+              disabled={!pending}
               onClick={applyAll}
             >
               <HugeiconsIcon icon={CheckmarkCircle02Icon} size={18} color="currentColor" />
@@ -142,6 +133,7 @@ export default function ConfigPacksView() {
               size="icon-sm"
               aria-label={t('pack.denyAll')}
               title={t('pack.denyAll')}
+              disabled={!pending}
               onClick={denyAll}
             >
               <HugeiconsIcon icon={Cancel01Icon} size={18} color="currentColor" />
@@ -149,57 +141,24 @@ export default function ConfigPacksView() {
           </div>
         </div>
         <div className="flex-1 overflow-y-auto">
+          {detail.files.length === 0 && (
+            <p className="text-xs text-muted-foreground">{t('pack.empty')}</p>
+          )}
           {detail.files.map((file) => (
-            <div key={file.dest} className="mb-3">
-              <p className="mb-1 truncate text-xs font-mono text-muted-foreground">{file.dest}</p>
-              <pre className="whitespace-pre-wrap break-all rounded-md border border-border p-2 text-xs font-mono text-foreground">
-                {file.segments.map((segment, index) =>
-                  'same' in segment ? (
-                    <span key={index}>{segment.lines.join('')}</span>
-                  ) : (
-                    <span key={index} className="my-1 block">
-                      {segment.base.length > 0 && (
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          aria-label={t('pack.keepCurrent')}
-                          onClick={() => choose(file.dest, segment.change, 'base')}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault()
-                              choose(file.dest, segment.change, 'base')
-                            }
-                          }}
-                          className={`block cursor-pointer bg-pack-del/20 ${
-                            segment.side === 'base' ? 'ring-1 ring-pack-del' : 'opacity-60'
-                          }`}
-                        >
-                          {segment.base.join('')}
-                        </span>
-                      )}
-                      {segment.pack.length > 0 && (
-                        <span
-                          role="button"
-                          tabIndex={0}
-                          aria-label={t('pack.takePack')}
-                          onClick={() => choose(file.dest, segment.change, 'pack')}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault()
-                              choose(file.dest, segment.change, 'pack')
-                            }
-                          }}
-                          className={`block cursor-pointer bg-pack-add/20 ${
-                            segment.side === 'pack' ? 'ring-1 ring-pack-add' : 'opacity-60'
-                          }`}
-                        >
-                          {segment.pack.join('')}
-                        </span>
-                      )}
-                    </span>
-                  ),
-                )}
-              </pre>
+            <div key={file.dest} className="mb-2 rounded-md border border-border p-2">
+              <p className="truncate text-xs font-mono text-muted-foreground">{file.dest}</p>
+              <p className="text-xs text-foreground">{tFile(file.status)}</p>
+              <p className="flex gap-3 text-[10px] font-mono">
+                <span className="text-foreground">
+                  {file.kept} {t('pack.kept')}
+                </span>
+                <span className="text-pack-del">
+                  {file.updated} {t('pack.updated')}
+                </span>
+                <span className="text-pack-add">
+                  {file.added} {t('pack.added')}
+                </span>
+              </p>
             </div>
           ))}
         </div>
@@ -256,7 +215,7 @@ export default function ConfigPacksView() {
               </p>
               <p className="text-xs text-foreground">
                 {tState(pack.state)}
-                {pack.conflicts > 0 && ` - ${pack.conflicts} ${t('pack.conflicts')}`}
+                {pack.changes > 0 && ` - ${pack.changes} ${t('pack.changes')}`}
               </p>
               {pack.error && (
                 <p className="break-all text-xs text-destructive" role="alert">

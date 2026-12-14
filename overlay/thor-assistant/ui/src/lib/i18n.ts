@@ -6,7 +6,7 @@
 const en = {
   'pack.tab': 'Packs',
   'pack.title': 'Config packs',
-  'pack.intro': 'Settings an app receives from the ROM, applied only when you agree.',
+  'pack.intro': 'Settings an app receives from a pack. Lines you changed are never overwritten.',
   'pack.empty': 'No pack configured.',
   'pack.check': 'Check again',
   'pack.checking': 'Checking the releases...',
@@ -15,15 +15,22 @@ const en = {
   'pack.version': 'Version',
   'pack.app': 'App',
   'pack.files': 'files',
-  'pack.conflicts': 'to decide',
+  'pack.changes': 'files changed',
   'pack.auto': 'Auto-apply',
-  'pack.autoHint': 'Applies a pack on its own only when every file is absent or identical.',
+  'pack.autoHint': 'Merges a pack as soon as it is available; a line you changed is never overwritten.',
   'pack.applyAll': 'Apply all',
   'pack.denyAll': 'Deny all',
-  'pack.keepCurrent': 'Keep the current lines',
-  'pack.takePack': 'Take the pack lines',
+  'pack.kept': 'kept',
+  'pack.updated': 'updated',
+  'pack.added': 'added',
+  'pack.file.create': 'Written (new file)',
+  'pack.file.update': 'Merged',
+  'pack.file.unchanged': 'Unchanged',
+  'pack.file.skip': 'Left alone (no pack applied it before)',
+  'pack.file.keep': 'Kept (you changed it)',
+  'pack.file.delete': 'Removed (dropped by the pack)',
+  'pack.file.gone': 'Already absent',
   'pack.limit': 'v1: shared storage only. An app private /data/data configuration is out of scope.',
-  'pack.dest': 'Destination',
   'pack.state.idle': 'Waiting',
   'pack.state.checking': 'Checking',
   'pack.state.uptodate': 'Up to date',
@@ -39,7 +46,7 @@ const fr: Record<Key, string> = {
   'pack.tab': 'Packs',
   'pack.title': 'Packs de configuration',
   'pack.intro':
-    "R\u00e9glages qu'une application re\u00e7oit de la ROM, appliqu\u00e9s seulement si vous acceptez.",
+    "R\u00e9glages qu'une application re\u00e7oit d'un pack. Les lignes que vous avez modifi\u00e9es ne sont jamais \u00e9cras\u00e9es.",
   'pack.empty': 'Aucun pack configur\u00e9.',
   'pack.check': 'V\u00e9rifier \u00e0 nouveau',
   'pack.checking': 'V\u00e9rification des versions...',
@@ -48,17 +55,24 @@ const fr: Record<Key, string> = {
   'pack.version': 'Version',
   'pack.app': 'Application',
   'pack.files': 'fichiers',
-  'pack.conflicts': '\u00e0 d\u00e9cider',
+  'pack.changes': 'fichiers modifi\u00e9s',
   'pack.auto': 'Application auto',
   'pack.autoHint':
-    "N'applique un pack seul que si chaque fichier est absent ou identique.",
+    "Applique un pack d\u00e8s qu'il para\u00eet ; une ligne que vous avez modifi\u00e9e n'est jamais \u00e9cras\u00e9e.",
   'pack.applyAll': 'Tout appliquer',
   'pack.denyAll': 'Tout refuser',
-  'pack.keepCurrent': 'Garder les lignes actuelles',
-  'pack.takePack': 'Prendre les lignes du pack',
+  'pack.kept': 'conserv\u00e9es',
+  'pack.updated': 'mises \u00e0 jour',
+  'pack.added': 'ajout\u00e9es',
+  'pack.file.create': 'Fichier \u00e9crit',
+  'pack.file.update': 'Fusionn\u00e9',
+  'pack.file.unchanged': 'Inchang\u00e9',
+  'pack.file.skip': "Laiss\u00e9 tel quel (aucun pack ne l'avait appliqu\u00e9)",
+  'pack.file.keep': 'Conserv\u00e9 (modifi\u00e9 par vous)',
+  'pack.file.delete': 'Supprim\u00e9 (retir\u00e9 du pack)',
+  'pack.file.gone': 'D\u00e9j\u00e0 absent',
   'pack.limit':
     'v1 : stockage partag\u00e9 uniquement. La configuration priv\u00e9e /data/data d\u2019une application est hors p\u00e9rim\u00e8tre.',
-  'pack.dest': 'Destination',
   'pack.state.idle': 'En attente',
   'pack.state.checking': 'V\u00e9rification',
   'pack.state.uptodate': '\u00c0 jour',
@@ -88,4 +102,10 @@ export function t(key: Key): string {
 export function tState(state: string): string {
   const key = `pack.state.${state}` as Key
   return key in en ? t(key) : state
+}
+
+/** Label of what the merge did to one file; an unknown status is shown as is. */
+export function tFile(status: string): string {
+  const key = `pack.file.${status}` as Key
+  return key in en ? t(key) : status
 }

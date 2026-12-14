@@ -74,8 +74,8 @@ public class ThorJsBridge {
     public void setConfigPacks(ConfigPacks packs)          { this.configPacks   = packs; }
 
     // ── Config packs (tk-98547f) ─────────────────────────────────────────────
-    // The React side reads the states and the per-hunk diff, taps a red or a
-    // green block to choose the side it keeps, and applies or denies the pack.
+    // The React side reads the per-file report of the three-way merge and
+    // applies or denies the whole pack; no line is chosen by hand.
 
     @JavascriptInterface
     public String getConfigPacks() {
@@ -90,11 +90,6 @@ public class ThorJsBridge {
     @JavascriptInterface
     public boolean refreshConfigPacks() {
         return configPacks != null && configPacks.refresh();
-    }
-
-    @JavascriptInterface
-    public boolean setConfigPackHunk(String id, String dest, int index, String side) {
-        return configPacks != null && configPacks.setHunk(id, dest, index, side);
     }
 
     @JavascriptInterface

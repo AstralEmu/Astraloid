@@ -29,6 +29,8 @@ final class PackStore {
 
     private static final String APPLIED = "applied.tsv";
     private static final String SEEN = "seen.tsv";
+    private static final String APPS = "apps.tsv";
+    private static final String BASE = "base";
 
     static final class Invalid extends Exception {
         private static final long serialVersionUID = 1L;
@@ -153,6 +155,31 @@ final class PackStore {
         return out;
     }
 
+    /** The application a pack targets, kept so an install re-checks it without downloading. */
+    String packApp(String id) throws IOException {
+        for (String line : readLines(APPS)) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length == 2 && fields[0].equals(id)) return fields[1];
+        }
+        return null;
+    }
+
+    void recordApp(String id, String app) throws IOException {
+        List<String> lines = new ArrayList<>();
+        boolean replaced = false;
+        for (String line : readLines(APPS)) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length == 2 && fields[0].equals(id)) {
+                lines.add(id + "\t" + app);
+                replaced = true;
+            } else {
+                lines.add(line);
+            }
+        }
+        if (!replaced) lines.add(id + "\t" + app);
+        writeLines(APPS, lines);
+    }
+
     /** The release tag a pack was last seen at: a newer tag is what re-offers it. */
     String seen(String id) throws IOException {
         for (String line : readLines(SEEN)) {
@@ -176,6 +203,70 @@ final class PackStore {
         }
         if (!replaced) lines.add(id + "\t" + tag);
         writeLines(SEEN, lines);
+    }
+
+    /**
+     * The base snapshot of a destination: what the previous pack applied, kept
+     * apart from the file on disk so a later pack can merge against it. The
+     * recorded digest is checked before the bytes are trusted; a snapshot that
+     * does not match is refused instead of merged against.
+     */
+    byte[] readBase(String id, String dest, String expectedSha256) throws IOException, Invalid {
+        File file = basePath(id, dest);
+        if (!file.exists()) return null;
+        byte[] data = Files.readAllBytes(file.toPath());
+        if (!sha256(data).equals(expectedSha256)) {
+            throw new Invalid("the base snapshot of " + dest + " does not match its digest");
+        }
+        return data;
+    }
+
+    void writeBase(String id, String dest, byte[] data) throws IOException, Invalid {
+        File file = basePath(id, dest);
+        File parent = file.getParentFile();
+        if (parent == null) throw new Invalid("base snapshot has no directory: " + dest);
+        if (!parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
+            throw new IOException("cannot create " + parent);
+        }
+        File temp = new File(parent, "." + file.getName() + ".astraloid");
+        boolean moved = false;
+        try {
+            try (FileOutputStream out = new FileOutputStream(temp)) {
+                out.write(data);
+                out.flush();
+                out.getFD().sync();
+            }
+            Files.move(temp.toPath(), file.toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            moved = true;
+        } finally {
+            if (!moved) Files.deleteIfExists(temp.toPath());
+        }
+    }
+
+    void deleteBase(String id, String dest) throws IOException, Invalid {
+        Files.deleteIfExists(basePath(id, dest).toPath());
+    }
+
+    /** Drops the applied record of a destination the pack no longer ships. */
+    void removeApplied(String id, String dest) throws IOException {
+        List<String> lines = new ArrayList<>();
+        for (String line : readLines(APPLIED)) {
+            String[] fields = line.split("\t", -1);
+            if (fields.length == 4 && fields[0].equals(id) && fields[2].equals(dest)) continue;
+            lines.add(line);
+        }
+        writeLines(APPLIED, lines);
+    }
+
+    private File basePath(String id, String dest) throws Invalid {
+        try {
+            PackManifest.checkRelative(dest, "destination");
+            PackManifest.checkRelative(id, "pack id");
+        } catch (PackManifest.Invalid e) {
+            throw new Invalid(e.getMessage());
+        }
+        return new File(new File(state, BASE), id + "/" + dest);
     }
 
     private List<String> readLines(String name) throws IOException {
