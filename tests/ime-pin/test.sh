@@ -36,6 +36,8 @@ has "$ime" 'DeviceProductInfo.CONNECTION_TO_SINK_BUILT_IN' 'the button needs a s
 has "$ime" 'hasSecondaryBuiltInDisplay(context) && Settings.System.canWrite(context)' 'no button without the right to write'
 has "$ime" 'android.permission.WRITE_SETTINGS' 'preinstalled apps get WRITE_SETTINGS from the manifest'
 has "$ime" 'suggestions_strip_pin_key' 'the button is in the keyboard strip'
+has "$ime" 'new View[] { mFloatKey, mSplitKey, mPinKey }' 'the strip content starts after every start-side key'
+has "$ime" 'setHorizontalMargins(mImportantNoticeStrip, start, end)' 'the important notice starts after the pin key too'
 has "$ime" 'privileged: true' 'the settings provider only lets privileged apps write an unregistered system setting'
 has "$fw" 'WindowManagerInternal.SETTING_IME_PINNED_TO_SECONDARY_DISPLAY' 'both services observe the one setting name'
 has "$fw" '&& !(mDisplayId == mWmService.mPinnedImeDisplayId' \
