@@ -223,6 +223,21 @@ public class ThorJsBridge {
         screens.setThemeMode(mode);
     }
 
+    // ── Button mode ───────────────────────────────────────────────────────────
+    // ThorKeyService reads the preference at each press.
+
+    @JavascriptInterface
+    public boolean getButtonMode() {
+        return context.getSharedPreferences("thor", Context.MODE_PRIVATE)
+            .getBoolean(ButtonMode.PREF, false);
+    }
+
+    @JavascriptInterface
+    public void setButtonMode(boolean enabled) {
+        context.getSharedPreferences("thor", Context.MODE_PRIVATE)
+            .edit().putBoolean(ButtonMode.PREF, enabled).apply();
+    }
+
     // ── Trigger mode ──────────────────────────────────────────────────────────
     // The moorechip joystick driver owns the trigger behaviour; LineageOS
     // AynParts writes the same attribute.

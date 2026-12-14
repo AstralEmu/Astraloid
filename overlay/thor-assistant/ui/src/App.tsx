@@ -76,6 +76,8 @@ declare global {
       setBottomBrightness(level: number): void
       getThemeMode(): number
       setThemeMode(mode: number): void
+      getButtonMode(): boolean
+      setButtonMode(enabled: boolean): void
       getCurrentPackage(): string
       getJoystickLightEnabled(): number
       setJoystickLightEnabled(enabled: number): void
@@ -1322,6 +1324,7 @@ function MainApp() {
   const [display, setDisplay] = useState('dual')
   const [focus, setFocus] = useState('auto')
   const [theme, setTheme] = useState('dark')
+  const [buttons, setButtons] = useState('android')
   const [vBoth, setVBoth] = useState([70])
   const [vTop, setVTop] = useState([70])
   const [vBot, setVBot] = useState([50])
@@ -1375,6 +1378,7 @@ function MainApp() {
     const cs = b.getControllerStyle()
     setCtrl(cs === 'mouse' || cs === 'xbox' ? cs : 'nintendo')
     setTheme(THEME_MAP[b.getThemeMode()] ?? 'dark')
+    setButtons(b.getButtonMode() ? 'screens' : 'android')
     const volTop = Math.round((b.getTopVolume() * 100) / 15)
     const volBot = Math.round((b.getBottomVolume() * 100) / 15)
     setVTop([volTop])
@@ -1474,6 +1478,11 @@ function MainApp() {
     if (!v.length) return
     setTheme(v[0])
     bridge()?.setThemeMode(THEME_REV[v[0]] ?? 1)
+  }, [])
+  const handleButtonsChange = useCallback((v: string[]) => {
+    if (!v.length) return
+    setButtons(v[0])
+    bridge()?.setButtonMode(v[0] === 'screens')
   }, [])
   const handleLedOpen = useCallback(() => {
     const b = bridge()
@@ -1776,7 +1785,22 @@ function MainApp() {
                   LED Settings
                 </Button>
               </div>
-              <div className="flex flex-col gap-1 col-span-2">
+              <div className="flex flex-col gap-1">
+                <SectionTitle icon={GameController01Icon}>Button Mode</SectionTitle>
+                <ToggleGroup
+                  className="w-full"
+                  value={[buttons]}
+                  onValueChange={handleButtonsChange}
+                >
+                  <ToggleGroupItem value="android" className="flex-1 text-sm h-9">
+                    Android
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="screens" className="flex-1 text-sm h-9">
+                    Per screen
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </div>
+              <div className="flex flex-col gap-1">
                 <SectionTitle icon={DarkModeIcon}>Theme</SectionTitle>
                 <ToggleGroup className="w-full" value={[theme]} onValueChange={handleThemeChange}>
                   <ToggleGroupItem value="dark" className="flex-1 text-sm h-9">
