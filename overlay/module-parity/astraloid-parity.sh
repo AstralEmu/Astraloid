@@ -33,12 +33,13 @@ debloat() {
     installed=$(pm list packages) || return 1
     failed=0
     for pkg in \
-        com.android.bips com.android.bookmarkprovider com.android.deskclock \
+        com.android.bips com.android.bookmarkprovider com.android.calculator2 \
+        com.android.deskclock \
         com.android.dreams.basic com.android.dreams.phototable \
         com.android.printservice.recommendation com.android.printspooler \
         com.android.providers.calendar com.android.smspush \
         com.android.wallpaper.livepicker org.lineageos.audiofx org.lineageos.etar \
-        org.lineageos.recorder org.lineageos.twelve; do
+        org.lineageos.jelly org.lineageos.recorder org.lineageos.twelve; do
         printf '%s\n' "$installed" | grep -qxF "package:$pkg" || continue
         pm disable-user --user 0 "$pkg" || failed=1
     done
