@@ -27,6 +27,22 @@ ARGOSY_APP_ID=com.nendo.argosy
 ARGOSY_APP_NAME=Argosy
 ARGOSY_CATEGORY=Frontend
 
+# Aurora Store and Aurora Droid are listed like Argosy: nothing is shipped or
+# downloaded by the build. Their releases are on gitlab.com, which publishes no
+# digest, so nothing is resolved or pinned: Obtainium follows the latest release
+# on the device and Android checks the APK signature on updates. The filter
+# leaves out the Huawei and preload variants of the Store.
+AURORA_STORE_URL=https://gitlab.com/AuroraOSS/AuroraStore
+AURORA_STORE_APK_FILTER='^AuroraStore-[0-9][0-9.]*\.apk$'
+AURORA_STORE_APP_ID=com.aurora.store
+AURORA_STORE_APP_NAME='Aurora Store'
+AURORA_STORE_CATEGORY=Utilities
+AURORA_DROID_URL=https://gitlab.com/AuroraOSS/auroradroid
+AURORA_DROID_APK_FILTER='^AuroraDroid-[0-9][0-9.]*\.apk$'
+AURORA_DROID_APP_ID=com.aurora.adroid
+AURORA_DROID_APP_NAME='Aurora Droid'
+AURORA_DROID_CATEGORY=Utilities
+
 # Shizuku (thedjchi fork) is the ROM's privileged-ADB service: its server runs as
 # the shell user from an init service and apps reach it through binder. The fork
 # publishes one universal APK per release under an asset named after the tag; the

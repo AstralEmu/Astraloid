@@ -36,6 +36,7 @@ sources=$apps/apps.sources
 for var in OBTAINIUM_REPO OBTAINIUM_ASSET_PATTERN OBTAINIUM_LICENSE_PATH \
     PACK_REPO PACK_ASSET_PATTERN PACK_LICENSE_PATH \
     ARGOSY_REPO ARGOSY_ASSET_PATTERN ARGOSY_APP_ID \
+    AURORA_STORE_URL AURORA_STORE_APP_ID AURORA_DROID_URL AURORA_DROID_APP_ID \
     SHIZUKU_REPO SHIZUKU_ASSET_PATTERN SHIZUKU_LICENSE_PATH SHIZUKU_NATIVE_LIBS; do
     has "$sources" "$var=" "apps.sources"
 done
@@ -520,6 +521,13 @@ argosy_entry=$tmp/dest/apps/com.nendo.argosy.json
 [ -f "$argosy_entry" ] || die "the fetch did not list Argosy"
 has "$argosy_entry" '"url": "https://github.com/rommapp/argosy-launcher"' "the Argosy entry"
 has "$argosy_entry" '"categories": ["Frontend"]' "the Argosy entry"
+for pair in com.aurora.store:AuroraStore com.aurora.adroid:auroradroid; do
+    aurora_entry=$tmp/dest/apps/${pair%:*}.json
+    [ -f "$aurora_entry" ] || die "the fetch did not list ${pair%:*}"
+    has "$aurora_entry" "\"url\": \"https://gitlab.com/AuroraOSS/${pair#*:}\"" "the ${pair%:*} entry"
+    has "$aurora_entry" '"overrideSource": "GitLab"' "the ${pair%:*} entry"
+    has "$aurora_entry" '"categories": ["Utilities"]' "the ${pair%:*} entry"
+done
 offer=$tmp/dest/obtainium-source-offer.txt
 [ -s "$offer" ] || die "the source offer was not generated"
 for want in "$tag" "https://github.com/ImranR98/Obtainium/tree/$tag" \

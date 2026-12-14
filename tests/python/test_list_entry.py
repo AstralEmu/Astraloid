@@ -40,6 +40,33 @@ def test_bad_input_is_refused(
     assert not out.exists()
 
 
+def test_gitlab_project_with_an_apk_filter(script: Callable[[str], Any], tmp_path: Path) -> None:
+    url = "https://gitlab.com/owner/name"
+    argv = ["list-entry.py", str(tmp_path), "a.b", url, "N", "C", r"^N-[0-9.]+\.apk$"]
+    assert script("list-entry.py").main(argv) == 0
+    data = json.loads((tmp_path / "a.b.json").read_text(encoding="utf-8"))
+    assert (data["url"], data["author"], data["overrideSource"]) == (url, "owner", "GitLab")
+    assert json.loads(data["additionalSettings"])["apkFilterRegEx"] == r"^N-[0-9.]+\.apk$"
+
+
+@pytest.mark.parametrize(
+    ("repo", "apk_filter"),
+    [
+        ("https://example.org/owner/name", ""),
+        ("https://gitlab.com/owner", ""),
+        ("https://gitlab.com/owner/..", ""),
+        ("owner/name", "("),
+    ],
+)
+def test_bad_source_or_filter_is_refused(
+    script: Callable[[str], Any], tmp_path: Path, repo: str, apk_filter: str
+) -> None:
+    out = tmp_path / "apps"
+    argv = ["list-entry.py", str(out), "a.b", repo, "N", "C", apk_filter]
+    assert script("list-entry.py").main(argv) == 1
+    assert not out.exists()
+
+
 def test_unwritable_directory(script: Callable[[str], Any], tmp_path: Path) -> None:
     blocker = tmp_path / "file"
     blocker.write_text("", encoding="utf-8")
