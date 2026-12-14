@@ -421,7 +421,8 @@ strings = {s.get("name"): "".join(s.itertext()).strip()
            for s in ET.parse(u + "/res/values/strings.xml").getroot().findall("string")}
 expected = {"brand_name", "header_build_version", "list_build_version",
             "list_build_version_date", "export_path", "header_download_url",
-            "report_issue_url", "menu_changelog_url", "updater_server_url"}
+            "report_issue_url", "menu_changelog_url", "updater_server_url",
+            "blocked_update_info_url"}
 assert set(strings) == expected, sorted(set(strings) ^ expected)
 shown = dict(strings)
 shown.update({s.get("name"): "".join(s.itertext()).strip() for s in config.findall("string")})
