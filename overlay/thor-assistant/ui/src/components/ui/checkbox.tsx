@@ -8,7 +8,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        'peer size-4 shrink-0 rounded-[4px] border border-input shadow-xs transition-all outline-none',
+        'peer relative size-6 shrink-0 rounded-md border border-input shadow-xs transition-all outline-none after:absolute after:-inset-3 after:content-[""]',
         'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
         'disabled:cursor-not-allowed disabled:opacity-50',
         'data-[checked]:bg-primary data-[checked]:text-primary-foreground data-[checked]:border-primary',
@@ -20,7 +20,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
       <CheckboxPrimitive.Indicator className="flex items-center justify-center text-current transition-none">
         <svg
           viewBox="0 0 12 12"
-          className="size-3"
+          className="size-4"
           fill="none"
           stroke="currentColor"
           strokeWidth="3"

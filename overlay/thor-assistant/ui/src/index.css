@@ -6,56 +6,145 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Android (Material 3) roles, read from the running system.
+   lib/palette.ts calls ThorBridge.getSystemPalette() and writes every role the
+   platform resolved as --sys-<role>-light and --sys-<role>-dark on <html>;
+   this file binds them per light/dark class, so every screen of the app (main
+   panel and mapping overlay) draws the exact colours of Settings' own
+   resources (android:color/system_surface_light, system_primary_dark, ...).
+   The var() fallbacks are the CSS system colours of the host browser: they only
+   apply without the bridge (host preview), which keeps every colour literal out
+   of the UI sources. */
 :root {
-  --background: hsl(0, 0%, 100%);
-  --foreground: hsl(200, 14%, 4%);
-  --card: hsl(0, 0%, 100%);
-  --card-foreground: hsl(200, 14%, 4%);
-  --popover: hsl(0, 0%, 100%);
-  --popover-foreground: hsl(200, 14%, 4%);
-  --primary: hsl(176, 100%, 23%);
-  --primary-foreground: hsl(166, 77%, 97%);
-  --secondary: hsl(240, 4%, 96%);
-  --secondary-foreground: hsl(240, 6%, 10%);
-  --muted: hsl(180, 7%, 95%);
-  --muted-foreground: hsl(191, 9%, 44%);
-  --accent: hsl(180, 7%, 95%);
-  --accent-foreground: hsl(197, 13%, 10%);
-  --destructive: hsl(357, 100%, 45%);
-  --border: hsl(192, 11%, 90%);
-  --input: hsl(192, 11%, 90%);
-  --ring: hsl(192, 8%, 64%);
-  --radius: 0.625rem;
-  --primary-vivid: hsl(176, 100%, 23%);
-  /* Config pack diff (tk-98547f): the lines a pack replaces and the lines it
-     adds, on the normal themed text. */
-  --pack-add: hsl(145, 63%, 38%);
-  --pack-del: hsl(0, 72%, 48%);
+  --md-surface: var(--sys-surface-light, Canvas);
+  --md-surface-container: var(--sys-surface_container-light, ButtonFace);
+  --md-surface-container-low: var(--sys-surface_container_low-light, Canvas);
+  --md-surface-container-high: var(--sys-surface_container_high-light, ButtonFace);
+  --md-surface-container-highest: var(--sys-surface_container_highest-light, ButtonFace);
+  --md-surface-variant: var(--sys-surface_variant-light, ButtonFace);
+  --md-on-surface: var(--sys-on_surface-light, CanvasText);
+  --md-on-surface-variant: var(--sys-on_surface_variant-light, GrayText);
+  --md-outline: var(--sys-outline-light, GrayText);
+  --md-outline-variant: var(--sys-outline_variant-light, GrayText);
+  --md-primary: var(--sys-primary-light, Highlight);
+  --md-on-primary: var(--sys-on_primary-light, HighlightText);
+  --md-primary-container: var(--sys-primary_container-light, ButtonFace);
+  --md-on-primary-container: var(--sys-on_primary_container-light, ButtonText);
+  --md-secondary: var(--sys-secondary-light, Highlight);
+  --md-on-secondary: var(--sys-on_secondary-light, HighlightText);
+  --md-secondary-container: var(--sys-secondary_container-light, ButtonFace);
+  --md-on-secondary-container: var(--sys-on_secondary_container-light, ButtonText);
+  --md-tertiary: var(--sys-tertiary-light, LinkText);
+  --md-on-tertiary: var(--sys-on_tertiary-light, Canvas);
+  --md-tertiary-container: var(--sys-tertiary_container-light, ButtonFace);
+  --md-on-tertiary-container: var(--sys-on_tertiary_container-light, ButtonText);
+  --md-error: var(--sys-error-light, Mark);
+  --md-on-error: var(--sys-on_error-light, MarkText);
+  --md-error-container: var(--sys-error_container-light, Mark);
+  --md-on-error-container: var(--sys-on_error_container-light, MarkText);
+  --md-inverse-surface: var(--sys-inverse_surface-light, CanvasText);
+  --md-inverse-on-surface: var(--sys-inverse_on_surface-light, Canvas);
+  --md-inverse-primary: var(--sys-inverse_primary-light, Highlight);
+  --md-scrim: var(--sys-scrim-light, CanvasText);
 }
 
 .dark {
-  --background: hsl(0, 0%, 0%);
-  --foreground: hsl(180, 20%, 98%);
-  --card: hsl(0, 0%, 4%);
-  --card-foreground: hsl(180, 20%, 98%);
-  --popover: hsl(0, 0%, 4%);
-  --popover-foreground: hsl(180, 20%, 98%);
-  --primary: hsl(177, 100%, 19%);
-  --primary-foreground: hsl(166, 77%, 97%);
-  --secondary: hsl(0, 0%, 10%);
-  --secondary-foreground: hsl(180, 0%, 98%);
-  --muted: hsl(0, 0%, 8%);
-  --muted-foreground: hsl(192, 8%, 64%);
-  --accent: hsl(193, 12%, 15%);
-  --accent-foreground: hsl(180, 20%, 98%);
-  --destructive: hsl(359, 100%, 70%);
-  --border: rgba(255, 255, 255, 0.1);
-  --input: rgba(255, 255, 255, 0.15);
-  --ring: hsl(191, 9%, 44%);
-  --primary-vivid: hsl(174, 100%, 37%);
-  --primary-vivid-fg: hsl(179, 92%, 10%);
-  --pack-add: hsl(145, 60%, 55%);
-  --pack-del: hsl(0, 80%, 66%);
+  --md-surface: var(--sys-surface-dark, Canvas);
+  --md-surface-container: var(--sys-surface_container-dark, ButtonFace);
+  --md-surface-container-low: var(--sys-surface_container_low-dark, Canvas);
+  --md-surface-container-high: var(--sys-surface_container_high-dark, ButtonFace);
+  --md-surface-container-highest: var(--sys-surface_container_highest-dark, ButtonFace);
+  --md-surface-variant: var(--sys-surface_variant-dark, ButtonFace);
+  --md-on-surface: var(--sys-on_surface-dark, CanvasText);
+  --md-on-surface-variant: var(--sys-on_surface_variant-dark, GrayText);
+  --md-outline: var(--sys-outline-dark, GrayText);
+  --md-outline-variant: var(--sys-outline_variant-dark, GrayText);
+  --md-primary: var(--sys-primary-dark, Highlight);
+  --md-on-primary: var(--sys-on_primary-dark, HighlightText);
+  --md-primary-container: var(--sys-primary_container-dark, ButtonFace);
+  --md-on-primary-container: var(--sys-on_primary_container-dark, ButtonText);
+  --md-secondary: var(--sys-secondary-dark, Highlight);
+  --md-on-secondary: var(--sys-on_secondary-dark, HighlightText);
+  --md-secondary-container: var(--sys-secondary_container-dark, ButtonFace);
+  --md-on-secondary-container: var(--sys-on_secondary_container-dark, ButtonText);
+  --md-tertiary: var(--sys-tertiary-dark, LinkText);
+  --md-on-tertiary: var(--sys-on_tertiary-dark, Canvas);
+  --md-tertiary-container: var(--sys-tertiary_container-dark, ButtonFace);
+  --md-on-tertiary-container: var(--sys-on_tertiary_container-dark, ButtonText);
+  --md-error: var(--sys-error-dark, Mark);
+  --md-on-error: var(--sys-on_error-dark, MarkText);
+  --md-error-container: var(--sys-error_container-dark, Mark);
+  --md-on-error-container: var(--sys-on_error_container-dark, MarkText);
+  --md-inverse-surface: var(--sys-inverse_surface-dark, CanvasText);
+  --md-inverse-on-surface: var(--sys-inverse_on_surface-dark, Canvas);
+  --md-inverse-primary: var(--sys-inverse_primary-dark, Highlight);
+  --md-scrim: var(--sys-scrim-dark, CanvasText);
+}
+
+/* shadcn tokens and the Thor Assistant drawing tokens, all from the roles.
+   Like Material 3 and Settings: the window is the surface role, a list card or
+   a menu is surface_container, a pressed row surface_container_high, a
+   separator outline_variant, a section title and the selected tab primary. */
+:root,
+.dark {
+  --background: var(--md-surface);
+  --foreground: var(--md-on-surface);
+  --card: var(--md-surface-container);
+  --card-foreground: var(--md-on-surface);
+  --popover: var(--md-surface-container);
+  --popover-foreground: var(--md-on-surface);
+  --primary: var(--md-primary);
+  --primary-foreground: var(--md-on-primary);
+  --primary-container: var(--md-primary-container);
+  --on-primary-container: var(--md-on-primary-container);
+  --secondary: var(--md-secondary-container);
+  --secondary-foreground: var(--md-on-secondary-container);
+  --muted: var(--md-surface-container);
+  --muted-foreground: var(--md-on-surface-variant);
+  --accent: var(--md-surface-container-highest);
+  --accent-foreground: var(--md-on-surface);
+  --destructive: var(--md-error);
+  --destructive-foreground: var(--md-on-error);
+  --border: var(--md-outline-variant);
+  --input: var(--md-outline-variant);
+  --ring: var(--md-primary);
+  /* Material 3: 12 dp cards and menus, 28 dp sheets. */
+  --radius: 0.75rem;
+  --primary-vivid: var(--md-primary);
+  /* Diff lines of the config packs are semantic (kept / replaced / added): the
+     error role for a replaced line, the tertiary role for an added one. */
+  --pack-add: var(--md-tertiary);
+  --pack-del: var(--md-error);
+  /* Pad identity on the mapping overlay: system roles, one per button family. */
+  --pad-a: var(--md-primary);
+  --pad-b: var(--md-secondary);
+  --pad-x: var(--md-tertiary);
+  --pad-y: var(--md-error);
+  --pad-l1: var(--md-primary);
+  --pad-l2: var(--md-tertiary);
+  --pad-l3: var(--md-outline);
+  --pad-dpad: var(--md-on-surface-variant);
+  --pad-ls: var(--md-primary);
+  --pad-rs: var(--md-secondary);
+  /* Keyboard and mouse drawings. */
+  --kb-key: var(--md-surface-container-high);
+  --kb-key-border: var(--md-outline-variant);
+  --kb-key-text: var(--md-on-surface-variant);
+  --kb-key-bound: var(--md-primary);
+  --kb-key-bound-text: var(--md-on-primary);
+  --kb-key-armed: var(--md-primary-container);
+  --kb-key-armed-text: var(--md-on-primary-container);
+  --kb-key-armed-border: var(--md-primary);
+  --kb-shell: var(--md-surface-container);
+  --kb-text: var(--md-on-surface);
+  /* Fixed brand marks of the controller glyphs; they never follow the wallpaper. */
+  --nintendo-red: #c0392b;
+  --xbox-green: #27ae60;
+  /* Rings of the Hardware tab. */
+  --chart-cpu: var(--md-primary);
+  --chart-gpu: var(--md-secondary);
+  --chart-ram: var(--md-tertiary);
+  --chart-power: var(--md-error);
 }
 
 @theme inline {
@@ -63,6 +152,9 @@
   --font-heading: 'Geist Mono Variable', monospace;
   --font-mono: 'Geist Mono Variable', monospace;
   --color-primary-vivid: var(--primary-vivid);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-pack-add: var(--pack-add);
   --color-pack-del: var(--pack-del);
   --color-ring: var(--ring);

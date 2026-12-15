@@ -60,6 +60,20 @@ final class ConfigPacks {
     private static final int ICON_PX = 64;
     private static final String[] PALETTES = {"system_accent1", "system_neutral1", "system_neutral2"};
     private static final int[] TONES = {0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000};
+    // The framework only exposes 13 tones per palette, while Material 3 roles use
+    // tones such as 98, 94, 12, 6, 30, 80; those tone resources do not exist.
+    // The role resources (system_<role>_light / _dark) do, and they already carry
+    // the right tone, so the UI reads the roles and falls back to the tones.
+    private static final String[] ROLES = {
+        "surface", "surface_container_low", "surface_container", "surface_container_high",
+        "surface_container_highest", "surface_variant", "on_surface", "on_surface_variant",
+        "outline", "outline_variant", "primary", "on_primary", "primary_container",
+        "on_primary_container", "secondary", "on_secondary", "secondary_container",
+        "on_secondary_container", "tertiary", "on_tertiary", "tertiary_container",
+        "on_tertiary_container", "error", "on_error", "error_container",
+        "on_error_container", "inverse_surface", "inverse_on_surface", "inverse_primary",
+        "scrim", "surface_tint"
+    };
 
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -520,7 +534,8 @@ final class ConfigPacks {
         return pack.icon;
     }
 
-    /** The system (Material You) palette as {"system_accent1":{"200":"#rrggbb",...},...}. */
+    /** The system (Material You) palette as
+     *  {"system_accent1":{"200":"#rrggbb",...},...,"roles":{"surface":{"light":"#rrggbb","dark":"#rrggbb"},...}}. */
     String paletteJson() {
         StringBuilder out = new StringBuilder("{");
         boolean firstPalette = true;
@@ -539,7 +554,23 @@ final class ConfigPacks {
             }
             out.append('}');
         }
+        out.append(",\"roles\":{");
+        boolean firstRole = true;
+        for (String role : ROLES) {
+            int light = context.getResources().getIdentifier("system_" + role + "_light", "color", "android");
+            int dark = context.getResources().getIdentifier("system_" + role + "_dark", "color", "android");
+            if (light == 0 || dark == 0) continue;
+            if (!firstRole) out.append(',');
+            firstRole = false;
+            out.append(quote(role)).append(":{\"light\":").append(quote(colorHex(light)))
+               .append(",\"dark\":").append(quote(colorHex(dark))).append('}');
+        }
+        out.append('}');
         return out.append('}').toString();
+    }
+
+    private String colorHex(int res) {
+        return String.format("#%06x", context.getColor(res) & 0xFFFFFF);
     }
 
     private static int changes(Pack pack) {

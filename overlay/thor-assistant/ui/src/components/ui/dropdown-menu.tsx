@@ -11,7 +11,7 @@ function DropdownMenuTrigger({ className, ...props }: MenuPrimitive.Trigger.Prop
     <MenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
       className={cn(
-        'inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-border bg-transparent px-2 text-xs font-mono text-foreground/70 outline-none transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
+        'inline-flex h-12 shrink-0 items-center gap-1 rounded-full border border-border bg-transparent px-3 text-sm font-mono text-foreground/70 outline-none transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
         className,
       )}
       {...props}
@@ -31,7 +31,7 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            'min-w-[8rem] overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg',
+            'min-w-[8rem] overflow-hidden rounded-2xl border border-border bg-popover p-1 text-popover-foreground shadow-lg',
             'data-[starting-style]:opacity-0 data-[starting-style]:scale-95',
             'data-[ending-style]:opacity-0 data-[ending-style]:scale-95',
             'transition-[opacity,transform] duration-150',
@@ -49,7 +49,7 @@ function DropdownMenuItem({ className, ...props }: MenuPrimitive.Item.Props) {
     <MenuPrimitive.Item
       data-slot="dropdown-menu-item"
       className={cn(
-        'relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none transition-colors',
+        'relative flex min-h-12 cursor-pointer select-none items-center gap-2 rounded-lg px-3 py-2 text-base outline-none transition-colors',
         'hover:bg-accent hover:text-accent-foreground',
         'data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground',
         'disabled:pointer-events-none disabled:opacity-50',
