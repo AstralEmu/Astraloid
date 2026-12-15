@@ -205,10 +205,13 @@ export const MOUSE_AXES = [
   { id: 'mwd', label: 'Wheel ↓', rel: 8, sens: -200, dead: 1, mode: 'm' },
 ]
 
-// One key is a Material 3 touch target: 48 dp. On the top screen, 1 CSS px = 1 dp
-// (960 dp wide), so the whole 15-unit keyboard fits inside the popup.
-const UNIT = 48
-const GAP = 3
+// Touch targets: a key is 48 dp TALL on both panels, the Material minimum, and
+// 40 dp wide. 19 columns of 48 dp need 1056 dp and the mapping popup has 928: a
+// square key cannot fit without a scrollbar, so the key takes the proportion of
+// a system keyboard (Gboard keys are narrower than tall) and the drawing is fitted
+// to the room left rather than clipped (FitBox in App.tsx, console 156ea02).
+const UNIT = 40
+const GAP = 2
 const ROW_H = 48
 const ROW_GAP = 4
 
@@ -237,9 +240,13 @@ function Row({
             {k.gapBefore ? <div style={{ width: k.gapBefore * UNIT }} /> : null}
             <button
               onClick={() => onPick(id)}
-              className="rounded-lg font-mono text-sm leading-none border transition-colors overflow-hidden"
+              className="rounded-lg font-mono text-sm leading-none border transition-colors whitespace-nowrap"
               style={{
-                width: (k.w ?? 1) * UNIT,
+                /* A label never gets cut: the key is at least its share of the row
+                   and grows when its text needs more room. */
+                minWidth: (k.w ?? 1) * UNIT,
+                paddingLeft: 6,
+                paddingRight: 6,
                 height: '100%',
                 background: src
                   ? 'var(--kb-key-bound)'
@@ -326,7 +333,7 @@ export function MouseView({
   // Upper (y=8..105): left/right buttons + scroll wheel overlaid at centre
   // Lower (y=108..178): digital ← ↑ → / ↓ buttons
   return (
-    <svg width="200" height={KBD_HEIGHT} viewBox="0 0 200 185" preserveAspectRatio="none">
+    <svg width="100%" height="100%" viewBox="0 0 200 185" preserveAspectRatio="xMidYMid meet">
       <defs>
         <clipPath id="mc">
           <rect x="25" y="8" width="150" height="170" rx="65" />

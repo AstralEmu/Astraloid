@@ -119,7 +119,7 @@ export default function ConfigPacksView() {
       <div className="flex h-full flex-col gap-3 overflow-hidden p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-xl font-semibold text-foreground">{detail.id}</p>
+            <p className="truncate text-lg font-semibold text-foreground">{detail.id}</p>
             <p className="text-sm font-mono text-muted-foreground">
               {detail.version} ({detail.tag})
             </p>
@@ -151,7 +151,7 @@ export default function ConfigPacksView() {
         </div>
         <div className="flex-1 overflow-y-auto">
           {detail.files.length === 0 && (
-            <p className="text-lg text-muted-foreground">{t('pack.empty')}</p>
+            <p className="text-base text-muted-foreground">{t('pack.empty')}</p>
           )}
           {detail.files.map((file) => (
             <div key={file.dest} className="mb-3 rounded-2xl border border-border bg-card p-4">
@@ -198,7 +198,8 @@ export default function ConfigPacksView() {
   return (
     <div className="flex h-full flex-col gap-2 overflow-hidden p-2">
       <div className="flex items-center justify-between gap-3">
-        <p className="truncate text-2xl font-semibold text-foreground">{t('pack.title')}</p>
+        {/* Settings: a screen title is 22 sp, a list row title 16 sp. */}
+        <p className="truncate text-xl font-semibold text-foreground">{t('pack.title')}</p>
         <div className="flex shrink-0 items-center gap-3">
           <Button
             size="sm"
@@ -234,8 +235,11 @@ export default function ConfigPacksView() {
           </Button>
         </div>
       </div>
-      <div className="flex flex-1 flex-col divide-y divide-border overflow-y-auto rounded-2xl bg-card">
-        {list.length === 0 && <p className="text-lg text-muted-foreground">{t('pack.empty')}</p>}
+      {/* Settings groups its rows in one rounded card, 2 dp of the window between them. */}
+      <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
+        {list.length === 0 && (
+          <p className="px-3 py-4 text-base text-muted-foreground">{t('pack.empty')}</p>
+        )}
         {ordered.map((pack) => {
           const busy = pack.state === 'checking'
           const label = pack.label || pack.id
@@ -251,8 +255,10 @@ export default function ConfigPacksView() {
                   : undefined
               }
               className={
-                'flex h-14 w-full shrink-0 items-center gap-3 px-3 text-left text-base transition-colors active:brightness-90 disabled:opacity-60 ' +
-                (pack.linked ? 'bg-secondary text-secondary-foreground' : 'text-card-foreground')
+                'flex h-14 w-full shrink-0 items-center gap-3 px-3 text-left text-base first:rounded-t-[var(--radius)] last:rounded-b-[var(--radius)] transition-colors active:brightness-90 disabled:opacity-60 ' +
+                (pack.linked
+                  ? 'bg-secondary text-secondary-foreground'
+                  : 'bg-card text-card-foreground')
               }
             >
               {label &&

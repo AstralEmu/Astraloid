@@ -440,8 +440,14 @@ for want in 'getSystemPalette' 'roles' '--sys-' 'applyColorScheme' 'initSystemTh
     has "$pal" "$want" 'lib/palette.ts'
 done
 has "$app/ui/src/main.tsx" 'initSystemTheme()' 'main.tsx (palette applied at the root)'
-for want in '--background: var(--md-surface);' '--card: var(--md-surface-container);' \
-    '--popover: var(--md-surface-container);' '--primary: var(--md-primary);' \
+# Measured on the console (2026-12-15), Settings on the top panel: its window
+# is the surface_container role, its list cards and tiles the surface_bright
+# role, its search field surface_container_lowest; the roles are the ones this
+# app resolves itself (DevTools palette of the same WebView).
+for want in '--background: var(--md-surface-container);' '--card: var(--md-surface-bright);' \
+    '--popover: var(--md-surface-container-high);' '--primary: var(--md-primary);' \
+    '--md-surface-bright: var(--sys-surface_bright-dark, Canvas);' \
+    '--md-surface-container-lowest: var(--sys-surface_container_lowest-light, Canvas);' \
     '--secondary: var(--md-secondary-container);' '--border: var(--md-outline-variant);' \
     '--sys-surface-light' '--sys-surface-dark' '--sys-primary-dark'; do
     has "$css" "$want" 'index.css (system role token)'
@@ -451,9 +457,25 @@ for screen in "$ui" "$mk"; do
         die "$screen writes a colour instead of a system token"
     fi
 done
+# index.css binds the shadcn and drawing tokens to the system roles: a literal
+# there would keep one screen of the app off the palette.
+if grep -nE '#[0-9a-fA-F]{3,8}|hsl\(' "$css"; then
+    die 'index.css writes a colour instead of a system role'
+fi
+has "$css" '--glyph-nintendo: var(--md-primary);' 'index.css (controller glyph from the primary role)'
+has "$css" '--glyph-xbox: var(--md-tertiary);' 'index.css (controller glyph from the tertiary role)'
 has "$mk" 'var(--kb-key)' 'mapping-keys.tsx (keyboard from the system roles)'
 has "$mk" 'var(--kb-key-bound)' 'mapping-keys.tsx (bound key from the system roles)'
-has "$mk" 'const UNIT = 48' 'mapping-keys.tsx (48 dp keys)'
+# The keyboard keys are touch targets too: 48 dp tall like every other control.
+# 19 columns of 48 dp need 1056 dp and the popup has 928, so a key is 40 dp wide
+# (the proportion of a system keyboard) and the drawing is fitted to the room
+# left instead of being clipped at the popup edge.
+has "$mk" 'const UNIT = 40' 'mapping-keys.tsx (40 dp wide keys)'
+has "$mk" 'const ROW_H = 48' 'mapping-keys.tsx (48 dp tall keys)'
+has "$ui" 'function FitBox' 'App.tsx (the drawings are fitted, not clipped)'
+has "$app/ui/src/components/ui/slider.tsx" 'relative flex min-h-12 w-full' 'slider.tsx (48 dp slider)'
+has "$pack_src/ConfigPacks.java" '"surface", "surface_bright", "surface_dim"' \
+    'ConfigPacks (the surface roles Settings uses)'
 has "$ui" '--chart-cpu' 'App.tsx (rings from the system roles)'
 has "$ui" 'applyColorScheme(mode)' 'App.tsx (the Theme control repaints the tokens)'
 # 48 dp in the shared primitives and on every tab, 56 dp rows.
@@ -463,7 +485,49 @@ has "$app/ui/src/components/ui/toggle.tsx" "'h-12 min-w-12 px-4 has-data" 'toggl
 has "$app/ui/src/components/ui/tabs.tsx" 'group-data-horizontal/tabs:h-12' 'tabs.tsx (48 dp tab)'
 has "$app/ui/src/components/ui/tabs.tsx" 'after:h-[3px]' 'tabs.tsx (Material 3 indicator)'
 has "$ui" 'className="h-12 p-0 gap-1 w-full justify-start bg-transparent"' 'App.tsx (48 dp tab bar)'
-has "$ui" 'overflow-y-auto p-4 pt-2' 'App.tsx (every tab scrolls)'
+# Typography: Settings draws with the platform face (Roboto, reached through
+# system-ui); the bundled Outfit and Geist Mono made every screen read as a web
+# page next to Settings (owner, console 156ea02). The three families resolve to
+# the system stack and no font package is imported.
+lacks "$css" '@fontsource' 'index.css (no bundled web font)'
+for want in '--font-sans: system-ui' '--font-heading: system-ui' '--font-mono: system-ui'; do
+    has "$css" "$want" 'index.css (platform typography)'
+done
+# A group header is plain text in Settings ("Applications ouvertes recemment",
+# measured on the console): no icon, 14 sp, medium, on-surface-variant.
+python3 - "$ui" <<'PY'
+import re, sys
+
+src = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r'function SectionTitle\((.*?)\)\s*\{(.*?)\n\}', src, re.S)
+assert m, "SectionTitle is missing"
+assert "icon" not in m.group(1), "the group header takes an icon"
+body = m.group(2)
+assert "HugeiconsIcon" not in body, "the group header draws an icon"
+assert "text-sm" in body and "font-medium" in body, "the group header is not 14 sp medium"
+assert "text-muted-foreground" in body, "the group header is not in the on-surface-variant role"
+PY
+# A Material 3 primary tab carries a 24 dp icon on its 48 dp tab.
+python3 - "$ui" <<'PY'
+import re, sys
+
+src = open(sys.argv[1], encoding="utf-8").read()
+m = re.search(r'<TabsList[^>]*>(.*?)</TabsList>', src, re.S)
+assert m, "the tab bar is missing"
+icons = m.group(1).count("size={24}")
+assert icons == 3, "the tab icons are not 24 dp (%d found)" % icons
+PY
+# Every tab scrolls instead of clipping: the content of a tab is taller than the
+# panel at 48 dp targets, so the three panels carry overflow-y-auto.
+python3 - "$ui" <<'PY'
+import re, sys
+
+src = open(sys.argv[1], encoding="utf-8").read()
+for tab in ("hw", "ctrl"):
+    m = re.search(r'TabsContent value="%s" className="([^"]*)"' % tab, src)
+    assert m, "the %s tab is missing" % tab
+    assert "overflow-y-auto" in m.group(1), "the %s tab does not scroll" % tab
+PY
 # The Java side resolves the Material roles, not only the 13 reference tones.
 has "$pack_src/ConfigPacks.java" '"system_" + role + "_light"' 'ConfigPacks (light role colours)'
 has "$pack_src/ConfigPacks.java" '"system_" + role + "_dark"' 'ConfigPacks (dark role colours)'
