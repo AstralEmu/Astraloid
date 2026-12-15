@@ -503,6 +503,7 @@ for want in \
     'type thor_sysfs_hwmon, fs_type, sysfs_type;' \
     'r_dir_file(thor_assistant_app, thor_sysfs_hwmon)' \
     'app_domain(thor_assistant_app)' \
+    'net_domain(thor_assistant_app)' \
     'rw_dir_file(thor_assistant_app, thor_sysfs_backlight)' \
     'rw_dir_file(thor_assistant_app, thor_sysfs_fan)' \
     'vendor_sysfs_ayn_leds_type' \

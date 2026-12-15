@@ -13,6 +13,12 @@ type thor_assistant_app, domain, coredomain;
 
 app_domain(thor_assistant_app)
 
+# Network: app_domain() does not include it (untrusted_app takes it separately). Without
+# it the resolver socket is refused (ROM 3d022dc, logcat: avc denied { create } on
+# udp_socket, then SecurityException "missing INTERNET permission?" although INTERNET is
+# granted). The config packs download over HTTPS: the digest of every pack is checked.
+net_domain(thor_assistant_app)
+
 # GPU load and clock: granted by vendor/astraloid_gpu.te.
 typeattribute thor_assistant_app thor_gpu_reader;
 
