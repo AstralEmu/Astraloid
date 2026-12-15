@@ -73,4 +73,27 @@ for values in ("values", "values-fr"):
             raise SystemExit(f"recents: {values}/strings.xml: {name} is not a resource")
 PY
 fi
+# A card of the other panel is black without a fresh snapshot (tk-f6a3bf): the app open there is
+# visible, the system holds no stored snapshot of it and the live tile covers the default
+# display only. Both thumbnail loaders of TaskThumbnailCache must fall back to a taken snapshot.
+snap=$root/overlay/branding/launcher/recents-other-panel-snapshot.patch
+shas() { grep -Fq -- "$1" "$snap" || die "$2"; }
+[ -f "$snap" ] || die 'the other panel snapshot patch is missing'
+[ "$(tail -c 1 "$snap" | wc -l)" = 1 ] || die 'the snapshot patch has no final newline'
+shas 'activityManagerWrapper.takeTaskThumbnail(task.key.id, lowResolution)' \
+    'a task of the other panel keeps no snapshot'
+shas 'task.key.displayId == Display.DEFAULT_DISPLAY' 'the default display would be snapshotted too'
+[ "$(grep -c '^+ *val thumbnailData = loadThumbnail(task, lowResolution)$' "$snap")" = 2 ] \
+    || die 'both thumbnail loaders must use the fallback'
+if grep -qE '^\+.*([Dd]isplayId(\(\))?) *[=!]= *[0-9]' "$snap"; then
+    die 'no display id may be written in the snapshot patch'
+fi
+if [ -e "$launcher/.git" ]; then
+    cache=quickstep/src/com/android/quickstep/TaskThumbnailCache.kt
+    snapdir=$tmp/snap
+    git init -q "$snapdir"
+    mkdir -p "$snapdir/$(dirname "$cache")"
+    git -C "$launcher" show "HEAD:$cache" >"$snapdir/$cache"
+    git -C "$snapdir" apply "$snap" || die 'the snapshot patch no longer applies to the synced tree'
+fi
 echo 'recents: ok'
