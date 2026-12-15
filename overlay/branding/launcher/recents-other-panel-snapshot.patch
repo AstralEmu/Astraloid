@@ -1,0 +1,49 @@
+--- a/quickstep/src/com/android/quickstep/TaskThumbnailCache.kt
++++ b/quickstep/src/com/android/quickstep/TaskThumbnailCache.kt
+@@ -17,6 +17,7 @@
+ 
+ import android.content.Context
+ import android.content.res.Resources
++import android.view.Display
+ import androidx.annotation.VisibleForTesting
+ import androidx.annotation.WorkerThread
+ import com.android.launcher3.Flags.enableLowResThumbnailPreloading
+@@ -131,7 +132,7 @@
+ 
+         return withContext(backgroundDispatcher) {
+             // Get thumbnail from system
+-            val thumbnailData = activityManagerWrapper.getTaskThumbnail(task.key.id, lowResolution)
++            val thumbnailData = loadThumbnail(task, lowResolution)
+ 
+             // Avoid an async timing issue that a low res entry replaces an existing high
+             // res entry in high res enabled state, so we check before putting it to cache
+@@ -196,7 +197,7 @@
+         return withContext(backgroundDispatcher) {
+             // Get thumbnail from system
+             val lowResolution = sanitizedRequestResolution != HIGH_RES
+-            val thumbnailData = activityManagerWrapper.getTaskThumbnail(task.key.id, lowResolution)
++            val thumbnailData = loadThumbnail(task, lowResolution)
+ 
+             cache.put(task.key, thumbnailData)
+             return@withContext thumbnailData
+@@ -204,6 +205,20 @@
+     }
+ 
+     /**
++     * The thumbnail the system stored for `task`. An app that is open on a panel other than the
++     * default one is visible, so the system has no stored snapshot of it yet and the live tile
++     * only covers the default display: take a fresh snapshot, or the card stays black.
++     */
++    @WorkerThread
++    private fun loadThumbnail(task: Task, lowResolution: Boolean): ThumbnailData {
++        val stored = activityManagerWrapper.getTaskThumbnail(task.key.id, lowResolution)
++        if (stored.thumbnail != null || task.key.displayId == Display.DEFAULT_DISPLAY) {
++            return stored
++        }
++        return activityManagerWrapper.takeTaskThumbnail(task.key.id, lowResolution)
++    }
++
++    /**
+      * Asynchronously fetches the thumbnail for the given `task` defaulting to low resolution.
+      *
+      * @param callback The callback to receive the task after its data has been populated.
