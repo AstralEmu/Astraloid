@@ -898,9 +898,10 @@ prefs=$apps/prefs
 has "$frag" 'obtainium-prefs' "overlay/apps/product.mk"
 has "$frag" 'astraloid-obtainium-prefs' "overlay/apps/product.mk"
 
-# Config packs (tk-98547f): the mirror list is data installed by the product and
-# read by Thor Assistant; one "<id> <owner/repo> <asset-pattern>" line per pack,
-# no URL, version or checksum.
+# Config packs (tk-99f2e6): the mirror list is data installed by the product and
+# read by Thor Assistant; one "<owner/repo>" line per mirror and nothing else: no
+# pack id, asset name, URL, version or checksum (a pack is a release asset named
+# <package id>.zip, detected for each installed app).
 has "$frag" 'config-packs-sources' "overlay/apps/product.mk"
 has "$bp" 'name: "config-packs-sources"' "Android.bp (config pack sources)"
 has "$bp" 'sub_dir: "astraloid"' "Android.bp (config pack sources path)"
@@ -910,22 +911,16 @@ import re
 import sys
 
 lines = [l.strip() for l in open(sys.argv[1], encoding="utf-8")]
-packs = [l for l in lines if l and not l.startswith("#")]
-if not packs:
-    raise SystemExit("config-packs.sources names no pack")
-for line in packs:
-    fields = line.split()
-    if len(fields) != 3:
-        raise SystemExit("not <id> <owner/repo> <asset-pattern>: " + line)
-    pid, repo, pattern = fields
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", pid):
-        raise SystemExit("bad pack id: " + pid)
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*", repo):
-        raise SystemExit("bad repository: " + repo)
-    if not pattern.endswith(".zip") or "{tag}" not in pattern:
-        raise SystemExit("the asset pattern must name a {tag}.zip: " + pattern)
-    if "://" in line:
-        raise SystemExit("a URL has no place in the sources file: " + line)
+mirrors = [l for l in lines if l and not l.startswith("#")]
+if not mirrors:
+    raise SystemExit("config-packs.sources names no mirror")
+for line in mirrors:
+    if len(line.split()) != 1:
+        raise SystemExit("not a lone <owner/repo>, a pack id or an asset name is listed: " + line)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*", line):
+        raise SystemExit("bad repository: " + line)
+    if "://" in line or ".zip" in line:
+        raise SystemExit("a URL or an asset has no place in the sources file: " + line)
 PY
 for want in 'user media_rw' 'group media_rw package_info' 'capabilities SETUID SETGID' \
     '/product/etc/obtainium/obtainium-prefs.xml' 'dev.imranr.obtainium' \

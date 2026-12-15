@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-// Config pack screen (tk-98547f): the list of packs of the ROM, and the
+// Config pack screen (tk-98547f, tk-99f2e6): the packs detected for the installed apps (the pack id is the Android package id), and the
 // read-only report of the three-way merge. Each file shows how many of the
 // user's lines the merge kept, how many lines the pack updated and how many it
 // added; no line is chosen by hand and there is no per-line prompt. The two
@@ -25,7 +25,6 @@ type PackFile = {
 type PackStatus = {
   id: string
   repo: string
-  app: string
   version: string
   tag: string
   state: string
@@ -36,7 +35,6 @@ type PackStatus = {
 
 type PackDetail = {
   id: string
-  app: string
   version: string
   tag: string
   state: string
@@ -114,7 +112,7 @@ export default function ConfigPacksView() {
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-foreground">{detail.id}</p>
             <p className="text-xs font-mono text-muted-foreground">
-              {detail.app} {detail.version}
+              {detail.version} ({detail.tag})
             </p>
           </div>
           <div className="flex shrink-0 gap-1">
@@ -211,7 +209,7 @@ export default function ConfigPacksView() {
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-foreground">{pack.id}</p>
               <p className="truncate text-xs font-mono text-muted-foreground">
-                {pack.app} {pack.version}
+                {pack.version} {pack.tag && `(${pack.tag})`}
               </p>
               <p className="text-xs text-foreground">
                 {tState(pack.state)}

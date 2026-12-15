@@ -3,6 +3,7 @@ package com.thor.assistant;
 
 import android.content.Context;
 import android.content.pm.LauncherApps;
+import android.content.pm.PackageManager;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,8 +24,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Config packs on the device (tk-98547f): resolves the mirror releases named by
- * config-packs.sources, merges every pack file with what is on disk, keeps the
+ * Config packs on the device (tk-98547f, tk-99f2e6): reads the releases of the
+ * mirrors named by config-packs.sources, detects a pack for every installed app
+ * (an asset named <package id>.zip, taken from the newest release holding it),
+ * merges every pack file with what is on disk, keeps the
  * base snapshot of what the previous pack actually applied, and records what it did.
  * The network, the merge and the file logic live in PackClient, PackMerge,
  * PackApply and PackStore, which the host tests exercise; this class only wires
@@ -52,12 +55,16 @@ final class ConfigPacks {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final PackStore store;
     private final Map<String, Pack> packs = new LinkedHashMap<>();
+    private final List<PackSources.Source> sources = new ArrayList<>();
+    private final Map<String, String> mirrorErrors = new LinkedHashMap<>();
     private String sourcesError = "";
     private boolean loading;
     private String forcePackage;
     private LauncherApps.Callback callback;
 
     static final class Pack {
+        /** The Android package id: the asset name, pack.json "pack" and "app". */
+        final String id;
         final PackSources.Source source;
         String state = "idle";
         String error = "";
@@ -68,9 +75,11 @@ final class ConfigPacks {
         /** What the merge did or would do, per destination. */
         final Map<String, PackApply.Result> report = new LinkedHashMap<>();
 
-        Pack(PackSources.Source source) { this.source = source; }
+        Pack(String id, PackSources.Source source) {
+            this.id = id;
+            this.source = source;
+        }
 
-        String app() { return manifest == null ? "" : manifest.app; }
         String version() { return manifest == null ? "" : manifest.version; }
     }
 
@@ -82,13 +91,11 @@ final class ConfigPacks {
         loadSources();
     }
 
-    /** Reads the pack list once; a broken file fails every pack loudly instead of guessing. */
+    /** Reads the mirror list once; a broken file fails loudly instead of guessing. */
     private synchronized void loadSources() {
         try {
             List<String> lines = Files.readAllLines(new File(SOURCES).toPath(), StandardCharsets.UTF_8);
-            for (PackSources.Source source : PackSources.parse(lines)) {
-                packs.put(source.id, new Pack(source));
-            }
+            sources.addAll(PackSources.parse(lines));
         } catch (IOException | PackSources.Invalid e) {
             sourcesError = SOURCES + ": " + e.getMessage();
             Log.w(TAG, sourcesError);
@@ -100,7 +107,10 @@ final class ConfigPacks {
         if (launcher != null) {
             callback = new LauncherApps.Callback() {
                 @Override
-                public void onPackageRemoved(String pkg, UserHandle user) { }
+                public void onPackageRemoved(String pkg, UserHandle user) {
+                    // An app that is gone has no pack to offer.
+                    synchronized (ConfigPacks.this) { packs.remove(pkg); }
+                }
 
                 @Override
                 public void onPackageAdded(String pkg, UserHandle user) {
@@ -146,7 +156,7 @@ final class ConfigPacks {
     /** Re-checks after an install: a pack targeting the package is adopted even at a seen tag. */
     private synchronized boolean refresh(String installed) {
         if (loading) return false;
-        if (packs.isEmpty()) return false;
+        if (sources.isEmpty()) return false;
         loading = true;
         forcePackage = installed;
         for (Pack pack : packs.values()) pack.state = "checking";
@@ -154,45 +164,71 @@ final class ConfigPacks {
         return true;
     }
 
+    private boolean installed(String pkg) {
+        try {
+            context.getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     private void loadAll() {
         String installed;
         synchronized (this) { installed = forcePackage; }
         PackClient client = new PackClient(API, new PackClient.HttpsTransport());
         synchronized (this) {
-            for (Pack pack : packs.values()) {
+            Map<String, Pack> next = new LinkedHashMap<>();
+            mirrorErrors.clear();
+            for (PackSources.Source source : sources) {
+                List<PackClient.Entry> offered;
                 try {
-                    PackClient.Release release = client.latest(pack.source);
-                    pack.tag = release.tag;
-                    String seen = store.seen(pack.source.id);
-                    boolean seenTag = seen != null && !PackClient.newer(release.tag, seen);
-                    // A pack the freshly installed app belongs to is adopted again
-                    // so its settings land right after the install, even when the
-                    // release tag did not move; apps.tsv remembers the package.
-                    boolean forInstall = installed != null
-                        && (installed.equals(pack.app())
-                            || installed.equals(store.packApp(pack.source.id)));
-                    if (seenTag && !forInstall) {
-                        pack.state = "uptodate";
-                        continue;
-                    }
-                    byte[] archive = client.fetch(release);
-                    PackArchive.Content content = PackArchive.read(archive);
-                    if (!content.manifest.id.equals(pack.source.id)) {
-                        throw new PackClient.Invalid("the pack calls itself " + content.manifest.id
-                            + ", not " + pack.source.id);
-                    }
-                    adopt(pack, content);
-                } catch (IOException | PackClient.Invalid | PackArchive.Invalid
-                        | PackStore.Invalid e) {
-                    pack.error = e.getMessage();
-                    pack.state = "error";
-                    Log.w(TAG, pack.source.id + ": " + e.getMessage());
+                    offered = client.catalog(source).available(this::installed);
+                } catch (IOException | PackClient.Invalid e) {
+                    mirrorErrors.put(source.repo, e.getMessage());
+                    Log.w(TAG, source.repo + ": " + e.getMessage());
+                    continue;
+                }
+                for (PackClient.Entry entry : offered) {
+                    // The first mirror listed that holds a package provides it.
+                    if (next.containsKey(entry.pkg)) continue;
+                    Pack pack = packs.get(entry.pkg);
+                    if (pack == null) pack = new Pack(entry.pkg, source);
+                    next.put(entry.pkg, pack);
+                    load(client, pack, entry, installed);
                 }
             }
+            packs.clear();
+            packs.putAll(next);
         }
         main.post(() -> {
             synchronized (ConfigPacks.this) { loading = false; }
         });
+    }
+
+    private void load(PackClient client, Pack pack, PackClient.Entry entry, String installed) {
+        try {
+            pack.tag = entry.tag;
+            String seen = store.seen(pack.id);
+            boolean seenTag = seen != null && !PackClient.newer(entry.tag, seen);
+            // The pack of a freshly installed app is adopted again so its
+            // settings land right after the install, even at a seen tag.
+            boolean forInstall = pack.id.equals(installed);
+            if (seenTag && !forInstall) {
+                pack.state = "uptodate";
+                return;
+            }
+            PackClient.Release release = client.release(entry);
+            byte[] archive = client.fetch(release);
+            PackArchive.Content content = PackArchive.read(archive);
+            content.manifest.requirePackage(pack.id);
+            adopt(pack, content);
+        } catch (IOException | PackClient.Invalid | PackArchive.Invalid | PackStore.Invalid
+                | PackManifest.Invalid e) {
+            pack.error = e.getMessage();
+            pack.state = "error";
+            Log.w(TAG, pack.id + ": " + e.getMessage());
+        }
     }
 
     /** Merges the pack with the files on disk, applying it at once when auto-apply is on. */
@@ -202,9 +238,8 @@ final class ConfigPacks {
         pack.files = content.files;
         boolean auto = autoApply();
         applyPlan(pack, content.files, auto);
-        store.recordApp(pack.source.id, content.manifest.app);
         if (auto) {
-            store.markSeen(pack.source.id, pack.tag);
+            store.markSeen(pack.id, pack.tag);
             pack.state = "applied";
             pack.files = null;
         } else {
@@ -220,7 +255,7 @@ final class ConfigPacks {
      */
     private void applyPlan(Pack pack, Map<String, byte[]> files, boolean write)
             throws IOException, PackStore.Invalid, PackArchive.Invalid {
-        String id = pack.source.id;
+        String id = pack.id;
         Map<String, PackStore.Applied> applied = store.applied(id);
         Set<String> declared = new HashSet<>();
         Map<String, PackApply.Result> planned = new LinkedHashMap<>();
@@ -290,7 +325,6 @@ final class ConfigPacks {
         if (pack == null || pack.manifest == null || pack.files == null) return false;
         try {
             applyPlan(pack, pack.files, true);
-            store.recordApp(id, pack.manifest.app);
             store.markSeen(id, pack.tag);
             pack.state = "applied";
             pack.error = "";
@@ -327,9 +361,8 @@ final class ConfigPacks {
         for (Pack pack : packs.values()) {
             if (!first) out.append(',');
             first = false;
-            out.append("{\"id\":").append(quote(pack.source.id))
+            out.append("{\"id\":").append(quote(pack.id))
                .append(",\"repo\":").append(quote(pack.source.repo))
-               .append(",\"app\":").append(quote(pack.app()))
                .append(",\"version\":").append(quote(pack.version()))
                .append(",\"tag\":").append(quote(pack.tag))
                .append(",\"state\":").append(quote(pack.state))
@@ -338,10 +371,19 @@ final class ConfigPacks {
                .append(",\"changes\":").append(changes(pack))
                .append('}');
         }
-        out.append(']');
-        if (!sourcesError.isEmpty() && packs.isEmpty()) {
-            return "[{\"id\":\"\",\"state\":\"error\",\"error\":" + quote(sourcesError) + "}]";
+        for (Map.Entry<String, String> failed : mirrorErrors.entrySet()) {
+            if (!first) out.append(',');
+            first = false;
+            out.append("{\"id\":\"\",\"repo\":").append(quote(failed.getKey()))
+               .append(",\"state\":\"error\",\"error\":").append(quote(failed.getValue()))
+               .append('}');
         }
+        if (!sourcesError.isEmpty()) {
+            if (!first) out.append(',');
+            out.append("{\"id\":\"\",\"state\":\"error\",\"error\":")
+               .append(quote(sourcesError)).append('}');
+        }
+        out.append(']');
         return out.toString();
     }
 
@@ -360,8 +402,7 @@ final class ConfigPacks {
         Pack pack = packs.get(id);
         if (pack == null) return "{\"error\":" + quote("unknown pack " + id) + "}";
         StringBuilder out = new StringBuilder();
-        out.append("{\"id\":").append(quote(pack.source.id))
-           .append(",\"app\":").append(quote(pack.app()))
+        out.append("{\"id\":").append(quote(pack.id))
            .append(",\"version\":").append(quote(pack.version()))
            .append(",\"tag\":").append(quote(pack.tag))
            .append(",\"state\":").append(quote(pack.state))

@@ -7,7 +7,7 @@ const en = {
   'pack.tab': 'Packs',
   'pack.title': 'Config packs',
   'pack.intro': 'Settings an app receives from a pack. Lines you changed are never overwritten.',
-  'pack.empty': 'No pack configured.',
+  'pack.empty': 'No pack for the installed apps.',
   'pack.check': 'Check again',
   'pack.checking': 'Checking the releases...',
   'pack.open': 'Review',
@@ -49,7 +49,7 @@ const fr: Record<Key, string> = {
   'pack.title': 'Packs de configuration',
   'pack.intro':
     "R\u00e9glages qu'une application re\u00e7oit d'un pack. Les lignes que vous avez modifi\u00e9es ne sont jamais \u00e9cras\u00e9es.",
-  'pack.empty': 'Aucun pack configur\u00e9.',
+  'pack.empty': "Aucun pack pour les applications install\u00e9es.",
   'pack.check': 'V\u00e9rifier \u00e0 nouveau',
   'pack.checking': 'V\u00e9rification des versions...',
   'pack.open': 'Voir',
