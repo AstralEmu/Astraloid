@@ -105,9 +105,11 @@ declare global {
       refreshConfigPacks(): boolean
       applyConfigPack(id: string): boolean
       denyConfigPack(id: string): boolean
+      downloadConfigPack(id: string): boolean
+      unlinkConfigPack(id: string): boolean
+      getSystemPalette(): string
       getConfigPackAuto(): boolean
       setConfigPackAuto(enabled: boolean): void
-      getLanguage(): string
     }
   }
 }

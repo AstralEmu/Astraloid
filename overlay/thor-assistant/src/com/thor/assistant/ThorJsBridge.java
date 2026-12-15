@@ -20,7 +20,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileReader;
 import java.nio.charset.StandardCharsets;
-import java.util.Locale;
 
 public class ThorJsBridge {
 
@@ -93,6 +92,22 @@ public class ThorJsBridge {
     }
 
     @JavascriptInterface
+    public boolean downloadConfigPack(String id) {
+        return configPacks != null && configPacks.download(id);
+    }
+
+    @JavascriptInterface
+    public boolean unlinkConfigPack(String id) {
+        return configPacks != null && configPacks.unlink(id);
+    }
+
+    /** System (Material You) colour tones, so the packs tab follows the wallpaper palette. */
+    @JavascriptInterface
+    public String getSystemPalette() {
+        return configPacks == null ? "{}" : configPacks.paletteJson();
+    }
+
+    @JavascriptInterface
     public boolean applyConfigPack(String id) {
         return configPacks != null && configPacks.apply(id);
     }
@@ -110,12 +125,6 @@ public class ThorJsBridge {
     @JavascriptInterface
     public void setConfigPackAuto(boolean enabled) {
         if (configPacks != null) configPacks.setAutoApply(enabled);
-    }
-
-    /** BCP-47 tag of the device locale, for the UI dictionary (fr/en). */
-    @JavascriptInterface
-    public String getLanguage() {
-        return Locale.getDefault().toLanguageTag();
     }
 
     // ── Hardware ─────────────────────────────────────────────────────────────

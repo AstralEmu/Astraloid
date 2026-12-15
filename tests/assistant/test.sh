@@ -378,6 +378,13 @@ has "$pack_src/PackClient.java" 'catch (RuntimeException e) {' 'PackClient (a re
 has "$app/AndroidManifest.xml" 'android.permission.QUERY_ALL_PACKAGES' 'manifest (installed app lookup)'
 lacks "$pack_src/ConfigPacks.java" 'source.id' 'ConfigPacks (no pack id from the sources file)'
 lacks "$pack_src/PackSources.java" 'assetPattern' 'PackSources (no asset pattern)'
+has "$pack_src/ConfigPacks.java" 'getApplicationIcon(pack.id)' 'ConfigPacks (real app icon)'
+has "$pack_src/ConfigPacks.java" 'info.loadLabel(pm)' 'ConfigPacks (app name)'
+has "$pack_src/ConfigPacks.java" 'synchronized boolean download(String id)' 'ConfigPacks (one pack at a time)'
+has "$pack_src/ConfigPacks.java" 'if (!isLinked(pack.id)) {' 'ConfigPacks (a pack not downloaded is never fetched by auto update)'
+has "$js" 'downloadConfigPack' 'ThorJsBridge (download)'
+has "$js" 'unlinkConfigPack' 'ThorJsBridge (unlink)'
+has "$js" 'getSystemPalette' 'ThorJsBridge (system colours)'
 has "$pack_src/ConfigPacks.java" 'registerCallback(callback)' 'ConfigPacks (install callback)'
 has "$pack_src/ConfigPacks.java" 'onPackageAdded' 'ConfigPacks (auto-apply on install)'
 # The merge keeps three versions per file: base (what the last pack applied,
@@ -398,7 +405,9 @@ i18n=$app/ui/src/lib/i18n.ts
 for want in \
     "t('pack.applyAll')" "t('pack.denyAll')" "t('pack.kept')" "t('pack.updated')" \
     "t('pack.added')" "t('pack.limit')" 'text-pack-del' 'text-pack-add' \
-    'applyConfigPack(' 'denyConfigPack(' 'aria-label=' 'tFile(file.status)'; do
+    'applyConfigPack(' 'denyConfigPack(' 'aria-label=' 'tFile(file.status)' \
+    'downloadConfigPack(' 'unlinkConfigPack(' 'setConfigPackAuto(' 'refreshConfigPacks(' \
+    'getSystemPalette' 'UnlinkIcon' 'Download01Icon' 'RefreshIcon' 'pack.linked' 'pack.icon' 'h-9'; do
     has "$view" "$want" 'config-packs.tsx'
 done
 lacks "$view" 'setConfigPackHunk' 'config-packs.tsx (no per-line choice)'
@@ -411,15 +420,31 @@ has "$app/ui/src/index.css" '--color-pack-add: var(--pack-add);' 'index.css (the
 has "$app/ui/src/index.css" '--color-pack-del: var(--pack-del);' 'index.css (theme token)'
 has "$i18n" "'pack.applyAll':" 'i18n (English key)'
 has "$i18n" "'pack.file.large':" 'i18n (too-large outcome)'
-has "$i18n" 'Tout appliquer' 'i18n (French)'
+# The packs UI is English only: no French dictionary, no language switch, no
+# accented character and no French word in a string of the packs UI.
+lacks "$i18n" 'french' 'i18n (no French dictionary)'
+lacks "$i18n" 'getLanguage' 'i18n (no language switch)'
+lacks "$js" 'getLanguage' 'ThorJsBridge (no language switch)'
+lacks "$app/ui/src/App.tsx" 'getLanguage' 'App.tsx (no language switch)'
+lacks "$view" 'Checkbox' 'config-packs.tsx (Auto is a button, not a checkbox row)'
 python3 - "$i18n" "$view" <<'PY'
-import sys
+import re, sys
+french = re.compile(
+    r"\b(le|la|les|des|du|une|un|pour|avec|sans|dans|aucun|aucune|tout|tous|toutes|"
+    r"appliquer|appliqu\w*|refuser|fermer|voir|valider|annuler|fichiers?|conserv\w*|"
+    r"paquets?|configurations? de|mises?|ajout\w*|supprim\w*|retir\w*|v\w*rifi\w*|"
+    r"modifi\w*|erreur|echec|attente|disponible|telecharg\w*|actualiser)\b",
+    re.I)
 for path in sys.argv[1:]:
-    data = open(path, 'rb').read()
-    try:
-        data.decode('ascii')
-    except UnicodeDecodeError:
-        raise SystemExit(path + ': accented characters must use \\uXXXX escapes')
+    text = open(path, 'rb').read().decode('utf-8')
+    if any(ord(c) > 127 for c in text):
+        raise SystemExit(path + ': non-ASCII character (the packs UI is English only)')
+    for number, line in enumerate(text.splitlines(), 1):
+        for literal in re.findall(r"'([^'\n]*)'|`([^`\n]*)`", line):
+            for part in literal:
+                hit = french.search(part)
+                if hit:
+                    raise SystemExit('%s:%d: French word "%s" in the packs UI' % (path, number, hit.group(0)))
 PY
 
 # The docs state the format, the conflict choice and the v1 limit.

@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: MPL-2.0
-// Config pack screen (tk-98547f, tk-99f2e6): the packs detected for the installed apps (the pack id is the Android package id), and the
-// read-only report of the three-way merge. Each file shows how many of the
-// user's lines the merge kept, how many lines the pack updated and how many it
-// added; no line is chosen by hand and there is no per-line prompt. The two
-// icon-only buttons at the top right apply or deny the whole pack. Colours come
-// from the theme tokens --pack-del (lines the pack rewrote) and --pack-add
-// (lines it added), so light and dark both work.
+// Config pack tab (tk-98547f, tk-99f2e6, tk-e94ce2): one compact row per app that
+// has a pack (the pack id is the Android package id): app icon, name and an
+// action icon. A downloaded (linked) pack sits on top with the unlink icon, the
+// others show the download icon. Auto updates only the downloaded packs. A
+// linked pack waiting for review opens the read-only report of the three-way
+// merge, per file: lines kept, updated, added; no line is chosen by hand.
+// Colours come from the Material You palette of the system, with the theme
+// tokens of index.css as the fallback.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { Cancel01Icon, CheckmarkCircle02Icon } from '@hugeicons/core-free-icons'
+import {
+  Cancel01Icon,
+  CheckmarkCircle02Icon,
+  Download01Icon,
+  RefreshIcon,
+  UnlinkIcon,
+} from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { t, tFile, tState } from '@/lib/i18n'
+import { t, tFile } from '@/lib/i18n'
 
 type PackFile = {
   dest: string
@@ -28,6 +34,9 @@ type PackStatus = {
   version: string
   tag: string
   state: string
+  linked: boolean
+  label: string
+  icon: string
   error: string
   files: number
   changes: number
@@ -44,6 +53,59 @@ type PackDetail = {
 }
 
 const bridge = () => window.ThorBridge
+
+// Material You tones handed over by the app (system accent and neutral
+// palettes), turned into CSS variables. Without the bridge the theme tokens
+// of index.css apply through the var() fallbacks.
+type Palette = Record<string, Record<string, string>>
+
+function readPalette(): Palette {
+  try {
+    return JSON.parse(bridge()?.getSystemPalette?.() ?? '{}') as Palette
+  } catch {
+    return {}
+  }
+}
+
+function usePalette(): CSSProperties {
+  const [palette] = useState(readPalette)
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
+  useEffect(() => {
+    const root = document.documentElement
+    const observer = new MutationObserver(() => setDark(root.classList.contains('dark')))
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] })
+    return () => observer.disconnect()
+  }, [])
+  const tone = (name: string, n: number) => palette[`system_${name}`]?.[String(n)]
+  const pick = dark
+    ? {
+        row: tone('neutral1', 800),
+        text: tone('neutral1', 100),
+        muted: tone('neutral2', 300),
+        accent: tone('accent1', 200),
+        onAccent: tone('accent1', 900),
+        linked: tone('accent1', 700),
+        onLinked: tone('accent1', 100),
+      }
+    : {
+        row: tone('neutral1', 100),
+        text: tone('neutral1', 900),
+        muted: tone('neutral2', 700),
+        accent: tone('accent1', 600),
+        onAccent: tone('accent1', 0),
+        linked: tone('accent1', 200),
+        onLinked: tone('accent1', 900),
+      }
+  const vars: Record<string, string> = {}
+  if (pick.row) vars['--pack-row'] = pick.row
+  if (pick.text) vars['--pack-text'] = pick.text
+  if (pick.muted) vars['--pack-muted'] = pick.muted
+  if (pick.accent) vars['--pack-accent'] = pick.accent
+  if (pick.onAccent) vars['--pack-on-accent'] = pick.onAccent
+  if (pick.linked) vars['--pack-linked'] = pick.linked
+  if (pick.onLinked) vars['--pack-on-linked'] = pick.onLinked
+  return vars as CSSProperties
+}
 
 function readStatus(): PackStatus[] {
   try {
@@ -65,6 +127,7 @@ export default function ConfigPacksView() {
   const [list, setList] = useState<PackStatus[]>(readStatus)
   const [open, setOpen] = useState<string | null>(null)
   const [detail, setDetail] = useState<PackDetail | null>(null)
+  const palette = usePalette()
   const [auto, setAuto] = useState(() => bridge()?.getConfigPackAuto() ?? true)
 
   const load = useCallback(() => {
@@ -169,70 +232,112 @@ export default function ConfigPacksView() {
   }
 
   const checking = list.some((p) => p.state === 'checking')
+  const ordered = [...list].sort((a, b) => Number(b.linked) - Number(a.linked))
+
+  const tap = (pack: PackStatus) => {
+    if (!pack.id || pack.state === 'checking') return
+    if (!pack.linked) bridge()?.downloadConfigPack(pack.id)
+    else if (pack.state === 'pending') show(pack.id)
+    else bridge()?.unlinkConfigPack(pack.id)
+    setList(readStatus())
+  }
+
   return (
-    <div className="flex h-full flex-col gap-2 overflow-hidden p-3">
+    <div className="flex h-full flex-col gap-2 overflow-hidden p-2" style={palette}>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-foreground">{t('pack.title')}</p>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={checking}
-          onClick={() => {
-            bridge()?.refreshConfigPacks()
-            setList(readStatus())
-          }}
-        >
-          {checking ? t('pack.checking') : t('pack.check')}
-        </Button>
-      </div>
-      <p className="text-xs text-muted-foreground">{t('pack.intro')}</p>
-      <label className="flex items-center gap-2 text-xs text-foreground">
-        <Checkbox
-          checked={auto}
-          onCheckedChange={(checked: boolean) => {
-            setAuto(checked)
-            bridge()?.setConfigPackAuto(checked)
-          }}
-        />
-        <span>
-          {t('pack.auto')}
-          <span className="block text-[10px] text-muted-foreground">{t('pack.autoHint')}</span>
-        </span>
-      </label>
-      <div className="flex-1 overflow-y-auto">
-        {list.length === 0 && <p className="text-xs text-muted-foreground">{t('pack.empty')}</p>}
-        {list.map((pack) => (
-          <div
-            key={pack.id || pack.error}
-            className="mb-2 flex items-center justify-between gap-2 rounded-md border border-border p-2"
+        <p className="truncate text-sm font-semibold text-foreground">{t('pack.title')}</p>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            size="sm"
+            className={
+              auto
+                ? 'rounded-full bg-[var(--pack-accent,var(--primary))] text-[var(--pack-on-accent,var(--primary-foreground))] hover:bg-[var(--pack-accent,var(--primary))]'
+                : 'rounded-full bg-[var(--pack-row,var(--muted))] text-[var(--pack-muted,var(--muted-foreground))] hover:bg-[var(--pack-row,var(--muted))]'
+            }
+            aria-pressed={auto}
+            aria-label={t('pack.auto')}
+            title={t('pack.auto')}
+            onClick={() => {
+              setAuto(!auto)
+              bridge()?.setConfigPackAuto(!auto)
+            }}
           >
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-foreground">{pack.id}</p>
-              <p className="truncate text-xs font-mono text-muted-foreground">
-                {pack.version} {pack.tag && `(${pack.tag})`}
-              </p>
-              <p className="text-xs text-foreground">
-                {tState(pack.state)}
-                {pack.changes > 0 && ` - ${pack.changes} ${t('pack.changes')}`}
-              </p>
-              {pack.error && (
-                <p className="break-all text-xs text-destructive" role="alert">
-                  {pack.error}
-                </p>
-              )}
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={pack.state === 'error' || pack.state === 'checking'}
-              onClick={() => show(pack.id)}
-            >
-              {t('pack.open')}
-            </Button>
-          </div>
-        ))}
+            {t('pack.auto')}
+            <HugeiconsIcon icon={Download01Icon} size={14} color="currentColor" />
+          </Button>
+          <Button
+            size="icon-sm"
+            className="rounded-full bg-[var(--pack-accent,var(--primary))] text-[var(--pack-on-accent,var(--primary-foreground))] hover:bg-[var(--pack-accent,var(--primary))]"
+            aria-label={t('pack.refresh')}
+            title={t('pack.refresh')}
+            disabled={checking}
+            onClick={() => {
+              bridge()?.refreshConfigPacks()
+              setList(readStatus())
+            }}
+          >
+            <HugeiconsIcon icon={RefreshIcon} size={16} color="currentColor" />
+          </Button>
+        </div>
       </div>
-      <p className="text-[10px] text-muted-foreground">{t('pack.limit')}</p>
+      <div className="flex flex-1 flex-col gap-1 overflow-y-auto">
+        {list.length === 0 && <p className="text-xs text-muted-foreground">{t('pack.empty')}</p>}
+        {ordered.map((pack) => {
+          const busy = pack.state === 'checking'
+          const label = pack.label || pack.id
+          return (
+            <button
+              key={pack.id || pack.error}
+              type="button"
+              disabled={busy || !pack.id}
+              onClick={() => tap(pack)}
+              aria-label={`${label}: ${pack.linked ? t('pack.unlink') : t('pack.download')}`}
+              className={
+                'flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2 text-left text-sm transition-colors active:brightness-90 disabled:opacity-60 ' +
+                (pack.linked
+                  ? 'bg-[var(--pack-linked,var(--accent))] text-[var(--pack-on-linked,var(--accent-foreground))]'
+                  : 'bg-[var(--pack-row,var(--muted))] text-[var(--pack-text,var(--foreground))]')
+              }
+            >
+              {pack.icon ? (
+                <img
+                  src={`data:image/png;base64,${pack.icon}`}
+                  alt=""
+                  className="size-6 shrink-0 rounded-md"
+                />
+              ) : (
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[var(--pack-accent,var(--primary))] text-xs font-semibold text-[var(--pack-on-accent,var(--primary-foreground))]">
+                  {label.slice(0, 1).toUpperCase()}
+                </span>
+              )}
+              <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+              {pack.error && (
+                <span className="max-w-[40%] truncate text-xs text-destructive" role="alert">
+                  {pack.error}
+                </span>
+              )}
+              {pack.state === 'pending' && (
+                <span className="rounded-full bg-[var(--pack-accent,var(--primary))] px-2 text-xs text-[var(--pack-on-accent,var(--primary-foreground))]">
+                  {t('pack.review')}
+                </span>
+              )}
+              <span
+                className={
+                  pack.linked
+                    ? 'text-[var(--pack-accent,var(--primary))]'
+                    : 'text-[var(--pack-muted,var(--muted-foreground))]'
+                }
+              >
+                <HugeiconsIcon
+                  icon={pack.linked ? UnlinkIcon : Download01Icon}
+                  size={18}
+                  color="currentColor"
+                />
+              </span>
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }
