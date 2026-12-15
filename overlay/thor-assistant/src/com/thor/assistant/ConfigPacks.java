@@ -160,7 +160,7 @@ final class ConfigPacks {
         loading = true;
         forcePackage = installed;
         for (Pack pack : packs.values()) pack.state = "checking";
-        worker.execute(this::loadAll);
+        worker.execute(this::runLoad);
         return true;
     }
 
@@ -170,6 +170,19 @@ final class ConfigPacks {
             return true;
         } catch (PackageManager.NameNotFoundException e) {
             return false;
+        }
+    }
+
+    /** The loader thread never dies: whatever goes wrong is logged and the check ends. */
+    private void runLoad() {
+        try {
+            loadAll();
+        } catch (RuntimeException e) {
+            Log.e(TAG, "pack check failed", e);
+        } finally {
+            main.post(() -> {
+                synchronized (ConfigPacks.this) { loading = false; }
+            });
         }
     }
 
@@ -184,8 +197,8 @@ final class ConfigPacks {
                 List<PackClient.Entry> offered;
                 try {
                     offered = client.catalog(source).available(this::installed);
-                } catch (IOException | PackClient.Invalid e) {
-                    mirrorErrors.put(source.repo, e.getMessage());
+                } catch (IOException | PackClient.Invalid | RuntimeException e) {
+                    mirrorErrors.put(source.repo, String.valueOf(e.getMessage()));
                     Log.w(TAG, source.repo + ": " + e.getMessage());
                     continue;
                 }
@@ -201,9 +214,6 @@ final class ConfigPacks {
             packs.clear();
             packs.putAll(next);
         }
-        main.post(() -> {
-            synchronized (ConfigPacks.this) { loading = false; }
-        });
     }
 
     private void load(PackClient client, Pack pack, PackClient.Entry entry, String installed) {
@@ -224,8 +234,8 @@ final class ConfigPacks {
             content.manifest.requirePackage(pack.id);
             adopt(pack, content);
         } catch (IOException | PackClient.Invalid | PackArchive.Invalid | PackStore.Invalid
-                | PackManifest.Invalid e) {
-            pack.error = e.getMessage();
+                | PackManifest.Invalid | RuntimeException e) {
+            pack.error = String.valueOf(e.getMessage());
             pack.state = "error";
             Log.w(TAG, pack.id + ": " + e.getMessage());
         }
@@ -330,8 +340,8 @@ final class ConfigPacks {
             pack.error = "";
             pack.files = null;
             return true;
-        } catch (IOException | PackStore.Invalid | PackArchive.Invalid e) {
-            pack.error = e.getMessage();
+        } catch (IOException | PackStore.Invalid | PackArchive.Invalid | RuntimeException e) {
+            pack.error = String.valueOf(e.getMessage());
             pack.state = "error";
             Log.w(TAG, id + ": " + e.getMessage());
             return false;
@@ -344,8 +354,8 @@ final class ConfigPacks {
         if (pack == null) return false;
         try {
             store.markSeen(id, pack.tag);
-        } catch (IOException e) {
-            pack.error = e.getMessage();
+        } catch (IOException | RuntimeException e) {
+            pack.error = String.valueOf(e.getMessage());
             pack.state = "error";
             return false;
         }

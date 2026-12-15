@@ -119,6 +119,20 @@ final class PackClient {
         this.transport = transport;
     }
 
+    /**
+     * One transport call. The platform can refuse the network with an unchecked
+     * exception (a SecurityException for a missing INTERNET permission or an
+     * SELinux denial): it becomes a refused pack, never an exception that ends
+     * the loader thread and the app with it.
+     */
+    private byte[] bytes(String url, long maxBytes) throws IOException, Invalid {
+        try {
+            return transport.get(url, maxBytes);
+        } catch (RuntimeException e) {
+            throw new Invalid("cannot reach " + url + ": " + e.getMessage());
+        }
+    }
+
     /** The package id an asset named "&lt;package id&gt;.zip" configures, or null for any other asset. */
     static String packageOf(Object assetName) {
         if (!(assetName instanceof String)) return null;
@@ -141,7 +155,7 @@ final class PackClient {
                 + "&page=" + page;
             Object document;
             try {
-                document = Json.parse(new String(transport.get(url, MAX_ANSWER), StandardCharsets.UTF_8));
+                document = Json.parse(new String(bytes(url, MAX_ANSWER), StandardCharsets.UTF_8));
             } catch (Json.Invalid e) {
                 throw new Invalid("cannot read " + url + ": " + e.getMessage());
             }
@@ -215,7 +229,7 @@ final class PackClient {
                 if (!(address instanceof String) || ((String) address).isEmpty()) {
                     throw new Invalid("checksum asset " + candidateName + " has no download URL");
                 }
-                byte[] body = transport.get((String) address, MAX_CHECKSUM);
+                byte[] body = bytes((String) address, MAX_CHECKSUM);
                 String[] fields = new String(body, StandardCharsets.UTF_8).trim().split("\\s+");
                 if (fields.length == 0 || !SHA256.matcher(fields[0].toLowerCase()).matches()) {
                     throw new Invalid("checksum asset " + candidateName + " holds no SHA-256");
@@ -238,7 +252,7 @@ final class PackClient {
 
     /** Downloads the release asset and checks its SHA-256 before returning it. */
     byte[] fetch(Release release) throws IOException, Invalid {
-        byte[] archive = transport.get(release.url, MAX_ARCHIVE);
+        byte[] archive = bytes(release.url, MAX_ARCHIVE);
         String actual = sha256(archive);
         if (!actual.equals(release.sha256)) {
             throw new Invalid("checksum mismatch for " + release.asset + ": expected "
