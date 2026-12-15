@@ -291,7 +291,11 @@ export default function ConfigPacksView() {
               type="button"
               disabled={busy || !pack.id}
               onClick={() => tap(pack)}
-              aria-label={`${label}: ${pack.linked ? t('pack.unlink') : t('pack.download')}`}
+              aria-label={
+                pack.id
+                  ? `${label}: ${pack.linked ? t('pack.unlink') : t('pack.download')}`
+                  : undefined
+              }
               className={
                 'flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2 text-left text-sm transition-colors active:brightness-90 disabled:opacity-60 ' +
                 (pack.linked
@@ -299,17 +303,18 @@ export default function ConfigPacksView() {
                   : 'bg-[var(--pack-row,var(--muted))] text-[var(--pack-text,var(--foreground))]')
               }
             >
-              {pack.icon ? (
-                <img
-                  src={`data:image/png;base64,${pack.icon}`}
-                  alt=""
-                  className="size-6 shrink-0 rounded-md"
-                />
-              ) : (
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[var(--pack-accent,var(--primary))] text-xs font-semibold text-[var(--pack-on-accent,var(--primary-foreground))]">
-                  {label.slice(0, 1).toUpperCase()}
-                </span>
-              )}
+              {label &&
+                (pack.icon ? (
+                  <img
+                    src={`data:image/png;base64,${pack.icon}`}
+                    alt=""
+                    className="size-6 shrink-0 rounded-md"
+                  />
+                ) : (
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[var(--pack-accent,var(--primary))] text-xs font-semibold text-[var(--pack-on-accent,var(--primary-foreground))]">
+                    {label.slice(0, 1).toUpperCase()}
+                  </span>
+                ))}
               <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
               {pack.error && (
                 <span className="max-w-[40%] truncate text-xs text-destructive" role="alert">
@@ -321,19 +326,21 @@ export default function ConfigPacksView() {
                   {t('pack.review')}
                 </span>
               )}
-              <span
-                className={
-                  pack.linked
-                    ? 'text-[var(--pack-accent,var(--primary))]'
-                    : 'text-[var(--pack-muted,var(--muted-foreground))]'
-                }
-              >
-                <HugeiconsIcon
-                  icon={pack.linked ? UnlinkIcon : Download01Icon}
-                  size={18}
-                  color="currentColor"
-                />
-              </span>
+              {pack.id && (
+                <span
+                  className={
+                    pack.linked
+                      ? 'text-[var(--pack-accent,var(--primary))]'
+                      : 'text-[var(--pack-muted,var(--muted-foreground))]'
+                  }
+                >
+                  <HugeiconsIcon
+                    icon={pack.linked ? UnlinkIcon : Download01Icon}
+                    size={18}
+                    color="currentColor"
+                  />
+                </span>
+              )}
             </button>
           )
         })}

@@ -742,6 +742,40 @@ try {
 }
 JS
 ( cd "$tmp/ui" && node status-bar.test.mjs ) || die 'the panel content collides with the status bar'
+# A row that names no app (a mirror that cannot be read) carries only its
+# error: no empty icon tile and no action icon that would do nothing.
+cat > "$tmp/ui/packs-rows.test.mjs" <<'JS'
+import assert from 'node:assert/strict'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { createServer } from 'vite'
+
+// usePalette reads the theme class and the bridge at render time.
+globalThis.document = { documentElement: { classList: { contains: () => true } } }
+const packs = [
+  { id: '', repo: '', version: '', tag: '', state: 'error', linked: false, label: '', icon: '', error: 'mirror not found', files: 0, changes: 0 },
+  { id: 'com.example.app', repo: '', version: '1', tag: 'v1', state: 'idle', linked: false, label: 'Example', icon: '', error: '', files: 1, changes: 0 },
+]
+globalThis.window = {
+  ThorBridge: {
+    getSystemPalette: () => '{}',
+    getConfigPacks: () => JSON.stringify(packs),
+    getConfigPack: () => 'null',
+    getConfigPackAuto: () => true,
+  },
+}
+const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+try {
+  const { default: ConfigPacksView } = await server.ssrLoadModule('/src/components/config-packs.tsx')
+  const html = renderToStaticMarkup(createElement(ConfigPacksView))
+  assert.match(html, /mirror not found/, 'the error is shown on its own row')
+  const tiles = html.match(/class="flex size-6 /g) ?? []
+  assert.equal(tiles.length, 1, 'only a row that names an app gets an icon tile')
+} finally {
+  await server.close()
+}
+JS
+( cd "$tmp/ui" && node packs-rows.test.mjs ) || die 'an app-less row renders a blank icon tile'
 # The inset is measured on the window, never assumed, and follows the bar.
 for want in 'setOnApplyWindowInsetsListener' 'WindowInsets.Type.statusBars()' \
     'bridge.setStatusBarInset(' 'statusBarInset' 'getDisplayMetrics().density'; do
