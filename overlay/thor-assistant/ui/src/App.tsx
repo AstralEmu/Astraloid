@@ -23,6 +23,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Slider } from '@/components/ui/slider'
+import { applyColorScheme, cssColor, useColorScheme } from './lib/palette'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -121,12 +122,6 @@ const TRIGGER_REV: Record<string, number> = { arrow: 0, normal: 2 }
 const THEME_MAP: Record<number, string> = { 0: 'system', 1: 'dark', 2: 'light' }
 const THEME_REV: Record<string, number> = { system: 0, dark: 1, light: 2 }
 
-const C_TEAL = 'hsl(174, 100%, 37%)'
-const C_BLUE = 'hsl(209, 100%, 45%)'
-const C_VIOLET = 'hsl(263, 100%, 68%)'
-const C_AMBER = 'hsl(36, 100%, 50%)'
-const C_TRACK = 'rgba(0,0,0,0)'
-
 // Raw panel size in pixels, read from the Display through the bridge. The
 // overlay covers the panel, so CSS coordinates scale linearly to it.
 let panelCache: { w: number; h: number } | null = null
@@ -151,39 +146,39 @@ type ButtonDef = {
 // prettier-ignore
 const BUTTON_DEFS: ButtonDef[] = [
   // Face
-  { id: 'a',   label: 'A',   type: 1, code: 304, mode: 'h', color: '#22c55e' },
-  { id: 'b',   label: 'B',   type: 1, code: 305, mode: 'h', color: '#ef4444' },
-  { id: 'x',   label: 'X',   type: 1, code: 306, mode: 'h', color: '#3b82f6' },
-  { id: 'y',   label: 'Y',   type: 1, code: 307, mode: 'h', color: '#eab308' },
+  { id: 'a',   label: 'A',   type: 1, code: 304, mode: 'h', color: 'var(--pad-a)' },
+  { id: 'b',   label: 'B',   type: 1, code: 305, mode: 'h', color: 'var(--pad-b)' },
+  { id: 'x',   label: 'X',   type: 1, code: 306, mode: 'h', color: 'var(--pad-x)' },
+  { id: 'y',   label: 'Y',   type: 1, code: 307, mode: 'h', color: 'var(--pad-y)' },
   // Shoulders
-  { id: 'l1',  label: 'L1',  type: 1, code: 308, mode: 'h', color: '#a855f7' },
-  { id: 'r1',  label: 'R1',  type: 1, code: 309, mode: 'h', color: '#a855f7' },
-  { id: 'l2',  label: 'L2',  type: 1, code: 310, mode: 'h', color: '#f97316' },
-  { id: 'r2',  label: 'R2',  type: 1, code: 311, mode: 'h', color: '#f97316' },
+  { id: 'l1',  label: 'L1',  type: 1, code: 308, mode: 'h', color: 'var(--pad-l1)' },
+  { id: 'r1',  label: 'R1',  type: 1, code: 309, mode: 'h', color: 'var(--pad-l1)' },
+  { id: 'l2',  label: 'L2',  type: 1, code: 310, mode: 'h', color: 'var(--pad-l2)' },
+  { id: 'r2',  label: 'R2',  type: 1, code: 311, mode: 'h', color: 'var(--pad-l2)' },
   // Stick clicks
-  { id: 'l3',  label: 'L3',  type: 1, code: 317, mode: 'h', color: '#64748b' },
-  { id: 'r3',  label: 'R3',  type: 1, code: 318, mode: 'h', color: '#64748b' },
+  { id: 'l3',  label: 'L3',  type: 1, code: 317, mode: 'h', color: 'var(--pad-l3)' },
+  { id: 'r3',  label: 'R3',  type: 1, code: 318, mode: 'h', color: 'var(--pad-l3)' },
   // Menu
-  { id: 'sel', label: '-',   type: 1, code: 314, mode: 'h', color: '#64748b' },
-  { id: 'sta', label: '+',   type: 1, code: 315, mode: 'h', color: '#64748b' },
+  { id: 'sel', label: '-',   type: 1, code: 314, mode: 'h', color: 'var(--pad-l3)' },
+  { id: 'sta', label: '+',   type: 1, code: 315, mode: 'h', color: 'var(--pad-l3)' },
   // D-pad
-  { id: 'du',  label: 'D↑',  type: 3, code: 17,  mode: 'n', color: '#94a3b8' },
-  { id: 'dd',  label: 'D↓',  type: 3, code: 17,  mode: 'p', color: '#94a3b8' },
-  { id: 'dl',  label: 'D←',  type: 3, code: 16,  mode: 'n', color: '#94a3b8' },
-  { id: 'dr',  label: 'D→',  type: 3, code: 16,  mode: 'p', color: '#94a3b8' },
+  { id: 'du',  label: 'D↑',  type: 3, code: 17,  mode: 'n', color: 'var(--pad-dpad)' },
+  { id: 'dd',  label: 'D↓',  type: 3, code: 17,  mode: 'p', color: 'var(--pad-dpad)' },
+  { id: 'dl',  label: 'D←',  type: 3, code: 16,  mode: 'n', color: 'var(--pad-dpad)' },
+  { id: 'dr',  label: 'D→',  type: 3, code: 16,  mode: 'p', color: 'var(--pad-dpad)' },
   // Left stick directions
-  { id: 'lsu', label: 'LS↑', type: 3, code:  1,  mode: 'n', color: '#22d3ee' },
-  { id: 'lsd', label: 'LS↓', type: 3, code:  1,  mode: 'p', color: '#22d3ee' },
-  { id: 'lsl', label: 'LS←', type: 3, code:  0,  mode: 'n', color: '#22d3ee' },
-  { id: 'lsr', label: 'LS→', type: 3, code:  0,  mode: 'p', color: '#22d3ee' },
+  { id: 'lsu', label: 'LS↑', type: 3, code:  1,  mode: 'n', color: 'var(--pad-ls)' },
+  { id: 'lsd', label: 'LS↓', type: 3, code:  1,  mode: 'p', color: 'var(--pad-ls)' },
+  { id: 'lsl', label: 'LS←', type: 3, code:  0,  mode: 'n', color: 'var(--pad-ls)' },
+  { id: 'lsr', label: 'LS→', type: 3, code:  0,  mode: 'p', color: 'var(--pad-ls)' },
   // Right stick directions
-  { id: 'rsu', label: 'RS↑', type: 3, code:  4,  mode: 'n', color: '#06b6d4' },
-  { id: 'rsd', label: 'RS↓', type: 3, code:  4,  mode: 'p', color: '#06b6d4' },
-  { id: 'rsl', label: 'RS←', type: 3, code:  3,  mode: 'n', color: '#06b6d4' },
-  { id: 'rsr', label: 'RS→', type: 3, code:  3,  mode: 'p', color: '#06b6d4' },
+  { id: 'rsu', label: 'RS↑', type: 3, code:  4,  mode: 'n', color: 'var(--pad-rs)' },
+  { id: 'rsd', label: 'RS↓', type: 3, code:  4,  mode: 'p', color: 'var(--pad-rs)' },
+  { id: 'rsl', label: 'RS←', type: 3, code:  3,  mode: 'n', color: 'var(--pad-rs)' },
+  { id: 'rsr', label: 'RS→', type: 3, code:  3,  mode: 'p', color: 'var(--pad-rs)' },
   // Touch-only: analog stick zone indicators (drawn as circles on the game screen)
-  { id: 'lsc', label: 'LS○', type: 3, code: -1,  mode: 's', color: '#22d3ee' },
-  { id: 'rsc', label: 'RS○', type: 3, code: -2,  mode: 's', color: '#06b6d4' },
+  { id: 'lsc', label: 'LS○', type: 3, code: -1,  mode: 's', color: 'var(--pad-ls)' },
+  { id: 'rsc', label: 'RS○', type: 3, code: -2,  mode: 's', color: 'var(--pad-rs)' },
 ]
 
 // Gamepad API index → button id (standard mapping)
@@ -849,9 +844,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   if (!ready) {
     return (
       <div className="w-screen h-screen flex items-center justify-center">
-        <span className="text-sm font-mono" style={{ color: 'rgba(255,255,255,0.6)' }}>
-          {pkg}
-        </span>
+        <span className="text-sm font-mono text-muted-foreground">{pkg}</span>
       </div>
     )
   }
@@ -884,8 +877,9 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 height: 90,
                 marginLeft: -45,
                 marginTop: -45,
-                border: `2px dashed ${def.color}bb`,
-                background: def.color + '18',
+                border: `2px dashed color-mix(in srgb, ${def.color} 73%, transparent)`,
+                background: `color-mix(in srgb, ${def.color} 9%, transparent)`,
+                color: def.color,
               }}
             >
               <div
@@ -893,13 +887,14 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   width: 28,
                   height: 28,
                   borderRadius: '50%',
-                  background: def.color + '99',
+                  background: `color-mix(in srgb, ${def.color} 60%, transparent)`,
+                  color: def.color,
                   border: `2px solid ${def.color}`,
                   marginBottom: 2,
                 }}
               />
               <span
-                className="text-white text-[9px] font-mono pointer-events-none"
+                className="text-[9px] font-mono pointer-events-none text-current"
                 style={{ color: def.color }}
               >
                 {def.label}
@@ -917,11 +912,12 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 height: 52,
                 marginLeft: -26,
                 marginTop: -26,
-                background: def.color + 'bb',
-                borderColor: 'rgba(255,255,255,0.85)',
+                background: `color-mix(in srgb, ${def.color} 73%, transparent)`,
+                borderColor: 'var(--md-on-surface)',
+                color: 'var(--md-on-surface)',
               }}
             >
-              <span className="text-white text-xs font-bold font-mono pointer-events-none">
+              <span className="text-xs font-bold font-mono pointer-events-none text-current">
                 {def.label}
               </span>
             </div>
@@ -932,8 +928,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       {renameTo !== null && (
         <form
           data-ui=""
-          className="absolute top-4 left-4 right-4 rounded-xl z-[70] flex gap-1.5 p-2"
-          style={{ background: 'hsl(220,13%,10%)', border: '1px solid hsl(220,10%,22%)' }}
+          className="absolute top-4 left-4 right-4 rounded-2xl z-[70] flex gap-2 p-2 bg-popover border border-border text-popover-foreground"
           onPointerDown={(e) => e.stopPropagation()}
           onSubmit={(e) => {
             e.preventDefault()
@@ -946,14 +941,12 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             maxLength={24}
             value={renameTo}
             onChange={(e) => setRenameTo(e.target.value)}
-            className="flex-1 min-w-0 h-8 rounded border bg-transparent px-2 text-sm font-mono text-white"
-            style={{ borderColor: 'hsl(220,10%,28%)' }}
+            className="flex-1 min-w-0 h-12 rounded-lg border border-border bg-transparent px-3 text-base font-mono text-foreground"
           />
           <button
             type="button"
             aria-label="Cancel rename"
-            className="size-8 shrink-0 rounded border text-xs"
-            style={{ borderColor: 'hsl(220,10%,28%)', color: 'hsl(220,10%,55%)' }}
+            className="size-12 shrink-0 rounded-full border border-border text-sm text-muted-foreground"
             onClick={() => setRenameTo(null)}
           >
             ✕
@@ -961,8 +954,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           <button
             type="submit"
             aria-label="Apply name"
-            className="size-8 shrink-0 rounded text-xs font-semibold"
-            style={{ background: C_TEAL, color: 'white' }}
+            className="size-12 shrink-0 rounded-full bg-primary text-sm font-semibold text-primary-foreground"
           >
             ✓
           </button>
@@ -973,16 +965,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       {!popupOpen && (
         <button
           data-ui=""
-          className="absolute bottom-4 right-4 w-12 h-12 rounded-full flex items-center justify-center z-[60]"
-          style={{
-            background: 'rgba(0,0,0,0.72)',
-            border: '1.5px solid rgba(255,255,255,0.25)',
-            boxShadow: '0 4px 16px rgba(0,0,0,0.5)',
-          }}
+          className="absolute bottom-4 right-4 size-12 rounded-full flex items-center justify-center z-[60] bg-popover border border-border text-popover-foreground shadow-lg"
           onPointerDown={(e) => e.stopPropagation()}
           onClick={() => setPopupOpen(true)}
         >
-          <span className="text-white text-lg leading-none">☰</span>
+          <span className="text-lg leading-none">☰</span>
         </button>
       )}
 
@@ -990,27 +977,17 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       {popupOpen && (
         <div
           data-ui=""
-          className="absolute bottom-4 left-4 right-4 rounded-xl z-50"
-          style={{
-            background: 'hsl(220,13%,10%)',
-            border: '1px solid hsl(220,10%,22%)',
-            boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
-          }}
+          className="absolute bottom-4 left-4 right-4 rounded-2xl z-50 bg-popover border border-border text-popover-foreground shadow-2xl"
           onPointerDown={(e) => e.stopPropagation()}
         >
           {/* ☰ toggle — embedded in bottom-right corner of popup */}
           <button
             data-ui=""
-            className="absolute bottom-3 right-3 w-10 h-10 rounded-full flex items-center justify-center z-[60]"
-            style={{
-              background: C_TEAL,
-              border: '1.5px solid rgba(255,255,255,0.25)',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.4)',
-            }}
+            className="absolute bottom-3 right-3 size-12 rounded-full flex items-center justify-center z-[60] bg-primary text-primary-foreground border border-border shadow-lg"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={() => setPopupOpen(false)}
           >
-            <span className="text-white text-lg leading-none">☰</span>
+            <span className="text-lg leading-none">☰</span>
           </button>
 
           <div
@@ -1053,39 +1030,37 @@ function MappingCanvas({ pkg }: { pkg: string }) {
               </DropdownMenu>
               <button
                 aria-label="Rename profile"
-                className="size-7 shrink-0 rounded border flex items-center justify-center disabled:opacity-40"
-                style={{ borderColor: 'hsl(220,10%,28%)', color: 'hsl(220,10%,55%)' }}
+                className="size-12 shrink-0 rounded-full border border-border flex items-center justify-center text-muted-foreground disabled:opacity-40"
                 disabled={currentSlot === 'default'}
                 onClick={() => {
                   setDeleteArmed(false)
                   setRenameTo(currentSlot)
                 }}
               >
-                <HugeiconsIcon icon={PencilEdit02Icon} size={14} />
+                <HugeiconsIcon icon={PencilEdit02Icon} size={24} />
               </button>
               <button
                 aria-label={deleteArmed ? 'Confirm delete' : 'Delete profile'}
-                className="size-7 shrink-0 rounded border flex items-center justify-center"
-                style={
+                className={
                   deleteArmed
-                    ? { background: '#dc2626', borderColor: '#dc2626', color: 'white' }
-                    : { borderColor: 'hsl(220,10%,28%)', color: 'hsl(220,10%,55%)' }
+                    ? 'size-12 shrink-0 rounded-full border border-destructive bg-destructive text-destructive-foreground flex items-center justify-center'
+                    : 'size-12 shrink-0 rounded-full border border-border flex items-center justify-center text-muted-foreground'
                 }
                 onClick={handleDelete}
               >
-                <HugeiconsIcon icon={Delete02Icon} size={14} />
+                <HugeiconsIcon icon={Delete02Icon} size={24} />
               </button>
-              <div className="w-px h-5 shrink-0" style={{ background: 'hsl(220,10%,28%)' }} />
+              <div className="w-px h-6 shrink-0 bg-border" />
               {/* Tabs */}
               {(['touch', 'remap', 'keyboard'] as const).map((tab) => (
                 <button
                   key={tab}
-                  className="flex-1 h-7 rounded text-xs font-mono border"
-                  style={{
-                    background: activeTab === tab ? C_TEAL : 'transparent',
-                    borderColor: activeTab === tab ? C_TEAL : 'hsl(220,10%,28%)',
-                    color: activeTab === tab ? 'white' : 'hsl(220,10%,55%)',
-                  }}
+                  className={
+                    'flex-1 h-12 rounded-full text-sm font-mono border ' +
+                    (activeTab === tab
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'border-border text-muted-foreground')
+                  }
                   onClick={() => {
                     setActiveTab(tab)
                     setRemapSrc(null)
@@ -1094,17 +1069,15 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   {tab === 'touch' ? 'Touch' : tab === 'remap' ? 'Remap' : 'Keybind'}
                 </button>
               ))}
-              <div className="w-px h-5 shrink-0" style={{ background: 'hsl(220,10%,28%)' }} />
+              <div className="w-px h-6 shrink-0 bg-border" />
               <button
-                className="h-7 px-2.5 rounded text-xs border shrink-0"
-                style={{ borderColor: 'hsl(220,10%,28%)', color: 'hsl(220,10%,55%)' }}
+                className="h-12 px-4 rounded-full text-sm border border-border text-muted-foreground shrink-0"
                 onClick={() => bridge()?.hideTopOverlay()}
               >
                 ✕
               </button>
               <button
-                className="h-7 px-3 rounded text-xs font-semibold shrink-0"
-                style={{ background: C_TEAL, color: 'white' }}
+                className="h-12 px-4 rounded-full text-sm font-semibold shrink-0 bg-primary text-primary-foreground"
                 onClick={handleSave}
               >
                 ✓
@@ -1114,7 +1087,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             {/* ── Remap content: list + (palette below) ── */}
             {activeTab === 'remap' && remaps.length > 0 && (
               <>
-                <div className="flex flex-col gap-1 max-h-24 overflow-y-auto">
+                <div className="flex flex-col gap-1 max-h-36 overflow-y-auto">
                   {remaps.map((r) => {
                     const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
                     const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
@@ -1209,11 +1182,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                             {bindSourceLabel(b)}
                           </span>
                           <span className="text-muted-foreground text-xs">→</span>
-                          <span className="text-xs font-mono" style={{ color: C_TEAL }}>
+                          <span className="text-xs font-mono text-primary">
                             {bindTargetLabel(b)}
                           </span>
                           <button
-                            className="text-muted-foreground text-sm leading-none px-0.5 shrink-0"
+                            className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
                             onClick={() => setBinds((prev) => prev.filter((_, j) => j !== i))}
                           >
                             ✕
@@ -1231,7 +1204,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   />
                   <label
                     htmlFor="norm-dpad"
-                    className="text-xs text-muted-foreground cursor-pointer select-none"
+                    className="text-sm text-muted-foreground cursor-pointer select-none"
                   >
                     Diagonal normalization (disable for anti-cheat)
                   </label>
@@ -1249,7 +1222,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 />
                 <label
                   htmlFor="norm-dpad-remap"
-                  className="text-xs text-muted-foreground cursor-pointer select-none"
+                  className="text-sm text-muted-foreground cursor-pointer select-none"
                 >
                   Diagonal normalization (disable for anti-cheat)
                 </label>
@@ -1266,11 +1239,19 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   return (
                     <button
                       key={def.id}
-                      className="flex-shrink-0 h-8 min-w-[40px] px-2 rounded text-xs font-bold font-mono border-2"
+                      className="flex-shrink-0 h-12 min-w-12 px-3 rounded-full text-sm font-bold font-mono border-2"
                       style={{
-                        background: isActive && !isPlaced ? def.color : def.color + '33',
-                        borderColor: isActive ? 'white' : def.color,
-                        color: isPlaced ? def.color : 'white',
+                        background:
+                          isActive && !isPlaced
+                            ? def.color
+                            : `color-mix(in srgb, ${def.color} 20%, transparent)`,
+                        borderColor: isActive ? 'var(--md-on-surface)' : def.color,
+                        color:
+                          isActive && !isPlaced
+                            ? 'var(--md-surface)'
+                            : isPlaced
+                              ? def.color
+                              : 'var(--md-on-surface)',
                         opacity: isPlaced ? 0.55 : 1,
                         textDecoration: isPlaced ? 'line-through' : 'none',
                         borderStyle: isCircle ? 'dashed' : 'solid',
@@ -1289,11 +1270,17 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   return (
                     <button
                       key={def.id}
-                      className="flex-shrink-0 h-8 min-w-[38px] px-2 rounded text-xs font-bold font-mono border-2"
+                      className="flex-shrink-0 h-12 min-w-12 px-3 rounded-full text-sm font-bold font-mono border-2"
                       style={{
-                        background: isSrc ? def.color : def.color + '33',
-                        borderColor: isSrc ? 'white' : isDst ? def.color + 'cc' : def.color,
-                        color: 'white',
+                        background: isSrc
+                          ? def.color
+                          : `color-mix(in srgb, ${def.color} 20%, transparent)`,
+                        borderColor: isSrc
+                          ? 'var(--md-on-surface)'
+                          : isDst
+                            ? `color-mix(in srgb, ${def.color} 80%, transparent)`
+                            : def.color,
+                        color: isSrc ? 'var(--md-surface)' : 'var(--md-on-surface)',
                         opacity: isUsed ? 0.5 : 1,
                       }}
                       onClick={() => handleRemapClick(def)}
@@ -1306,11 +1293,13 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 BUTTON_DEFS.filter((d) => d.mode !== 's').map((def) => (
                   <button
                     key={def.id}
-                    className="flex-shrink-0 h-8 min-w-[38px] px-2 rounded text-xs font-bold font-mono border-2"
+                    className="flex-shrink-0 h-12 min-w-12 px-3 rounded-full text-sm font-bold font-mono border-2"
                     style={{
-                      background: def.color + (armedTarget ? '55' : '22'),
-                      borderColor: armedTarget ? def.color : def.color + '66',
-                      color: 'white',
+                      background: `color-mix(in srgb, ${def.color} ${armedTarget ? 33 : 13}%, transparent)`,
+                      borderColor: armedTarget
+                        ? def.color
+                        : `color-mix(in srgb, ${def.color} 40%, transparent)`,
+                      color: 'var(--md-on-surface)',
                     }}
                     onClick={() => handleKeyBind(def.type, def.code, dirOf(def))}
                   >
@@ -1337,43 +1326,48 @@ function drawRing(canvas: HTMLCanvasElement | null, pct: number, color: string) 
   ctx.clearRect(0, 0, 200, 200)
   ctx.beginPath()
   ctx.arc(cx, cy, r, 0, Math.PI * 2)
-  ctx.strokeStyle = C_TRACK
+  ctx.strokeStyle = cssColor('--md-outline-variant')
   ctx.lineWidth = lw
   ctx.stroke()
   if (pct > 0) {
     ctx.beginPath()
     ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * pct) / 100)
-    ctx.strokeStyle = color
+    ctx.strokeStyle = cssColor(color)
     ctx.lineWidth = lw
     ctx.lineCap = 'round'
     ctx.stroke()
   }
 }
 
+// color is a CSS custom property name (--chart-*), resolved against the system palette
 type RingData = { color: string; label: string; value: string; sub: string; pct: number }
 
 const RINGS_STATIC: RingData[] = [
-  { color: C_TEAL, label: 'CPU', value: '—', sub: '—', pct: 0 },
-  { color: C_BLUE, label: 'GPU', value: '—', sub: '—', pct: 0 },
-  { color: C_VIOLET, label: 'RAM', value: '—', sub: '—', pct: 0 },
-  { color: C_AMBER, label: 'Power', value: '—', sub: '—', pct: 0 },
+  { color: '--chart-cpu', label: 'CPU', value: '—', sub: '—', pct: 0 },
+  { color: '--chart-gpu', label: 'GPU', value: '—', sub: '—', pct: 0 },
+  { color: '--chart-ram', label: 'RAM', value: '—', sub: '—', pct: 0 },
+  { color: '--chart-power', label: 'Power', value: '—', sub: '—', pct: 0 },
 ]
 
 function RingCard({ color, label, value, sub, pct }: RingData) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const scheme = useColorScheme()
   useEffect(() => {
     drawRing(ref.current, pct, color)
-  }, [pct, color])
+  }, [pct, color, scheme])
   return (
     <div className="flex-1 flex flex-col items-center">
       <div className="relative w-full aspect-square">
         <canvas ref={ref} width={200} height={200} className="absolute inset-0 w-full h-full" />
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-          <span className="text-xs font-bold font-mono leading-tight" style={{ color }}>
+          <span
+            className="text-xs font-bold font-mono leading-tight"
+            style={{ color: `var(${color})` }}
+          >
             {value}
           </span>
-          <span className="text-[10px] font-mono text-muted-foreground leading-tight">{sub}</span>
-          <span className="text-[10px] font-mono text-muted-foreground">{label}</span>
+          <span className="text-xs font-mono text-muted-foreground leading-tight">{sub}</span>
+          <span className="text-xs font-mono text-muted-foreground">{label}</span>
         </div>
       </div>
     </div>
@@ -1415,7 +1409,7 @@ function SectionTitle({
     <div className="flex items-center gap-1">
       <HugeiconsIcon
         icon={icon}
-        size={12}
+        size={20}
         color="currentColor"
         className="text-muted-foreground shrink-0"
       />
@@ -1424,16 +1418,25 @@ function SectionTitle({
   )
 }
 
+// The LED takes an ARGB integer; its swatch preview is derived from that value so the
+// colour is never written twice and no hue lives in this file.
+function argbCss(argb: number) {
+  const r = (argb >> 16) & 0xff
+  const g = (argb >> 8) & 0xff
+  const b = argb & 0xff
+  return `rgb(${r}, ${g}, ${b})`
+}
+
 const LED_PRESETS = [
-  { label: 'White', argb: -1, css: '#ffffff' },
-  { label: 'Red', argb: -65536, css: '#ff0000' },
-  { label: 'Green', argb: -16711936, css: '#00ff00' },
-  { label: 'Blue', argb: -16776961, css: '#0000ff' },
-  { label: 'Cyan', argb: -16711681, css: '#00ffff' },
-  { label: 'Yellow', argb: -256, css: '#ffff00' },
-  { label: 'Magenta', argb: -65281, css: '#ff00ff' },
-  { label: 'Orange', argb: -23296, css: '#ffa500' },
-  { label: 'Purple', argb: -7667457, css: '#8b00ff' },
+  { label: 'White', argb: -1 },
+  { label: 'Red', argb: -65536 },
+  { label: 'Green', argb: -16711936 },
+  { label: 'Blue', argb: -16776961 },
+  { label: 'Cyan', argb: -16711681 },
+  { label: 'Yellow', argb: -256 },
+  { label: 'Magenta', argb: -65281 },
+  { label: 'Orange', argb: -23296 },
+  { label: 'Purple', argb: -7667457 },
 ] as const
 
 const DISPLAY_MODE_MAP: Record<number, string> = { 0: 'dual', 1: 'top', 2: 'bottom' }
@@ -1554,28 +1557,28 @@ function MainApp() {
       if (dm) setDisplay(dm)
       setRings([
         {
-          color: C_TEAL,
+          color: '--chart-cpu',
           label: 'CPU',
           pct: cpuPct,
           value: `${cpuPct}%`,
           sub: `${(cpuFreq / 1e9).toFixed(1)} GHz`,
         },
         {
-          color: C_BLUE,
+          color: '--chart-gpu',
           label: 'GPU',
           pct: gpuPct,
           value: `${gpuPct}%`,
           sub: `${Math.round(gpuHz / 1e6)} MHz`,
         },
         {
-          color: C_VIOLET,
+          color: '--chart-ram',
           label: 'RAM',
           pct: ramPct,
           value: `${(ramUsed / 1e9).toFixed(1)}G`,
           sub: `${(ramTot / 1e9).toFixed(0)} GB`,
         },
         {
-          color: C_AMBER,
+          color: '--chart-power',
           label: 'Power',
           pct: Math.min(100, Math.round((powerW / 15) * 100)),
           value: `${powerW.toFixed(1)}W`,
@@ -1615,7 +1618,9 @@ function MainApp() {
   const handleThemeChange = useCallback((v: string[]) => {
     if (!v.length) return
     setTheme(v[0])
-    bridge()?.setThemeMode(THEME_REV[v[0]] ?? 1)
+    const mode = THEME_REV[v[0]] ?? 1
+    bridge()?.setThemeMode(mode)
+    applyColorScheme(mode)
   }, [])
   const handleButtonsChange = useCallback((v: string[]) => {
     if (!v.length) return
@@ -1682,10 +1687,15 @@ function MainApp() {
     { id: 'bottom', label: 'Bottom', top: false, bot: true },
   ]
   const stats = [
-    { label: 'FPS', value: measuredFps, unit: '', style: { color: C_TEAL } },
-    { label: 'CPU Temp', value: String(cpuTemp), unit: '°C', style: { color: C_BLUE } },
-    { label: 'Fan', value: `${fan}%`, unit: '', style: { color: C_VIOLET } },
-    { label: 'Battery', value: String(battery.level), unit: '%', style: { color: C_AMBER } },
+    { label: 'FPS', value: measuredFps, unit: '', style: { color: 'var(--chart-cpu)' } },
+    { label: 'CPU Temp', value: String(cpuTemp), unit: '°C', style: { color: 'var(--chart-gpu)' } },
+    { label: 'Fan', value: `${fan}%`, unit: '', style: { color: 'var(--chart-ram)' } },
+    {
+      label: 'Battery',
+      value: String(battery.level),
+      unit: '%',
+      style: { color: 'var(--chart-power)' },
+    },
   ]
 
   return (
@@ -1696,10 +1706,10 @@ function MainApp() {
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* The status bar already shows the time and the battery. */}
         {statusBarInset === 0 && (
-          <div className="flex items-center justify-between px-5 py-1.5 border-b border-border shrink-0">
-            <span className="text-sm font-semibold font-mono text-foreground">{time}</span>
-            <div className="flex items-center gap-1 text-sm font-mono text-muted-foreground">
-              <HugeiconsIcon icon={BatteryCharging01Icon} size={18} color="currentColor" />
+          <div className="flex items-center justify-between px-4 h-12 border-b border-border shrink-0">
+            <span className="text-base font-semibold font-mono text-foreground">{time}</span>
+            <div className="flex items-center gap-2 text-base font-mono text-muted-foreground">
+              <HugeiconsIcon icon={BatteryCharging01Icon} size={24} color="currentColor" />
               <span>{battery.level > 0 ? `${battery.level}%` : '—'}</span>
             </div>
           </div>
@@ -1711,30 +1721,27 @@ function MainApp() {
           className="flex-1 flex flex-col overflow-hidden"
         >
           <div className="flex items-center gap-1 px-4 border-b border-border shrink-0">
-            <TabsList
-              variant="line"
-              className="h-auto p-0 gap-1 w-full justify-start bg-transparent"
-            >
+            <TabsList variant="line" className="h-12 p-0 gap-1 w-full justify-start bg-transparent">
               <TabsTrigger value="hw">
-                <HugeiconsIcon icon={CpuIcon} size={12} color="currentColor" />
+                <HugeiconsIcon icon={CpuIcon} size={20} color="currentColor" />
                 Hardware &amp; Games
               </TabsTrigger>
               <TabsTrigger value="ctrl">
-                <HugeiconsIcon icon={ChangeScreenModeIcon} size={12} color="currentColor" />
+                <HugeiconsIcon icon={ChangeScreenModeIcon} size={20} color="currentColor" />
                 Screen &amp; Quick
               </TabsTrigger>
               <TabsTrigger value="packs">
-                <HugeiconsIcon icon={PackageIcon} size={12} color="currentColor" />
+                <HugeiconsIcon icon={PackageIcon} size={20} color="currentColor" />
                 {t('pack.tab')}
               </TabsTrigger>
             </TabsList>
           </div>
 
           {/* ── Hardware & Games ── */}
-          <TabsContent value="hw" className="flex-1 overflow-hidden p-4 pt-2 flex flex-col gap-1">
+          <TabsContent value="hw" className="flex-1 overflow-y-auto p-4 pt-2 flex flex-col gap-2">
             <div className="flex flex-col gap-1">
               <SectionTitle icon={CpuIcon}>Hardware</SectionTitle>
-              <div className="flex gap-1 w-full">
+              <div className="flex gap-2 w-full">
                 {rings.map((r) => (
                   <RingCard key={r.label} {...r} />
                 ))}
@@ -1756,12 +1763,12 @@ function MainApp() {
               </div>
             </div>
             <hr className="border-border" />
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-2 gap-2">
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={KeyboardIcon}>Key Mapping</SectionTitle>
                 <Button
                   variant="outline"
-                  className="w-full h-9 text-sm"
+                  className="w-full h-12 text-base"
                   onClick={() => {
                     if (foregroundPkg) bridge()?.showTopOverlay(foregroundPkg)
                   }}
@@ -1775,31 +1782,31 @@ function MainApp() {
                 <ToggleGroup className="w-full" value={[ctrl]} onValueChange={handleCtrlChange}>
                   <ToggleGroupItem
                     value="nintendo"
-                    className="flex-1 h-9 flex flex-col items-center justify-center gap-0 py-1"
+                    className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Nintendo"
                   >
                     <svg viewBox="0 0 30 30" width="22" height="22">
-                      <circle cx="15" cy="5" r="4.5" fill="#c0392b" />
-                      <circle cx="25" cy="15" r="4.5" fill="#c0392b" />
-                      <circle cx="5" cy="15" r="4.5" fill="#c0392b" />
-                      <circle cx="15" cy="25" r="4.5" fill="#c0392b" />
+                      <circle cx="15" cy="5" r="4.5" fill="var(--nintendo-red)" />
+                      <circle cx="25" cy="15" r="4.5" fill="var(--nintendo-red)" />
+                      <circle cx="5" cy="15" r="4.5" fill="var(--nintendo-red)" />
+                      <circle cx="15" cy="25" r="4.5" fill="var(--nintendo-red)" />
                     </svg>
                   </ToggleGroupItem>
                   <ToggleGroupItem
                     value="xbox"
-                    className="flex-1 h-9 flex flex-col items-center justify-center gap-0 py-1"
+                    className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Xbox"
                   >
                     <svg viewBox="0 0 30 30" width="22" height="22">
-                      <circle cx="15" cy="5" r="4.5" fill="#27ae60" />
-                      <circle cx="25" cy="15" r="4.5" fill="#27ae60" />
-                      <circle cx="5" cy="15" r="4.5" fill="#27ae60" />
-                      <circle cx="15" cy="25" r="4.5" fill="#27ae60" />
+                      <circle cx="15" cy="5" r="4.5" fill="var(--xbox-green)" />
+                      <circle cx="25" cy="15" r="4.5" fill="var(--xbox-green)" />
+                      <circle cx="5" cy="15" r="4.5" fill="var(--xbox-green)" />
+                      <circle cx="15" cy="25" r="4.5" fill="var(--xbox-green)" />
                     </svg>
                   </ToggleGroupItem>
                   <ToggleGroupItem
                     value="mouse"
-                    className="flex-1 h-9 flex flex-col items-center justify-center gap-0 py-1"
+                    className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Mouse"
                   >
                     <svg viewBox="0 0 20 28" width="16" height="22">
@@ -1837,10 +1844,10 @@ function MainApp() {
               <div className="flex-1 flex flex-col gap-1">
                 <SectionTitle icon={Gamepad01Icon}>Trigger Mode</SectionTitle>
                 <ToggleGroup className="w-full" value={[trig]} onValueChange={handleTrigChange}>
-                  <ToggleGroupItem value="normal" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="normal" className="flex-1 text-sm h-12">
                     Normal
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="arrow" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="arrow" className="flex-1 text-sm h-12">
                     Arrow
                   </ToggleGroupItem>
                 </ToggleGroup>
@@ -1848,10 +1855,10 @@ function MainApp() {
               <div className="flex-1 flex flex-col gap-1">
                 <SectionTitle icon={GaugeIcon}>FPS</SectionTitle>
                 <ToggleGroup className="w-full" value={[fps]} onValueChange={handleFpsChange}>
-                  <ToggleGroupItem value="60Hz" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="60Hz" className="flex-1 text-sm h-12">
                     60Hz
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="120Hz" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="120Hz" className="flex-1 text-sm h-12">
                     120Hz
                   </ToggleGroupItem>
                 </ToggleGroup>
@@ -1860,10 +1867,10 @@ function MainApp() {
           </TabsContent>
 
           {/* ── Screen & Quick ── */}
-          <TabsContent value="ctrl" className="flex-1 overflow-hidden p-4 pt-2 flex flex-col gap-1">
+          <TabsContent value="ctrl" className="flex-1 overflow-y-auto p-4 pt-2 flex flex-col gap-2">
             <div className="flex-1 flex flex-col gap-1">
               <SectionTitle icon={ChangeScreenModeIcon}>Display Mode</SectionTitle>
-              <div className="grid grid-cols-3 gap-1">
+              <div className="grid grid-cols-3 gap-2">
                 {displayModes.map((m) => (
                   <Card
                     key={m.id}
@@ -1871,7 +1878,7 @@ function MainApp() {
                     className="cursor-pointer transition-colors"
                     style={
                       display === m.id
-                        ? { outline: `2px solid ${C_TEAL}`, outlineOffset: '2px' }
+                        ? { outline: '2px solid var(--primary)', outlineOffset: '2px' }
                         : {}
                     }
                     onClick={() => handleDisplayChange(m.id)}
@@ -1889,14 +1896,14 @@ function MainApp() {
                           className={`h-3 w-6 rounded border border-border ${m.bot ? 'bg-primary' : 'bg-muted'}`}
                         />
                       </div>
-                      <span className="text-[10px] font-mono text-foreground">{m.label}</span>
+                      <span className="text-xs font-mono text-foreground">{m.label}</span>
                     </CardContent>
                   </Card>
                 ))}
               </div>
             </div>
             <hr className="border-border" />
-            <div className="flex-1 grid grid-cols-2 gap-1">
+            <div className="flex-1 grid grid-cols-2 gap-2">
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={VolumeHighIcon}>Volume</SectionTitle>
                 <SliderRow label="Both" value={vBoth} onChange={handleVolBoth} />
@@ -1911,24 +1918,24 @@ function MainApp() {
               </div>
             </div>
             <hr className="border-border" />
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-2 gap-2">
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={LockIcon}>Focus Lock</SectionTitle>
                 <ToggleGroup className="w-full" value={[focus]} onValueChange={handleFocusChange}>
-                  <ToggleGroupItem value="auto" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="auto" className="flex-1 text-sm h-12">
                     Auto
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="top" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="top" className="flex-1 text-sm h-12">
                     Top
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="bottom" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="bottom" className="flex-1 text-sm h-12">
                     Bot
                   </ToggleGroupItem>
                 </ToggleGroup>
               </div>
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={BulbIcon}>Ambient Light</SectionTitle>
-                <Button variant="outline" className="w-full h-9 text-sm" onClick={handleLedOpen}>
+                <Button variant="outline" className="w-full h-12 text-base" onClick={handleLedOpen}>
                   <HugeiconsIcon icon={BulbIcon} size={18} color="currentColor" />
                   LED Settings
                 </Button>
@@ -1940,10 +1947,10 @@ function MainApp() {
                   value={[buttons]}
                   onValueChange={handleButtonsChange}
                 >
-                  <ToggleGroupItem value="android" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="android" className="flex-1 text-sm h-12">
                     Android
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="screens" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="screens" className="flex-1 text-sm h-12">
                     Per screen
                   </ToggleGroupItem>
                 </ToggleGroup>
@@ -1951,13 +1958,13 @@ function MainApp() {
               <div className="flex flex-col gap-1">
                 <SectionTitle icon={DarkModeIcon}>Theme</SectionTitle>
                 <ToggleGroup className="w-full" value={[theme]} onValueChange={handleThemeChange}>
-                  <ToggleGroupItem value="dark" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="dark" className="flex-1 text-sm h-12">
                     Dark
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="light" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="light" className="flex-1 text-sm h-12">
                     Light
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="system" className="flex-1 text-sm h-9">
+                  <ToggleGroupItem value="system" className="flex-1 text-sm h-12">
                     Auto
                   </ToggleGroupItem>
                 </ToggleGroup>
@@ -1976,16 +1983,19 @@ function MainApp() {
       {ledOpen && (
         <div
           className="fixed inset-0 z-50 flex flex-col justify-end"
-          style={{ background: 'rgba(0,0,0,0.6)', paddingTop: statusBarInset }}
+          style={{
+            background: 'color-mix(in srgb, var(--md-scrim) 60%, transparent)',
+            paddingTop: statusBarInset,
+          }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setLedOpen(false)
           }}
         >
-          <div className="bg-background rounded-t-xl p-4 flex flex-col gap-3">
+          <div className="bg-background rounded-t-[28px] p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <SectionTitle icon={BulbIcon}>Ambient Light</SectionTitle>
               <button
-                className="text-muted-foreground text-lg leading-none px-2"
+                className="flex size-12 items-center justify-center text-muted-foreground text-xl leading-none"
                 onClick={() => setLedOpen(false)}
                 aria-label="Close"
               >
@@ -1995,28 +2005,31 @@ function MainApp() {
             <div className="flex gap-1">
               <Button
                 variant={ledEnabled ? 'default' : 'outline'}
-                className="flex-1 h-9 text-sm"
+                className="flex-1 h-12 text-base"
                 onClick={() => handleLedEnabled(true)}
               >
                 On
               </Button>
               <Button
                 variant={!ledEnabled ? 'default' : 'outline'}
-                className="flex-1 h-9 text-sm"
+                className="flex-1 h-12 text-base"
                 onClick={() => handleLedEnabled(false)}
               >
                 Off
               </Button>
             </div>
-            <div className="grid grid-cols-9 gap-1">
+            <div className="grid grid-cols-9 gap-2">
               {LED_PRESETS.map((p) => (
                 <button
                   key={p.label}
                   aria-label={p.label}
                   onClick={() => handleLedColor(p.argb)}
                   style={{
-                    background: p.css,
-                    outline: ledColor === p.argb ? '2px solid white' : '2px solid transparent',
+                    background: argbCss(p.argb),
+                    outline:
+                      ledColor === p.argb
+                        ? '2px solid var(--md-on-surface)'
+                        : '2px solid transparent',
                     outlineOffset: '2px',
                   }}
                   className="w-full aspect-square rounded-full"

@@ -8,7 +8,7 @@
 // Colours come from the Material You palette of the system, with the theme
 // tokens of index.css as the fallback.
 
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   Cancel01Icon,
@@ -54,59 +54,6 @@ type PackDetail = {
 
 const bridge = () => window.ThorBridge
 
-// Material You tones handed over by the app (system accent and neutral
-// palettes), turned into CSS variables. Without the bridge the theme tokens
-// of index.css apply through the var() fallbacks.
-type Palette = Record<string, Record<string, string>>
-
-function readPalette(): Palette {
-  try {
-    return JSON.parse(bridge()?.getSystemPalette?.() ?? '{}') as Palette
-  } catch {
-    return {}
-  }
-}
-
-function usePalette(): CSSProperties {
-  const [palette] = useState(readPalette)
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
-  useEffect(() => {
-    const root = document.documentElement
-    const observer = new MutationObserver(() => setDark(root.classList.contains('dark')))
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] })
-    return () => observer.disconnect()
-  }, [])
-  const tone = (name: string, n: number) => palette[`system_${name}`]?.[String(n)]
-  const pick = dark
-    ? {
-        row: tone('neutral1', 800),
-        text: tone('neutral1', 100),
-        muted: tone('neutral2', 300),
-        accent: tone('accent1', 200),
-        onAccent: tone('accent1', 900),
-        linked: tone('accent1', 700),
-        onLinked: tone('accent1', 100),
-      }
-    : {
-        row: tone('neutral1', 100),
-        text: tone('neutral1', 900),
-        muted: tone('neutral2', 700),
-        accent: tone('accent1', 600),
-        onAccent: tone('accent1', 0),
-        linked: tone('accent1', 200),
-        onLinked: tone('accent1', 900),
-      }
-  const vars: Record<string, string> = {}
-  if (pick.row) vars['--pack-row'] = pick.row
-  if (pick.text) vars['--pack-text'] = pick.text
-  if (pick.muted) vars['--pack-muted'] = pick.muted
-  if (pick.accent) vars['--pack-accent'] = pick.accent
-  if (pick.onAccent) vars['--pack-on-accent'] = pick.onAccent
-  if (pick.linked) vars['--pack-linked'] = pick.linked
-  if (pick.onLinked) vars['--pack-on-linked'] = pick.onLinked
-  return vars as CSSProperties
-}
-
 function readStatus(): PackStatus[] {
   try {
     return JSON.parse(bridge()?.getConfigPacks() ?? '[]') as PackStatus[]
@@ -127,7 +74,6 @@ export default function ConfigPacksView() {
   const [list, setList] = useState<PackStatus[]>(readStatus)
   const [open, setOpen] = useState<string | null>(null)
   const [detail, setDetail] = useState<PackDetail | null>(null)
-  const palette = usePalette()
   const [auto, setAuto] = useState(() => bridge()?.getConfigPackAuto() ?? true)
 
   const load = useCallback(() => {
@@ -170,7 +116,7 @@ export default function ConfigPacksView() {
   if (open && detail) {
     const pending = detail.state === 'pending'
     return (
-      <div className="flex h-full flex-col gap-2 overflow-hidden p-3">
+      <div className="flex h-full flex-col gap-3 overflow-hidden p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="truncate text-xl font-semibold text-foreground">{detail.id}</p>
@@ -182,24 +128,24 @@ export default function ConfigPacksView() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-16"
+              className="size-12"
               aria-label={t('pack.applyAll')}
               title={t('pack.applyAll')}
               disabled={!pending}
               onClick={applyAll}
             >
-              <HugeiconsIcon icon={CheckmarkCircle02Icon} size={30} color="currentColor" />
+              <HugeiconsIcon icon={CheckmarkCircle02Icon} size={24} color="currentColor" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              className="size-16"
+              className="size-12"
               aria-label={t('pack.denyAll')}
               title={t('pack.denyAll')}
               disabled={!pending}
               onClick={denyAll}
             >
-              <HugeiconsIcon icon={Cancel01Icon} size={30} color="currentColor" />
+              <HugeiconsIcon icon={Cancel01Icon} size={24} color="currentColor" />
             </Button>
           </div>
         </div>
@@ -208,7 +154,7 @@ export default function ConfigPacksView() {
             <p className="text-lg text-muted-foreground">{t('pack.empty')}</p>
           )}
           {detail.files.map((file) => (
-            <div key={file.dest} className="mb-3 rounded-xl border border-border p-3">
+            <div key={file.dest} className="mb-3 rounded-2xl border border-border bg-card p-4">
               <p className="truncate text-sm font-mono text-muted-foreground">{file.dest}</p>
               <p className="text-base text-foreground">{tFile(file.status)}</p>
               <p className="flex gap-3 text-sm font-mono">
@@ -226,7 +172,12 @@ export default function ConfigPacksView() {
           ))}
         </div>
         <p className="text-sm text-muted-foreground">{t('pack.limit')}</p>
-        <Button variant="outline" size="sm" className="h-16 text-lg" onClick={() => setOpen(null)}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-12 text-base"
+          onClick={() => setOpen(null)}
+        >
           {t('pack.close')}
         </Button>
       </div>
@@ -245,17 +196,17 @@ export default function ConfigPacksView() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-2 overflow-hidden p-2" style={palette}>
+    <div className="flex h-full flex-col gap-2 overflow-hidden p-2">
       <div className="flex items-center justify-between gap-3">
         <p className="truncate text-2xl font-semibold text-foreground">{t('pack.title')}</p>
         <div className="flex shrink-0 items-center gap-3">
           <Button
             size="sm"
             className={
-              'h-16 px-6 text-lg ' +
+              'h-12 px-4 text-base ' +
               (auto
-                ? 'rounded-full bg-[var(--pack-accent,var(--primary))] text-[var(--pack-on-accent,var(--primary-foreground))] hover:bg-[var(--pack-accent,var(--primary))]'
-                : 'rounded-full bg-[var(--pack-row,var(--muted))] text-[var(--pack-muted,var(--muted-foreground))] hover:bg-[var(--pack-row,var(--muted))]')
+                ? 'rounded-full bg-primary text-primary-foreground hover:bg-primary'
+                : 'rounded-full bg-muted text-muted-foreground hover:bg-muted')
             }
             aria-pressed={auto}
             aria-label={t('pack.auto')}
@@ -266,11 +217,11 @@ export default function ConfigPacksView() {
             }}
           >
             {t('pack.auto')}
-            <HugeiconsIcon icon={Download01Icon} size={22} color="currentColor" />
+            <HugeiconsIcon icon={Download01Icon} size={24} color="currentColor" />
           </Button>
           <Button
             size="icon"
-            className="size-16 rounded-full bg-[var(--pack-accent,var(--primary))] text-[var(--pack-on-accent,var(--primary-foreground))] hover:bg-[var(--pack-accent,var(--primary))]"
+            className="size-12 rounded-full bg-primary text-primary-foreground hover:bg-primary"
             aria-label={t('pack.refresh')}
             title={t('pack.refresh')}
             disabled={checking}
@@ -279,11 +230,11 @@ export default function ConfigPacksView() {
               setList(readStatus())
             }}
           >
-            <HugeiconsIcon icon={RefreshIcon} size={30} color="currentColor" />
+            <HugeiconsIcon icon={RefreshIcon} size={24} color="currentColor" />
           </Button>
         </div>
       </div>
-      <div className="flex flex-1 flex-col gap-2 overflow-y-auto">
+      <div className="flex flex-1 flex-col divide-y divide-border overflow-y-auto rounded-2xl bg-card">
         {list.length === 0 && <p className="text-lg text-muted-foreground">{t('pack.empty')}</p>}
         {ordered.map((pack) => {
           const busy = pack.state === 'checking'
@@ -300,10 +251,8 @@ export default function ConfigPacksView() {
                   : undefined
               }
               className={
-                'flex h-18 w-full shrink-0 items-center gap-3 rounded-xl px-4 text-left text-lg transition-colors active:brightness-90 disabled:opacity-60 ' +
-                (pack.linked
-                  ? 'bg-[var(--pack-linked,var(--accent))] text-[var(--pack-on-linked,var(--accent-foreground))]'
-                  : 'bg-[var(--pack-row,var(--muted))] text-[var(--pack-text,var(--foreground))]')
+                'flex h-14 w-full shrink-0 items-center gap-3 px-3 text-left text-base transition-colors active:brightness-90 disabled:opacity-60 ' +
+                (pack.linked ? 'bg-secondary text-secondary-foreground' : 'text-card-foreground')
               }
             >
               {label &&
@@ -311,10 +260,10 @@ export default function ConfigPacksView() {
                   <img
                     src={`data:image/png;base64,${pack.icon}`}
                     alt=""
-                    className="size-11 shrink-0 rounded-lg"
+                    className="size-8 shrink-0 rounded-lg"
                   />
                 ) : (
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--pack-accent,var(--primary))] text-xl font-semibold text-[var(--pack-on-accent,var(--primary-foreground))]">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-base font-semibold text-primary-foreground">
                     {label.slice(0, 1).toUpperCase()}
                   </span>
                 ))}
@@ -325,21 +274,15 @@ export default function ConfigPacksView() {
                 </span>
               )}
               {pack.state === 'pending' && (
-                <span className="rounded-full bg-[var(--pack-accent,var(--primary))] px-3 py-1 text-base text-[var(--pack-on-accent,var(--primary-foreground))]">
+                <span className="rounded-full bg-primary px-3 py-1 text-sm text-primary-foreground">
                   {t('pack.review')}
                 </span>
               )}
               {pack.id && (
-                <span
-                  className={
-                    pack.linked
-                      ? 'text-[var(--pack-accent,var(--primary))]'
-                      : 'text-[var(--pack-muted,var(--muted-foreground))]'
-                  }
-                >
+                <span className={pack.linked ? 'text-primary' : 'text-muted-foreground'}>
                   <HugeiconsIcon
                     icon={pack.linked ? UnlinkIcon : Download01Icon}
-                    size={28}
+                    size={20}
                     color="currentColor"
                   />
                 </span>

@@ -205,13 +205,15 @@ export const MOUSE_AXES = [
   { id: 'mwd', label: 'Wheel ↓', rel: 8, sens: -200, dead: 1, mode: 'm' },
 ]
 
-const UNIT = 26
+// One key is a Material 3 touch target: 48 dp. On the top screen, 1 CSS px = 1 dp
+// (960 dp wide), so the whole 15-unit keyboard fits inside the popup.
+const UNIT = 48
 const GAP = 3
-const ROW_H = 26
-const ROW_GAP = 3
+const ROW_H = 48
+const ROW_GAP = 4
 
 // Height of the full keyboard view — used to match mouse view height exactly.
-export const KBD_HEIGHT = 6 * ROW_H + 5 * ROW_GAP // 171px
+export const KBD_HEIGHT = 6 * ROW_H + 5 * ROW_GAP // 308px
 
 function Row({
   keys,
@@ -235,17 +237,21 @@ function Row({
             {k.gapBefore ? <div style={{ width: k.gapBefore * UNIT }} /> : null}
             <button
               onClick={() => onPick(id)}
-              className="rounded-md font-mono text-[11px] leading-none border transition-colors overflow-hidden"
+              className="rounded-lg font-mono text-sm leading-none border transition-colors overflow-hidden"
               style={{
                 width: (k.w ?? 1) * UNIT,
                 height: '100%',
                 background: src
-                  ? 'hsl(174,100%,37%)'
+                  ? 'var(--kb-key-bound)'
                   : isArmed
-                    ? 'hsl(174,50%,22%)'
-                    : 'hsl(220,11%,16%)',
-                borderColor: isArmed ? 'hsl(174,100%,55%)' : 'hsl(220,9%,28%)',
-                color: src || isArmed ? 'white' : 'hsl(220,8%,72%)',
+                    ? 'var(--kb-key-armed)'
+                    : 'var(--kb-key)',
+                borderColor: isArmed ? 'var(--kb-key-armed-border)' : 'var(--kb-key-border)',
+                color: src
+                  ? 'var(--kb-key-bound-text)'
+                  : isArmed
+                    ? 'var(--kb-key-armed-text)'
+                    : 'var(--kb-key-text)',
               }}
               title={src ? `Bound from ${src} — tap to unbind` : k.l || 'Space'}
             >
@@ -305,10 +311,11 @@ export function MouseView({
   armedId: string | null
 }) {
   const fill = (id: string) => {
-    if (armedId === id) return 'hsl(174,50%,22%)'
-    return bound[id] ? 'hsl(174,100%,37%)' : 'hsl(220,11%,16%)'
+    if (armedId === id) return 'var(--kb-key-armed)'
+    return bound[id] ? 'var(--kb-key-bound)' : 'var(--kb-key)'
   }
-  const bord = (id: string) => (armedId === id ? 'hsl(174,100%,55%)' : 'hsl(220,9%,28%)')
+  const bord = (id: string) =>
+    armedId === id ? 'var(--kb-key-armed-border)' : 'var(--kb-key-border)'
   const pn: React.CSSProperties = { pointerEvents: 'none' }
   const zn = (id: string): React.SVGProps<SVGElement> => ({
     onClick: () => onPick(id),
@@ -319,7 +326,7 @@ export function MouseView({
   // Upper (y=8..105): left/right buttons + scroll wheel overlaid at centre
   // Lower (y=108..178): digital ← ↑ → / ↓ buttons
   return (
-    <svg width="120" height="171" viewBox="0 0 200 185" preserveAspectRatio="none">
+    <svg width="200" height={KBD_HEIGHT} viewBox="0 0 200 185" preserveAspectRatio="none">
       <defs>
         <clipPath id="mc">
           <rect x="25" y="8" width="150" height="170" rx="65" />
@@ -327,7 +334,7 @@ export function MouseView({
       </defs>
 
       {/* Body background */}
-      <rect x="25" y="8" width="150" height="170" rx="65" fill="hsl(220,11%,13%)" />
+      <rect x="25" y="8" width="150" height="170" rx="65" fill="var(--kb-shell)" />
 
       {/* Left button fill */}
       <path
@@ -518,28 +525,28 @@ export function MouseView({
       />
 
       {/* Labels */}
-      <text x="62" y="73" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+      <text x="62" y="73" textAnchor="middle" fontSize="14" fill="var(--kb-text)" style={pn}>
         L
       </text>
-      <text x="138" y="73" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+      <text x="138" y="73" textAnchor="middle" fontSize="14" fill="var(--kb-text)" style={pn}>
         R
       </text>
-      <text x="100" y="39" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+      <text x="100" y="39" textAnchor="middle" fontSize="14" fill="var(--kb-text)" style={pn}>
         ↑
       </text>
-      <text x="100" y="73" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+      <text x="100" y="73" textAnchor="middle" fontSize="14" fill="var(--kb-text)" style={pn}>
         ↓
       </text>
-      <text x="49" y="130" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+      <text x="49" y="130" textAnchor="middle" fontSize="14" fill="var(--kb-text)" style={pn}>
         ←
       </text>
-      <text x="100" y="130" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+      <text x="100" y="130" textAnchor="middle" fontSize="14" fill="var(--kb-text)" style={pn}>
         ↑
       </text>
-      <text x="151" y="130" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+      <text x="151" y="130" textAnchor="middle" fontSize="14" fill="var(--kb-text)" style={pn}>
         →
       </text>
-      <text x="100" y="166" textAnchor="middle" fontSize="14" fill="hsl(220,8%,78%)" style={pn}>
+      <text x="100" y="166" textAnchor="middle" fontSize="14" fill="var(--kb-text)" style={pn}>
         ↓
       </text>
     </svg>
