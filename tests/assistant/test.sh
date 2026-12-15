@@ -407,24 +407,67 @@ for want in \
     "t('pack.added')" "t('pack.limit')" 'text-pack-del' 'text-pack-add' \
     'applyConfigPack(' 'denyConfigPack(' 'aria-label=' 'tFile(file.status)' \
     'downloadConfigPack(' 'unlinkConfigPack(' 'setConfigPackAuto(' 'refreshConfigPacks(' \
-    'getSystemPalette' 'UnlinkIcon' 'Download01Icon' 'RefreshIcon' 'pack.linked' 'pack.icon'; do
+    'UnlinkIcon' 'Download01Icon' 'RefreshIcon' 'pack.linked' 'pack.icon'; do
     has "$view" "$want" 'config-packs.tsx'
 done
-# Touch targets (tk-22c751): the bottom panel is 7.5 cm wide for 1240 px, so 1 px
-# is 0.06 mm and the owner could not hit the 28 dp (3.4 mm) controls. The row is
-# 72 dp high and the round buttons 56 to 64 dp; no control falls back to the
-# shadcn "sm"/"icon-sm" 28 dp size any more.
-for want in 'h-18 w-full' 'h-16 px-6' 'size-16'; do
+# Touch targets (tk-ac3a01): Settings measures 48 dp buttons on the console
+# (bottom panel: 1 px = 0.0605 mm, so 48 dp = 96 px = 5.8 mm). A pack row is a
+# 56 dp list row, its app tile 32 dp, its action icon 20 dp; the round buttons
+# are 48 dp and no control falls back to the shadcn 28/36 dp sizes.
+for want in 'h-14 w-full' 'h-12 px-4' 'size-12' 'size-8 shrink-0' 'size={20}'; do
     has "$view" "$want" 'config-packs.tsx (touch target)'
 done
 lacks "$view" 'icon-sm' 'config-packs.tsx (no 28 dp icon button)'
 lacks "$view" 'h-9 w-full' 'config-packs.tsx (no 36 dp row)'
+lacks "$view" 'h-18' 'config-packs.tsx (no 72 dp row)'
+lacks "$view" 'size-16' 'config-packs.tsx (no 64 dp button)'
 lacks "$view" 'setConfigPackHunk' 'config-packs.tsx (no per-line choice)'
 lacks "$view" "segment" 'config-packs.tsx (no line segments on screen)'
 lacks "$view" 'side-by-side' 'config-packs.tsx (read-only report)'
 if grep -nE '#[0-9a-fA-F]{3,8}|hsl\(' "$view"; then
     die 'config-packs.tsx writes a colour instead of a theme token'
 fi
+
+# Every screen takes the system palette (tk-ac3a01): the root module reads the
+# Material roles from the bridge before React renders, index.css binds them per
+# light/dark class, and no screen keeps a colour of its own.
+pal=$app/ui/src/lib/palette.ts
+css=$app/ui/src/index.css
+mk=$app/ui/src/components/mapping-keys.tsx
+[ -f "$pal" ] || die 'the palette module is missing'
+for want in 'getSystemPalette' 'roles' '--sys-' 'applyColorScheme' 'initSystemTheme' \
+    'useColorScheme' 'cssColor'; do
+    has "$pal" "$want" 'lib/palette.ts'
+done
+has "$app/ui/src/main.tsx" 'initSystemTheme()' 'main.tsx (palette applied at the root)'
+for want in '--background: var(--md-surface);' '--card: var(--md-surface-container);' \
+    '--popover: var(--md-surface-container);' '--primary: var(--md-primary);' \
+    '--secondary: var(--md-secondary-container);' '--border: var(--md-outline-variant);' \
+    '--sys-surface-light' '--sys-surface-dark' '--sys-primary-dark'; do
+    has "$css" "$want" 'index.css (system role token)'
+done
+for screen in "$ui" "$mk"; do
+    if grep -nE '#[0-9a-fA-F]{3,8}|hsl\(' "$screen"; then
+        die "$screen writes a colour instead of a system token"
+    fi
+done
+has "$mk" 'var(--kb-key)' 'mapping-keys.tsx (keyboard from the system roles)'
+has "$mk" 'var(--kb-key-bound)' 'mapping-keys.tsx (bound key from the system roles)'
+has "$mk" 'const UNIT = 48' 'mapping-keys.tsx (48 dp keys)'
+has "$ui" '--chart-cpu' 'App.tsx (rings from the system roles)'
+has "$ui" 'applyColorScheme(mode)' 'App.tsx (the Theme control repaints the tokens)'
+# 48 dp in the shared primitives and on every tab, 56 dp rows.
+has "$app/ui/src/components/ui/button.tsx" "'h-12 gap-2 px-5 text-base" 'button.tsx (48 dp default)'
+has "$app/ui/src/components/ui/button.tsx" "icon: 'size-12'" 'button.tsx (48 dp icon)'
+has "$app/ui/src/components/ui/toggle.tsx" "'h-12 min-w-12 px-4 has-data" 'toggle.tsx (48 dp)'
+has "$app/ui/src/components/ui/tabs.tsx" 'group-data-horizontal/tabs:h-12' 'tabs.tsx (48 dp tab)'
+has "$app/ui/src/components/ui/tabs.tsx" 'after:h-[3px]' 'tabs.tsx (Material 3 indicator)'
+has "$ui" 'className="h-12 p-0 gap-1 w-full justify-start bg-transparent"' 'App.tsx (48 dp tab bar)'
+has "$ui" 'overflow-y-auto p-4 pt-2' 'App.tsx (every tab scrolls)'
+# The Java side resolves the Material roles, not only the 13 reference tones.
+has "$pack_src/ConfigPacks.java" '"system_" + role + "_light"' 'ConfigPacks (light role colours)'
+has "$pack_src/ConfigPacks.java" '"system_" + role + "_dark"' 'ConfigPacks (dark role colours)'
+has "$pack_src/ConfigPacks.java" 'ROLES' 'ConfigPacks (role names)'
 has "$app/ui/src/index.css" '--color-pack-add: var(--pack-add);' 'index.css (theme token)'
 has "$app/ui/src/index.css" '--color-pack-del: var(--pack-del);' 'index.css (theme token)'
 has "$i18n" "'pack.applyAll':" 'i18n (English key)'
