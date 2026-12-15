@@ -84,7 +84,8 @@ jobs:
     needs: [test, lint, scope]
     if: >-
       ${{ needs.scope.outputs.rom == 'true' &&
-      (github.event_name != 'push' || github.ref == 'refs/heads/main') }}
+      ((github.event_name != 'push' && github.event_name != 'schedule') ||
+      github.ref == 'refs/heads/main') }}
     # The ROM builds share the one build tree of the runner: they queue and are never cancelled.
     concurrency:
       group: rom-build
@@ -201,9 +202,11 @@ jobs:
     # ASTRALOID_RELEASE_PUBLISH=false is the off switch. Publishes the builds of main, of the
     # schedule and of a release-signed dispatch, never a test-signed one. A new commit gets a new
     # release v<major>.<minor>; a rebuild of the same commit adds its dated zip to it.
+    # Only refs/heads/main publishes (owner decision, security): on flow, any other ref and a
+    # dispatch from them the job is skipped, not failed.
     needs: rom
     if: >-
-      ${{ vars.ASTRALOID_RELEASE_PUBLISH != 'false' && (github.event_name == 'schedule' ||
+      ${{ github.ref == 'refs/heads/main' && vars.ASTRALOID_RELEASE_PUBLISH != 'false' && (github.event_name == 'schedule' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && inputs.signing == 'release')) }}
     runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
@@ -271,6 +274,7 @@ jobs:
     # After the release, so the feed never advertises a file that is not there yet.
     # Repository setting (done by the owner): Pages source = GitHub Actions.
     needs: release
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write

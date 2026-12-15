@@ -309,6 +309,9 @@ Release publishing is on by default; the `ASTRALOID_RELEASE_PUBLISH` repository
 variable set to `false` disables it (`docs/release.md` gives what each build publishes).
 A test-signed build is never published. The Pages feed
 needs Settings > Pages > Source = GitHub Actions once.
+The release and Pages jobs run only on `refs/heads/main` (skipped, not failed, on `flow`, on any other ref and on
+a dispatch from them), so a PR merged into `main` builds with the release keys and publishes, and the monthly
+rebuild publishes only when it runs from `main`. GitHub runs a schedule from the default branch of the repository.
 
 ## Signing
 

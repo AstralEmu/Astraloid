@@ -313,6 +313,22 @@ grep -Fq "(github.event_name == 'push' && github.ref == 'refs/heads/main') ||" "
     || die "a push to main does not publish"
 grep -Fq "github.event_name == 'schedule' ||" "$wf" \
     || die "the monthly schedule does not publish"
+# Release and Pages run for refs/heads/main only (skipped, not failed, on flow, any other ref, and a
+# dispatch from another ref); push on main publishes; the monthly build does not run off main.
+rel_if=$(awk '/^  release:/{r=1} r&&/^    if:/{f=1} f{print} f&&/\}\}$/{exit}' "$wf")
+case $rel_if in
+    *"github.ref == 'refs/heads/main' && vars.ASTRALOID_RELEASE_PUBLISH != 'false'"*) ;;
+    *) die "the release job is not gated on refs/heads/main" ;;
+esac
+pages_if=$(awk '/^  pages:/{p=1} p&&/^    if:/{print; exit}' "$wf")
+[ "$pages_if" = "    if: github.ref == 'refs/heads/main'" ] || die "the pages job is not gated on refs/heads/main"
+rom_if=$(awk '/^  rom:/{r=1} r&&/^    if:/{f=1} f{print} f&&/\}\}$/{exit}' "$wf")
+case $rom_if in
+    *"github.event_name != 'schedule'"*"github.ref == 'refs/heads/main'"*) ;;
+    *) die "the scheduled ROM build is not limited to main" ;;
+esac
+# A push has no inputs.signing: the build signing defaults to release.
+grep -Fq "ASTRALOID_SIGNING: \${{ inputs.signing || 'release' }}" "$wf" || die "a push to main does not sign with the release keys"
 # A test-signed build is never published, and a publication never runs without its ROM build.
 grep -Fq "inputs.signing == 'release'" "$wf" || die "a test-signed dispatch could publish"
 grep -Fq "grep -qx 'signing=release' dist/build-info.txt" "$wf" \
