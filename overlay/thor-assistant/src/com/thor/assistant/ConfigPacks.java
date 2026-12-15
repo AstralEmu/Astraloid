@@ -2,14 +2,20 @@
 package com.thor.assistant;
 
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
+import android.util.Base64;
 import android.util.Log;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -49,6 +55,11 @@ final class ConfigPacks {
     private static final String API = "https://api.github.com";
     private static final String PREFS = "thor";
     private static final String AUTO = "config_packs_auto";
+    /** Packs the user downloaded: only these are ever updated, never a new one. */
+    private static final String LINKED = "config_packs_linked";
+    private static final int ICON_PX = 64;
+    private static final String[] PALETTES = {"system_accent1", "system_neutral1", "system_neutral2"};
+    private static final int[] TONES = {0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000};
 
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -66,6 +77,11 @@ final class ConfigPacks {
         /** The Android package id: the asset name, pack.json "pack" and "app". */
         final String id;
         final PackSources.Source source;
+        /** The release this pack was detected in; downloaded only when the user asks. */
+        PackClient.Entry entry;
+        /** App name and icon (PNG, base64), read once from the PackageManager. */
+        String label;
+        String icon;
         String state = "idle";
         String error = "";
         String tag = "";
@@ -139,6 +155,20 @@ final class ConfigPacks {
         worker.shutdownNow();
     }
 
+    private boolean isLinked(String id) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet(LINKED, new HashSet<>()).contains(id);
+    }
+
+    private void setLinked(String id, boolean linked) {
+        // getStringSet hands back the stored set: edit a copy.
+        Set<String> next = new HashSet<>(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet(LINKED, new HashSet<>()));
+        if (linked) next.add(id); else next.remove(id);
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putStringSet(LINKED, next).apply();
+    }
+
     boolean autoApply() {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(AUTO, true);
     }
@@ -159,7 +189,7 @@ final class ConfigPacks {
         if (sources.isEmpty()) return false;
         loading = true;
         forcePackage = installed;
-        for (Pack pack : packs.values()) pack.state = "checking";
+        for (Pack pack : packs.values()) if (isLinked(pack.id)) pack.state = "checking";
         worker.execute(this::runLoad);
         return true;
     }
@@ -207,6 +237,7 @@ final class ConfigPacks {
                     if (next.containsKey(entry.pkg)) continue;
                     Pack pack = packs.get(entry.pkg);
                     if (pack == null) pack = new Pack(entry.pkg, source);
+                    pack.entry = entry;
                     next.put(entry.pkg, pack);
                     load(client, pack, entry, installed);
                 }
@@ -219,6 +250,12 @@ final class ConfigPacks {
     private void load(PackClient client, Pack pack, PackClient.Entry entry, String installed) {
         try {
             pack.tag = entry.tag;
+            // A pack the user did not download is only listed: nothing is fetched.
+            if (!isLinked(pack.id)) {
+                pack.state = "available";
+                pack.error = "";
+                return;
+            }
             String seen = store.seen(pack.id);
             boolean seenTag = seen != null && !PackClient.newer(entry.tag, seen);
             // The pack of a freshly installed app is adopted again so its
@@ -232,7 +269,7 @@ final class ConfigPacks {
             byte[] archive = client.fetch(release);
             PackArchive.Content content = PackArchive.read(archive);
             content.manifest.requirePackage(pack.id);
-            adopt(pack, content);
+            adopt(pack, content, false);
         } catch (IOException | PackClient.Invalid | PackArchive.Invalid | PackStore.Invalid
                 | PackManifest.Invalid | RuntimeException e) {
             pack.error = String.valueOf(e.getMessage());
@@ -241,12 +278,15 @@ final class ConfigPacks {
         }
     }
 
-    /** Merges the pack with the files on disk, applying it at once when auto-apply is on. */
-    private void adopt(Pack pack, PackArchive.Content content)
+    /**
+     * Merges the pack with the files on disk, applying it at once when auto
+     * update is on or when the user asked for this very download.
+     */
+    private void adopt(Pack pack, PackArchive.Content content, boolean requested)
             throws IOException, PackStore.Invalid, PackArchive.Invalid {
         pack.manifest = content.manifest;
         pack.files = content.files;
-        boolean auto = autoApply();
+        boolean auto = requested || autoApply();
         applyPlan(pack, content.files, auto);
         if (auto) {
             store.markSeen(pack.id, pack.tag);
@@ -329,6 +369,52 @@ final class ConfigPacks {
         return store.readBase(id, dest, record.sha256);
     }
 
+    /** Downloads one pack the user picked, merges it and links it to auto update. */
+    synchronized boolean download(String id) {
+        Pack pack = packs.get(id);
+        if (pack == null || pack.entry == null || isLinked(id) || "checking".equals(pack.state)) {
+            return false;
+        }
+        pack.state = "checking";
+        pack.error = "";
+        final PackClient.Entry entry = pack.entry;
+        worker.execute(() -> runDownload(pack, entry));
+        return true;
+    }
+
+    private void runDownload(Pack pack, PackClient.Entry entry) {
+        try {
+            PackClient client = new PackClient(API, new PackClient.HttpsTransport());
+            PackClient.Release release = client.release(entry);
+            PackArchive.Content content = PackArchive.read(client.fetch(release));
+            content.manifest.requirePackage(pack.id);
+            synchronized (this) {
+                pack.tag = entry.tag;
+                adopt(pack, content, true);
+                setLinked(pack.id, true);
+            }
+        } catch (IOException | PackClient.Invalid | PackArchive.Invalid | PackStore.Invalid
+                | PackManifest.Invalid | RuntimeException e) {
+            synchronized (this) {
+                pack.error = String.valueOf(e.getMessage());
+                pack.state = "error";
+            }
+            Log.w(TAG, pack.id + ": " + e.getMessage());
+        }
+    }
+
+    /** Stops auto update of a pack: it stays on disk as applied and is listed as not downloaded. */
+    synchronized boolean unlink(String id) {
+        Pack pack = packs.get(id);
+        if (pack == null || !isLinked(id)) return false;
+        setLinked(id, false);
+        pack.files = null;
+        pack.report.clear();
+        pack.error = "";
+        pack.state = "available";
+        return true;
+    }
+
     /** Applies the plan of a pack the user reviewed; false when there is nothing to apply. */
     synchronized boolean apply(String id) {
         Pack pack = packs.get(id);
@@ -376,6 +462,9 @@ final class ConfigPacks {
                .append(",\"version\":").append(quote(pack.version()))
                .append(",\"tag\":").append(quote(pack.tag))
                .append(",\"state\":").append(quote(pack.state))
+               .append(",\"linked\":").append(isLinked(pack.id))
+               .append(",\"label\":").append(quote(label(pack)))
+               .append(",\"icon\":").append(quote(icon(pack)))
                .append(",\"error\":").append(quote(pack.error))
                .append(",\"files\":").append(pack.report.size())
                .append(",\"changes\":").append(changes(pack))
@@ -395,6 +484,62 @@ final class ConfigPacks {
         }
         out.append(']');
         return out.toString();
+    }
+
+    /** The app name as the launcher shows it; the package id when it cannot be read. */
+    private String label(Pack pack) {
+        if (pack.label == null) {
+            PackageManager pm = context.getPackageManager();
+            try {
+                ApplicationInfo info = pm.getApplicationInfo(pack.id, 0);
+                pack.label = String.valueOf(info.loadLabel(pm));
+            } catch (PackageManager.NameNotFoundException e) {
+                return pack.id;
+            }
+        }
+        return pack.label;
+    }
+
+    /** The app icon as a small base64 PNG; empty when it cannot be read (the UI draws a letter). */
+    private String icon(Pack pack) {
+        if (pack.icon == null) {
+            try {
+                Drawable drawable = context.getPackageManager().getApplicationIcon(pack.id);
+                Bitmap bitmap = Bitmap.createBitmap(ICON_PX, ICON_PX, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(bitmap);
+                drawable.setBounds(0, 0, ICON_PX, ICON_PX);
+                drawable.draw(canvas);
+                ByteArrayOutputStream png = new ByteArrayOutputStream();
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, png);
+                bitmap.recycle();
+                pack.icon = Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP);
+            } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+                return "";
+            }
+        }
+        return pack.icon;
+    }
+
+    /** The system (Material You) palette as {"system_accent1":{"200":"#rrggbb",...},...}. */
+    String paletteJson() {
+        StringBuilder out = new StringBuilder("{");
+        boolean firstPalette = true;
+        for (String palette : PALETTES) {
+            if (!firstPalette) out.append(',');
+            firstPalette = false;
+            out.append(quote(palette)).append(":{");
+            boolean first = true;
+            for (int tone : TONES) {
+                int res = context.getResources().getIdentifier(palette + "_" + tone, "color", "android");
+                if (res == 0) continue;
+                if (!first) out.append(',');
+                first = false;
+                out.append(quote(String.valueOf(tone))).append(':')
+                   .append(quote(String.format("#%06x", context.getColor(res) & 0xFFFFFF)));
+            }
+            out.append('}');
+        }
+        return out.append('}').toString();
     }
 
     private static int changes(Pack pack) {
