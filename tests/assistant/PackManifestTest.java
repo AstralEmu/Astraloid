@@ -17,6 +17,15 @@ public class PackManifestTest {
         throw new AssertionError(what + ": accepted");
     }
 
+    private static boolean accepts(PackManifest m, String pkg) {
+        try {
+            m.requirePackage(pkg);
+            return true;
+        } catch (PackManifest.Invalid e) {
+            return false;
+        }
+    }
+
     private static String manifest(String id, String version, String app, String files) {
         return "{\"format\":1,\"pack\":\"" + id + "\",\"version\":\"" + version
             + "\",\"app\":\"" + app + "\",\"files\":[" + files + "]}";
@@ -27,10 +36,10 @@ public class PackManifestTest {
     }
 
     public static void main(String[] args) throws Exception {
-        PackManifest m = PackManifest.parse(manifest("aurora-shizuku", "1.4.0", "com.aurora.store",
+        PackManifest m = PackManifest.parse(manifest("com.aurora.store", "1.4.0", "com.aurora.store",
             file("files/a.json", "Android/data/com.aurora.store/files/a.json") + ","
             + file("files/b.xml", "Documents/b.xml")));
-        check("aurora-shizuku".equals(m.id), "pack id");
+        check("com.aurora.store".equals(m.id), "pack id");
         check("1.4.0".equals(m.version), "version");
         check("com.aurora.store".equals(m.app), "app package");
         check(m.files.size() == 2, "two files");
@@ -58,28 +67,35 @@ public class PackManifestTest {
         check(((java.util.List<?>) Json.parse("[1,2]")).size() == 2, "array");
 
         rejected("[]", "not an object");
-        rejected(manifest("Bad_Id", "1.0", "com.a.b", file("files/x", "x")), "pack id");
+        // The pack id is the Android package id and equals the app (tk-99f2e6).
+        rejected(manifest("aurora-shizuku", "1.0", "com.aurora.store", file("files/x", "x")),
+            "a pack id that is not a package id");
+        rejected(manifest("com.other.app", "1.0", "com.aurora.store", file("files/x", "x")),
+            "pack id different from the app");
+        check(accepts(m, "com.aurora.store"), "matching package refused");
+        check(!accepts(m, "com.other.app"), "pack.json of another package accepted");
+        rejected(manifest("Bad_Id", "1.0", "Bad_Id", file("files/x", "x")), "pack id");
         rejected(manifest("a", "1.0 beta", "com.a.b", file("files/x", "x")), "version");
         rejected(manifest("a", "", "com.a.b", file("files/x", "x")), "empty version");
-        rejected(manifest("a", "1.0", "com.1b", file("files/x", "x")), "app package");
-        rejected(manifest("a", "1.0", "single", file("files/x", "x")), "package without a dot");
-        rejected(manifest("a", "1.0", "com.a.b", ""), "no file");
-        rejected(manifest("a", "1.0", "com.a.b", file("x", "x")), "source outside files/");
-        rejected(manifest("a", "1.0", "com.a.b", file("files/../x", "x")), "source traversal");
-        rejected(manifest("a", "1.0", "com.a.b", file("files/a", "../x")), "dest traversal");
-        rejected(manifest("a", "1.0", "com.a.b", file("files/a", "/etc/x")), "absolute dest");
-        rejected(manifest("a", "1.0", "com.a.b", file("files/a", "a\\\\b")), "backslash dest");
-        rejected(manifest("a", "1.0", "com.a.b", file("files/a", "a//b")), "empty segment");
-        rejected(manifest("a", "1.0", "com.a.b", file("files/a", ".")), "dot dest");
-        rejected(manifest("a", "1.0", "com.a.b", file("files/a", "Android/data/com.other/files/x")),
+        rejected(manifest("com.a.b", "1.0", "com.1b", file("files/x", "x")), "app package");
+        rejected(manifest("com.a.b", "1.0", "single", file("files/x", "x")), "package without a dot");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", ""), "no file");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", file("x", "x")), "source outside files/");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", file("files/../x", "x")), "source traversal");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", file("files/a", "../x")), "dest traversal");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", file("files/a", "/etc/x")), "absolute dest");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", file("files/a", "a\\\\b")), "backslash dest");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", file("files/a", "a//b")), "empty segment");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", file("files/a", ".")), "dot dest");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", file("files/a", "Android/data/com.other/files/x")),
             "Android/data of another package");
-        rejected(manifest("a", "1.0", "com.a.b",
+        rejected(manifest("com.a.b", "1.0", "com.a.b",
             file("files/a", "x") + "," + file("files/b", "x")), "duplicate dest");
-        rejected(manifest("a", "1.0", "com.a.b",
+        rejected(manifest("com.a.b", "1.0", "com.a.b",
             file("files/a", "x") + "," + file("files/a", "y")), "duplicate source");
-        rejected("{\"format\":2,\"pack\":\"a\",\"version\":\"1\",\"app\":\"com.a.b\","
+        rejected("{\"format\":2,\"pack\":\"com.a.b\",\"version\":\"1\",\"app\":\"com.a.b\","
             + "\"files\":[{\"source\":\"files/x\",\"dest\":\"x\"}]}", "format");
-        rejected("{\"format\":1,\"pack\":\"a\",\"version\":\"1\",\"app\":\"com.a.b\","
+        rejected("{\"format\":1,\"pack\":\"com.a.b\",\"version\":\"1\",\"app\":\"com.a.b\","
             + "\"files\":[{\"source\":\"files/x\",\"dest\":\"x\",\"mode\":\"0777\"}]}",
             "unknown field");
         StringBuilder many = new StringBuilder();
@@ -87,7 +103,7 @@ public class PackManifestTest {
             if (i > 0) many.append(',');
             many.append(file("files/" + i, "f/" + i));
         }
-        rejected(manifest("a", "1.0", "com.a.b", many.toString()), "too many files");
+        rejected(manifest("com.a.b", "1.0", "com.a.b", many.toString()), "too many files");
         System.out.println("pack manifest: ok");
     }
 }

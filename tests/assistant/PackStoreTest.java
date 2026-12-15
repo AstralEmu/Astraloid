@@ -83,12 +83,6 @@ public class PackStoreTest {
         check(store.readBase("aurora", "Android/data/com.app/files/a.json", baseSha) == null,
             "base snapshot deleted");
 
-        // The package a pack targets survives a restart, so an install re-checks
-        // the pack without downloading the zip first.
-        check(store.packApp("aurora") == null, "no app recorded yet");
-        store.recordApp("aurora", "com.aurora.store");
-        check("com.aurora.store".equals(store.packApp("aurora")), "pack app recorded");
-
         // A destination the pack dropped loses its applied record.
         store.recordApplied("aurora", "1.3.0", "Documents/notes.txt", "def");
         store.removeApplied("aurora", "Documents/notes.txt");

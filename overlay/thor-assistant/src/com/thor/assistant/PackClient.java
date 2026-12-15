@@ -9,17 +9,23 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
- * Last release of a config pack mirror (tk-98547f). The latest release of the
- * repository named by config-packs.sources is read from the GitHub API, the
- * asset named by the pattern is selected, and its SHA-256 is required: the
- * digest the API publishes, or a checksum asset of the same release. With
- * neither, the pack is refused instead of trusted. The download is checked
- * against that digest before the archive is opened.
+ * Releases of a config pack mirror (tk-99f2e6). The release list of the
+ * repository named by config-packs.sources is read from the GitHub API; an
+ * asset named "<package id>.zip" is the pack of that app, and the newest
+ * non-draft, non-prerelease release holding it provides it. Its SHA-256 is
+ * required: the digest the API publishes, or a checksum asset of the same
+ * release. With neither, the pack is refused instead of trusted. The download
+ * is checked against that digest before the archive is opened.
  *
  * The transport is injected: HttpsTransport is the device one and accepts
  * https:// only, on every redirect hop; the host test drives the same client
@@ -29,7 +35,11 @@ final class PackClient {
 
     /** A release is at most a few hundred kilobytes of text settings. */
     static final long MAX_ARCHIVE = 32L << 20;
-    static final long MAX_ANSWER = 1L << 20;
+    static final long MAX_ANSWER = 4L << 20;
+    /** Releases asked per page, and the most pages read from one mirror. */
+    static final int PAGE = 100;
+    static final int MAX_PAGES = 10;
+    private static final String ZIP = ".zip";
     private static final long MAX_CHECKSUM = 64L << 10;
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern TAG = Pattern.compile("[A-Za-z0-9._+-]{1,64}");
@@ -43,15 +53,57 @@ final class PackClient {
         byte[] get(String url, long maxBytes) throws IOException, Invalid;
     }
 
+    /** One pack of a mirror: the newest release that holds the asset of a package. */
+    static final class Entry {
+        final PackSources.Source source;
+        final String pkg;
+        final String tag;
+        final Map<?, ?> asset;
+        final List<?> siblings;
+
+        Entry(PackSources.Source source, String pkg, String tag, Map<?, ?> asset, List<?> siblings) {
+            this.source = source;
+            this.pkg = pkg;
+            this.tag = tag;
+            this.asset = asset;
+            this.siblings = siblings;
+        }
+    }
+
+    /** Every pack a mirror publishes, each from the newest release that holds it. */
+    static final class Catalog {
+        private final Map<String, Entry> entries = new LinkedHashMap<>();
+
+        Set<String> packages() {
+            return new TreeSet<>(entries.keySet());
+        }
+
+        Entry entry(String pkg) {
+            return entries.get(pkg);
+        }
+
+        /** The packs whose app is installed; any other pack is ignored. */
+        List<Entry> available(Predicate<String> installed) {
+            List<Entry> out = new ArrayList<>();
+            for (Entry entry : entries.values()) {
+                if (installed.test(entry.pkg)) out.add(entry);
+            }
+            return out;
+        }
+    }
+
     static final class Release {
         final PackSources.Source source;
+        final String pkg;
         final String tag;
         final String asset;
         final String sha256;
         final String url;
 
-        Release(PackSources.Source source, String tag, String asset, String sha256, String url) {
+        Release(PackSources.Source source, String pkg, String tag, String asset, String sha256,
+                String url) {
             this.source = source;
+            this.pkg = pkg;
             this.tag = tag;
             this.asset = asset;
             this.sha256 = sha256;
@@ -67,66 +119,103 @@ final class PackClient {
         this.transport = transport;
     }
 
-    /** Resolves the latest release and the digest that release publishes for the pack asset. */
-    Release latest(PackSources.Source source) throws IOException, Invalid {
-        String url = apiBase + "/repos/" + source.repo + "/releases/latest";
-        byte[] answer = transport.get(url, MAX_ANSWER);
-        Map<?, ?> root;
+    /**
+     * One transport call. The platform can refuse the network with an unchecked
+     * exception (a SecurityException for a missing INTERNET permission or an
+     * SELinux denial): it becomes a refused pack, never an exception that ends
+     * the loader thread and the app with it.
+     */
+    private byte[] bytes(String url, long maxBytes) throws IOException, Invalid {
         try {
-            Object document = Json.parse(new String(answer, StandardCharsets.UTF_8));
-            if (!(document instanceof Map)) throw new Invalid("release answer is not an object");
-            root = (Map<?, ?>) document;
-        } catch (Json.Invalid e) {
-            throw new Invalid("cannot read " + url + ": " + e.getMessage());
+            return transport.get(url, maxBytes);
+        } catch (RuntimeException e) {
+            throw new Invalid("cannot reach " + url + ": " + e.getMessage());
         }
-        Object tagValue = root.get("tag_name");
+    }
+
+    /** The package id an asset named "&lt;package id&gt;.zip" configures, or null for any other asset. */
+    static String packageOf(Object assetName) {
+        if (!(assetName instanceof String)) return null;
+        String name = (String) assetName;
+        if (!name.endsWith(ZIP)) return null;
+        String pkg = name.substring(0, name.length() - ZIP.length());
+        return PackManifest.PACKAGE.matcher(pkg).matches() ? pkg : null;
+    }
+
+    /**
+     * Reads the releases of a mirror, newest first, page by page, and keeps for
+     * every package the newest release that holds its asset. A release that
+     * updates only some packs does not hide the others. Drafts and prereleases
+     * are skipped.
+     */
+    Catalog catalog(PackSources.Source source) throws IOException, Invalid {
+        Catalog catalog = new Catalog();
+        for (int page = 1; page <= MAX_PAGES; page++) {
+            String url = apiBase + "/repos/" + source.repo + "/releases?per_page=" + PAGE
+                + "&page=" + page;
+            Object document;
+            try {
+                document = Json.parse(new String(bytes(url, MAX_ANSWER), StandardCharsets.UTF_8));
+            } catch (Json.Invalid e) {
+                throw new Invalid("cannot read " + url + ": " + e.getMessage());
+            }
+            if (!(document instanceof List)) throw new Invalid(url + ": the answer is not a list");
+            List<?> releases = (List<?>) document;
+            for (Object item : releases) {
+                if (item instanceof Map) collect(catalog, source, (Map<?, ?>) item);
+            }
+            if (releases.size() < PAGE) return catalog;
+        }
+        return catalog;
+    }
+
+    private static void collect(Catalog catalog, PackSources.Source source, Map<?, ?> release)
+            throws Invalid {
+        if (Boolean.TRUE.equals(release.get("draft")) || Boolean.TRUE.equals(release.get("prerelease"))) {
+            return;
+        }
+        Object tagValue = release.get("tag_name");
         if (!(tagValue instanceof String) || !TAG.matcher((String) tagValue).matches()) {
             throw new Invalid(source.repo + ": unexpected release tag " + tagValue);
         }
-        String tag = (String) tagValue;
-        String name = source.assetPattern.replace("{tag}", tag).replace("{id}", source.id);
-        Object assetsValue = root.get("assets");
-        if (!(assetsValue instanceof List)) {
-            throw new Invalid(source.repo + ": the release answer lists no assets");
-        }
+        Object assetsValue = release.get("assets");
+        if (!(assetsValue instanceof List)) return;
         List<?> assets = (List<?>) assetsValue;
-        Map<?, ?> selected = null;
-        StringBuilder names = new StringBuilder();
         for (Object item : assets) {
             if (!(item instanceof Map)) continue;
             Map<?, ?> asset = (Map<?, ?>) item;
-            Object assetName = asset.get("name");
-            if (names.length() > 0) names.append(", ");
-            names.append(String.valueOf(assetName));
-            if (name.equals(assetName)) selected = asset;
+            String pkg = packageOf(asset.get("name"));
+            if (pkg == null || catalog.entries.containsKey(pkg)) continue;
+            catalog.entries.put(pkg, new Entry(source, pkg, (String) tagValue, asset, assets));
         }
-        if (selected == null) {
-            throw new Invalid(source.repo + ": release " + tag + " publishes no asset " + name
-                + " (assets: " + (names.length() == 0 ? "none" : names) + ")");
-        }
-        Object address = selected.get("browser_download_url");
+    }
+
+    /** The download URL and the digest that release publishes (or checksums) for the pack asset. */
+    Release release(Entry entry) throws IOException, Invalid {
+        String repo = entry.source.repo;
+        String name = (String) entry.asset.get("name");
+        Object address = entry.asset.get("browser_download_url");
         if (!(address instanceof String) || ((String) address).isEmpty()) {
-            throw new Invalid(source.repo + ": asset " + name + " has no download URL");
+            throw new Invalid(repo + ": asset " + name + " has no download URL");
         }
-        String digest = null;
-        Object published = selected.get("digest");
+        String digest;
+        Object published = entry.asset.get("digest");
         if (published != null) {
             if (!(published instanceof String) || !((String) published).startsWith("sha256:")) {
-                throw new Invalid(source.repo + ": asset " + name + " has an unsupported digest "
-                    + published);
+                throw new Invalid(repo + ": asset " + name + " has an unsupported digest " + published);
             }
             digest = ((String) published).substring("sha256:".length());
             if (!SHA256.matcher(digest).matches()) {
-                throw new Invalid(source.repo + ": asset " + name + " has an invalid SHA-256");
+                throw new Invalid(repo + ": asset " + name + " has an invalid SHA-256");
             }
         } else {
-            digest = checksum(assets, name);
+            digest = checksum(entry.siblings, name);
         }
         if (digest == null) {
-            throw new Invalid(source.repo + ": release " + tag + " publishes no SHA-256 for " + name
+            throw new Invalid(repo + ": release " + entry.tag + " publishes no SHA-256 for " + name
                 + ": a config pack is never trusted without one");
         }
-        return new Release(source, tag, name, digest, (String) address);
+        return new Release(entry.source, entry.pkg, entry.tag, name, digest, (String) address);
     }
 
     /** The "<asset>.sha256" or SHA256SUMS asset of the release, when there is one. */
@@ -140,7 +229,7 @@ final class PackClient {
                 if (!(address instanceof String) || ((String) address).isEmpty()) {
                     throw new Invalid("checksum asset " + candidateName + " has no download URL");
                 }
-                byte[] body = transport.get((String) address, MAX_CHECKSUM);
+                byte[] body = bytes((String) address, MAX_CHECKSUM);
                 String[] fields = new String(body, StandardCharsets.UTF_8).trim().split("\\s+");
                 if (fields.length == 0 || !SHA256.matcher(fields[0].toLowerCase()).matches()) {
                     throw new Invalid("checksum asset " + candidateName + " holds no SHA-256");
@@ -163,7 +252,7 @@ final class PackClient {
 
     /** Downloads the release asset and checks its SHA-256 before returning it. */
     byte[] fetch(Release release) throws IOException, Invalid {
-        byte[] archive = transport.get(release.url, MAX_ARCHIVE);
+        byte[] archive = bytes(release.url, MAX_ARCHIVE);
         String actual = sha256(archive);
         if (!actual.equals(release.sha256)) {
             throw new Invalid("checksum mismatch for " + release.asset + ": expected "

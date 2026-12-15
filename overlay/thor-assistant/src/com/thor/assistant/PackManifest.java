@@ -20,9 +20,8 @@ final class PackManifest {
     static final int MAX_FILES = 128;
     static final String MANIFEST = "pack.json";
 
-    private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{0,31}");
     private static final Pattern VERSION = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._+-]{0,63}");
-    private static final Pattern PACKAGE =
+    static final Pattern PACKAGE =
         Pattern.compile("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z][A-Za-z0-9_]*)+");
     private static final int MAX_PATH = 512;
 
@@ -52,6 +51,13 @@ final class PackManifest {
         this.files = files;
     }
 
+    /** The pack must be the one of the package its zip is named after. */
+    void requirePackage(String pkg) throws Invalid {
+        if (!id.equals(pkg)) {
+            throw new Invalid(MANIFEST + ": the pack is " + quote(id) + ", not " + quote(pkg));
+        }
+    }
+
     static PackManifest parse(String json) throws Invalid {
         Object document;
         try {
@@ -67,8 +73,8 @@ final class PackManifest {
             throw new Invalid(MANIFEST + ": format must be " + FORMAT);
         }
         String id = string(root, "pack", MANIFEST);
-        if (!ID.matcher(id).matches()) {
-            throw new Invalid(MANIFEST + ": invalid pack id " + quote(id));
+        if (!PACKAGE.matcher(id).matches()) {
+            throw new Invalid(MANIFEST + ": the pack id must be an Android package id: " + quote(id));
         }
         String version = string(root, "version", MANIFEST);
         if (!VERSION.matcher(version).matches()) {
@@ -77,6 +83,10 @@ final class PackManifest {
         String app = string(root, "app", MANIFEST);
         if (!PACKAGE.matcher(app).matches()) {
             throw new Invalid(MANIFEST + ": invalid app package " + quote(app));
+        }
+        if (!id.equals(app)) {
+            throw new Invalid(MANIFEST + ": pack " + quote(id) + " and app " + quote(app)
+                + " must be the same package id");
         }
         Object filesValue = root.get("files");
         if (!(filesValue instanceof List)) throw new Invalid(MANIFEST + ": files must be an array");

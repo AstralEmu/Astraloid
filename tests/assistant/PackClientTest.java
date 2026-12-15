@@ -60,61 +60,107 @@ public class PackClientTest {
         }
     }
 
+    private static String asset(String name, String url, String digest) {
+        return "{\"name\":\"" + name + "\",\"browser_download_url\":\"" + url + "\""
+            + (digest == null ? "" : ",\"digest\":\"sha256:" + digest + "\"") + "}";
+    }
+
+    private static String rel(String tag, boolean draft, boolean pre, String... assets) {
+        return "{\"tag_name\":\"" + tag + "\",\"draft\":" + draft + ",\"prerelease\":" + pre
+            + ",\"assets\":[" + String.join(",", assets) + "]}";
+    }
+
+    private static boolean catalogFails(PackClient client, PackSources.Source source) {
+        try {
+            client.catalog(source);
+            return false;
+        } catch (java.io.IOException | PackClient.Invalid e) {
+            return true;
+        }
+    }
+
+    /** A transport the platform refuses (SELinux or a missing permission) throws unchecked. */
+    private static boolean deniedAsInvalid(PackClient.Transport denied, PackSources.Source source,
+            PackClient.Release release) throws java.io.IOException {
+        PackClient client = new PackClient("https://api.invalid", denied);
+        boolean catalogOk;
+        try {
+            client.catalog(source);
+            catalogOk = false;
+        } catch (PackClient.Invalid e) {
+            catalogOk = e.getMessage().contains("Permission denied");
+        }
+        boolean fetchOk;
+        try {
+            client.fetch(release);
+            fetchOk = false;
+        } catch (PackClient.Invalid e) {
+            fetchOk = e.getMessage().contains("Permission denied");
+        }
+        return catalogOk && fetchOk;
+    }
+
     public static void main(String[] args) throws Exception {
-        // Sources file: id, repository, asset pattern; no version, no URL.
+        // A SecurityException from the transport (no INTERNET permission, SELinux
+        // denial) becomes a refused pack, never an uncaught exception of the loader.
+        PackSources.Source denied = PackSources.parse(List.of("owner/repo")).get(0);
+        check(deniedAsInvalid((url, max) -> {
+            throw new SecurityException("Permission denied (missing INTERNET permission?)");
+        }, denied, new PackClient.Release(denied, "com.a.app", "v1", "com.a.app.zip",
+            "0".repeat(64), "https://example.invalid/p")), "a SecurityException escaped the client");
+
+        // Sources file: mirror repositories only, no pack id, no asset name.
         List<PackSources.Source> sources = PackSources.parse(List.of(
-            "# mirror repositories of the config packs",
-            "",
-            "aurora-shizuku AstralEmu/Astraloid-config-packs config-pack-aurora-shizuku-{tag}.zip",
-            "emulators AstralEmu/Astraloid-config-packs config-pack-emulators-{tag}.zip"));
-        check(sources.size() == 2, "two sources");
-        check("aurora-shizuku".equals(sources.get(0).id), "id");
+            "# mirror repositories of the config packs", "",
+            "AstralEmu/Astraloid-config-packs", "owner/other"));
+        check(sources.size() == 2, "two mirrors");
         check("AstralEmu/Astraloid-config-packs".equals(sources.get(0).repo), "repo");
-        check(sources.get(0).assetPattern.contains("{tag}"), "pattern placeholder");
-
-        final String good = "aurora-shizuku AstralEmu/x config-pack-{tag}.zip";
-        refused("duplicate id", () -> {
-            try { PackSources.parse(List.of(good, good.replace("aurora-shizuku", "aurora-shizuku"))); }
-            catch (PackSources.Invalid e) { throw new RuntimeException(e); }
-        });
-        refused("bad repo", () -> {
-            try { PackSources.parse(List.of("a ../x config-pack-{tag}.zip")); }
-            catch (PackSources.Invalid e) { throw new RuntimeException(e); }
-        });
-        refused("no tag placeholder", () -> {
-            try { PackSources.parse(List.of("a owner/repo pack.zip")); }
-            catch (PackSources.Invalid e) { throw new RuntimeException(e); }
-        });
-        refused("not a zip", () -> {
-            try { PackSources.parse(List.of("a owner/repo pack-{tag}.json")); }
-            catch (PackSources.Invalid e) { throw new RuntimeException(e); }
-        });
-        refused("extra column", () -> {
-            try { PackSources.parse(List.of("a owner/repo pack-{tag}.zip extra")); }
+        for (String bad : new String[]{"../x", "owner", "a/b com.a.b.zip",
+                "emulators a/b config-pack-{tag}.zip", "a/b extra"}) {
+            refused("sources line " + bad, () -> {
+                try { PackSources.parse(List.of(bad)); }
+                catch (PackSources.Invalid e) { throw new RuntimeException(e); }
+            });
+        }
+        refused("duplicate mirror", () -> {
+            try { PackSources.parse(List.of("a/b", "a/b")); }
             catch (PackSources.Invalid e) { throw new RuntimeException(e); }
         });
 
-        // The shipped sources file parses.
+        // The shipped sources file parses and holds no pack id and no asset name.
         String root = System.getProperty("pack.repo", ".");
         java.io.File shipped = new java.io.File(root, "overlay/apps/config-packs.sources");
-        List<PackSources.Source> real = PackSources.parse(java.nio.file.Files.readAllLines(shipped.toPath()));
-        check(!real.isEmpty(), "the shipped sources file names at least one pack");
+        List<String> shippedLines = java.nio.file.Files.readAllLines(shipped.toPath());
+        check(!PackSources.parse(shippedLines).isEmpty(), "the shipped file names a mirror");
+        for (String line : shippedLines) {
+            String t = line.trim();
+            if (t.isEmpty() || t.startsWith("#")) continue;
+            check(t.split("\\s+").length == 1 && !t.contains(".zip") && !t.contains("{"),
+                "a pack id or an asset name is left in the sources file: " + t);
+        }
 
-        // A local release server: latest release, asset, checksum asset.
+        // Asset name to package id.
+        check("com.aurora.store".equals(PackClient.packageOf("com.aurora.store.zip")), "package asset");
+        check("org.x_y.app2".equals(PackClient.packageOf("org.x_y.app2.zip")), "underscore, digit");
+        for (String other : new String[]{"config-pack-v1.zip", "notes.txt", "README.zip",
+                "com.aurora.store.zip.sha256", "com..a.zip", "../com.a.b.zip", "com.1b.zip",
+                "SHA256SUMS", ".zip", "com.a.b.ZIP"}) {
+            check(PackClient.packageOf(other) == null, "not a package asset: " + other);
+        }
+
         byte[] archive = {'P', 'K'};
         String digest = hex(archive);
         Map<String, byte[]> routes = new LinkedHashMap<>();
-        routes.put("/repos/owner/repo/releases/latest", null);
         com.sun.net.httpserver.HttpServer server =
             com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
         final String base = "http://127.0.0.1:" + server.getAddress().getPort();
-        final String[] release = new String[1];
+        final String page = "/repos/owner/repo/releases?per_page=" + PackClient.PAGE + "&page=";
         server.createContext("/", exchange -> {
-            String path = exchange.getRequestURI().getPath();
-            byte[] body = path.equals("/repos/owner/repo/releases/latest")
-                ? release[0].getBytes(StandardCharsets.UTF_8) : routes.get(path);
-            int code = body == null ? 404 : 200;
-            exchange.sendResponseHeaders(code, body == null ? -1 : body.length);
+            String key = exchange.getRequestURI().getPath()
+                + (exchange.getRequestURI().getRawQuery() == null ? ""
+                    : "?" + exchange.getRequestURI().getRawQuery());
+            byte[] body = routes.get(key);
+            exchange.sendResponseHeaders(body == null ? 404 : 200, body == null ? -1 : body.length);
             if (body != null) {
                 try (OutputStream out = exchange.getResponseBody()) { out.write(body); }
             }
@@ -122,39 +168,61 @@ public class PackClientTest {
         });
         server.start();
         try {
-            PackSources.Source source = PackSources.parse(List.of(
-                "aurora-shizuku owner/repo config-pack-{tag}.zip")).get(0);
+            PackSources.Source source = PackSources.parse(List.of("owner/repo")).get(0);
             routes.put("/dl/pack", archive);
-            routes.put("/dl/sums", (digest + "  config-pack-v1.2.3.zip\n").getBytes(StandardCharsets.UTF_8));
-            release[0] = "{\"tag_name\":\"v1.2.3\",\"assets\":["
-                + "{\"name\":\"config-pack-v1.2.3.zip\",\"browser_download_url\":\"" + base
-                + "/dl/pack\",\"digest\":\"sha256:" + digest + "\"}]}";
+            String a = base + "/dl/pack";
+            // Newest first, as the API answers. v5 draft and v4 prerelease are never used.
+            // v3 updates only com.b.app: com.a.app comes from v2, still offered.
+            routes.put(page + "1", ("[" + String.join(",",
+                rel("v5", true, false, asset("com.d.app.zip", a, digest)),
+                rel("v4", false, true, asset("com.e.app.zip", a, digest)),
+                rel("v3", false, false, asset("com.b.app.zip", a, digest),
+                    asset("config-pack-v3.zip", a, digest), asset("notes.txt", a, digest)),
+                rel("v2", false, false, asset("com.a.app.zip", a, digest),
+                    asset("com.b.app.zip", a, "0".repeat(64))),
+                rel("v1", false, false, asset("com.a.app.zip", a, "1".repeat(64)),
+                    asset("com.c.app.zip", a, digest))) + "]")
+                .getBytes(StandardCharsets.UTF_8));
             Loopback transport = new Loopback();
             PackClient client = new PackClient(base, transport);
-            PackClient.Release found = client.latest(source);
-            check("v1.2.3".equals(found.tag), "tag");
-            check("config-pack-v1.2.3.zip".equals(found.asset), "asset name from the pattern");
+            PackClient.Catalog catalog = client.catalog(source);
+            check(catalog.packages().equals(new java.util.TreeSet<>(List.of(
+                "com.a.app", "com.b.app", "com.c.app"))), "packages: " + catalog.packages());
+            check("v2".equals(catalog.entry("com.a.app").tag), "(a) a pack absent from the latest release comes from the previous one");
+            check("v3".equals(catalog.entry("com.b.app").tag), "(b) a pack in two releases resolves to the newer");
+            check("v1".equals(catalog.entry("com.c.app").tag), "oldest release still used");
+            check(catalog.entry("com.z.none") == null, "(c) a pack in no release is absent");
+            check(catalog.entry("com.d.app") == null, "draft excluded");
+            check(catalog.entry("com.e.app") == null, "prerelease excluded");
+            check(catalog.entry("config-pack-v3") == null, "non-package asset ignored");
+            List<PackClient.Entry> avail = catalog.available(p -> p.equals("com.a.app") || p.equals("com.b.app"));
+            check(avail.size() == 2, "an uninstalled app is ignored");
+            check(catalog.available(p -> false).isEmpty(), "nothing installed, nothing offered");
+
+            PackClient.Release found = client.release(catalog.entry("com.b.app"));
+            check("v3".equals(found.tag), "tag");
+            check("com.b.app.zip".equals(found.asset), "asset");
+            check("com.b.app".equals(found.pkg), "package");
             check(digest.equals(found.sha256), "published digest");
             check(java.util.Arrays.equals(archive, client.fetch(found)), "verified download");
             check(transport.lastMax == PackClient.MAX_ARCHIVE, "download is bounded");
 
-            // A release without a digest and without a checksum asset is refused.
-            release[0] = "{\"tag_name\":\"v1.2.3\",\"assets\":["
-                + "{\"name\":\"config-pack-v1.2.3.zip\",\"browser_download_url\":\"" + base
-                + "/dl/pack\"}]}";
+            // An asset without a digest and without a checksum asset is refused.
+            routes.put(page + "1", ("[" + rel("v1", false, false, asset("com.a.app.zip", a, null))
+                + "]").getBytes(StandardCharsets.UTF_8));
             try {
-                client.latest(source);
+                client.release(client.catalog(source).entry("com.a.app"));
                 throw new AssertionError("release without SHA-256 accepted");
             } catch (PackClient.Invalid e) {
                 check(e.getMessage().contains("SHA-256"), "error names the missing digest");
             }
 
             // The checksum asset of the release is used when the API publishes no digest.
-            release[0] = "{\"tag_name\":\"v1.2.3\",\"assets\":["
-                + "{\"name\":\"config-pack-v1.2.3.zip\",\"browser_download_url\":\"" + base
-                + "/dl/pack\"},{\"name\":\"config-pack-v1.2.3.zip.sha256\","
-                + "\"browser_download_url\":\"" + base + "/dl/sums\"}]}";
-            PackClient.Release fromSums = client.latest(source);
+            routes.put("/dl/sums", (digest + "  com.a.app.zip\n").getBytes(StandardCharsets.UTF_8));
+            routes.put(page + "1", ("[" + rel("v1", false, false, asset("com.a.app.zip", a, null),
+                asset("com.a.app.zip.sha256", base + "/dl/sums", null)) + "]")
+                .getBytes(StandardCharsets.UTF_8));
+            PackClient.Release fromSums = client.release(client.catalog(source).entry("com.a.app"));
             check(digest.equals(fromSums.sha256), "checksum asset");
 
             // A modified download fails the digest check.
@@ -166,15 +234,21 @@ public class PackClientTest {
                 check(e.getMessage().contains("mismatch"), "mismatch reported");
             }
 
-            // A release without the expected asset names the ones it has.
-            release[0] = "{\"tag_name\":\"v1.2.3\",\"assets\":["
-                + "{\"name\":\"other.zip\",\"browser_download_url\":\"" + base + "/dl/pack\"}]}";
-            try {
-                client.latest(source);
-                throw new AssertionError("missing asset accepted");
-            } catch (PackClient.Invalid e) {
-                check(e.getMessage().contains("other.zip"), "error lists the assets");
+            // (d) Pagination: a full first page is followed by the second one.
+            StringBuilder filler = new StringBuilder("[");
+            for (int i = 0; i < PackClient.PAGE; i++) {
+                if (i > 0) filler.append(',');
+                filler.append(rel("f" + i, false, false, asset("notes.txt", a, digest)));
             }
+            filler.append(']');
+            routes.put(page + "1", filler.toString().getBytes(StandardCharsets.UTF_8));
+            routes.put(page + "2", ("[" + rel("old", false, false, asset("com.c.app.zip", a, digest))
+                + "]").getBytes(StandardCharsets.UTF_8));
+            PackClient.Catalog paged = client.catalog(source);
+            check(paged.entry("com.c.app") != null && "old".equals(paged.entry("com.c.app").tag),
+                "(d) a pack on the second page is found");
+            routes.remove(page + "2");
+            check(catalogFails(client, source), "a missing second page was ignored");
         } finally {
             server.stop(0);
         }

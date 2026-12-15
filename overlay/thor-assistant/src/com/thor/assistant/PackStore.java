@@ -29,7 +29,6 @@ final class PackStore {
 
     private static final String APPLIED = "applied.tsv";
     private static final String SEEN = "seen.tsv";
-    private static final String APPS = "apps.tsv";
     private static final String BASE = "base";
 
     static final class Invalid extends Exception {
@@ -153,31 +152,6 @@ final class PackStore {
             }
         }
         return out;
-    }
-
-    /** The application a pack targets, kept so an install re-checks it without downloading. */
-    String packApp(String id) throws IOException {
-        for (String line : readLines(APPS)) {
-            String[] fields = line.split("\t", -1);
-            if (fields.length == 2 && fields[0].equals(id)) return fields[1];
-        }
-        return null;
-    }
-
-    void recordApp(String id, String app) throws IOException {
-        List<String> lines = new ArrayList<>();
-        boolean replaced = false;
-        for (String line : readLines(APPS)) {
-            String[] fields = line.split("\t", -1);
-            if (fields.length == 2 && fields[0].equals(id)) {
-                lines.add(id + "\t" + app);
-                replaced = true;
-            } else {
-                lines.add(line);
-            }
-        }
-        if (!replaced) lines.add(id + "\t" + app);
-        writeLines(APPS, lines);
     }
 
     /** The release tag a pack was last seen at: a newer tag is what re-offers it. */

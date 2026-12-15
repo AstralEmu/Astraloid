@@ -15,7 +15,7 @@ public class PackArchiveTest {
     }
 
     static final String MANIFEST =
-        "{\"format\":1,\"pack\":\"aurora-shizuku\",\"version\":\"1.0.0\","
+        "{\"format\":1,\"pack\":\"com.aurora.store\",\"version\":\"1.0.0\","
         + "\"app\":\"com.aurora.store\",\"files\":["
         + "{\"source\":\"files/a.json\",\"dest\":\"Android/data/com.aurora.store/files/a.json\"},"
         + "{\"source\":\"files/b/c.xml\",\"dest\":\"Documents/c.xml\"}]}";
@@ -51,7 +51,7 @@ public class PackArchiveTest {
 
     public static void main(String[] args) throws Exception {
         PackArchive.Content c = PackArchive.read(zip(good()));
-        check("aurora-shizuku".equals(c.manifest.id), "manifest read");
+        check("com.aurora.store".equals(c.manifest.id), "manifest read");
         check(c.files.size() == 2, "two files");
         check("{\"k\":1}\n".equals(new String(c.files.get("files/a.json"), StandardCharsets.UTF_8)),
             "content read");
