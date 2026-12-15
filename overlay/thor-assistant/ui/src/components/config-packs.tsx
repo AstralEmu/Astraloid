@@ -173,43 +173,45 @@ export default function ConfigPacksView() {
       <div className="flex h-full flex-col gap-2 overflow-hidden p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground">{detail.id}</p>
-            <p className="text-xs font-mono text-muted-foreground">
+            <p className="truncate text-xl font-semibold text-foreground">{detail.id}</p>
+            <p className="text-sm font-mono text-muted-foreground">
               {detail.version} ({detail.tag})
             </p>
           </div>
           <div className="flex shrink-0 gap-1">
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
+              className="size-16"
               aria-label={t('pack.applyAll')}
               title={t('pack.applyAll')}
               disabled={!pending}
               onClick={applyAll}
             >
-              <HugeiconsIcon icon={CheckmarkCircle02Icon} size={18} color="currentColor" />
+              <HugeiconsIcon icon={CheckmarkCircle02Icon} size={30} color="currentColor" />
             </Button>
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon"
+              className="size-16"
               aria-label={t('pack.denyAll')}
               title={t('pack.denyAll')}
               disabled={!pending}
               onClick={denyAll}
             >
-              <HugeiconsIcon icon={Cancel01Icon} size={18} color="currentColor" />
+              <HugeiconsIcon icon={Cancel01Icon} size={30} color="currentColor" />
             </Button>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto">
           {detail.files.length === 0 && (
-            <p className="text-xs text-muted-foreground">{t('pack.empty')}</p>
+            <p className="text-lg text-muted-foreground">{t('pack.empty')}</p>
           )}
           {detail.files.map((file) => (
-            <div key={file.dest} className="mb-2 rounded-md border border-border p-2">
-              <p className="truncate text-xs font-mono text-muted-foreground">{file.dest}</p>
-              <p className="text-xs text-foreground">{tFile(file.status)}</p>
-              <p className="flex gap-3 text-[10px] font-mono">
+            <div key={file.dest} className="mb-3 rounded-xl border border-border p-3">
+              <p className="truncate text-sm font-mono text-muted-foreground">{file.dest}</p>
+              <p className="text-base text-foreground">{tFile(file.status)}</p>
+              <p className="flex gap-3 text-sm font-mono">
                 <span className="text-foreground">
                   {file.kept} {t('pack.kept')}
                 </span>
@@ -223,8 +225,8 @@ export default function ConfigPacksView() {
             </div>
           ))}
         </div>
-        <p className="text-[10px] text-muted-foreground">{t('pack.limit')}</p>
-        <Button variant="outline" size="sm" onClick={() => setOpen(null)}>
+        <p className="text-sm text-muted-foreground">{t('pack.limit')}</p>
+        <Button variant="outline" size="sm" className="h-16 text-lg" onClick={() => setOpen(null)}>
           {t('pack.close')}
         </Button>
       </div>
@@ -244,15 +246,16 @@ export default function ConfigPacksView() {
 
   return (
     <div className="flex h-full flex-col gap-2 overflow-hidden p-2" style={palette}>
-      <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-sm font-semibold text-foreground">{t('pack.title')}</p>
-        <div className="flex shrink-0 items-center gap-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="truncate text-2xl font-semibold text-foreground">{t('pack.title')}</p>
+        <div className="flex shrink-0 items-center gap-3">
           <Button
             size="sm"
             className={
-              auto
+              'h-16 px-6 text-lg ' +
+              (auto
                 ? 'rounded-full bg-[var(--pack-accent,var(--primary))] text-[var(--pack-on-accent,var(--primary-foreground))] hover:bg-[var(--pack-accent,var(--primary))]'
-                : 'rounded-full bg-[var(--pack-row,var(--muted))] text-[var(--pack-muted,var(--muted-foreground))] hover:bg-[var(--pack-row,var(--muted))]'
+                : 'rounded-full bg-[var(--pack-row,var(--muted))] text-[var(--pack-muted,var(--muted-foreground))] hover:bg-[var(--pack-row,var(--muted))]')
             }
             aria-pressed={auto}
             aria-label={t('pack.auto')}
@@ -263,11 +266,11 @@ export default function ConfigPacksView() {
             }}
           >
             {t('pack.auto')}
-            <HugeiconsIcon icon={Download01Icon} size={14} color="currentColor" />
+            <HugeiconsIcon icon={Download01Icon} size={22} color="currentColor" />
           </Button>
           <Button
-            size="icon-sm"
-            className="rounded-full bg-[var(--pack-accent,var(--primary))] text-[var(--pack-on-accent,var(--primary-foreground))] hover:bg-[var(--pack-accent,var(--primary))]"
+            size="icon"
+            className="size-16 rounded-full bg-[var(--pack-accent,var(--primary))] text-[var(--pack-on-accent,var(--primary-foreground))] hover:bg-[var(--pack-accent,var(--primary))]"
             aria-label={t('pack.refresh')}
             title={t('pack.refresh')}
             disabled={checking}
@@ -276,12 +279,12 @@ export default function ConfigPacksView() {
               setList(readStatus())
             }}
           >
-            <HugeiconsIcon icon={RefreshIcon} size={16} color="currentColor" />
+            <HugeiconsIcon icon={RefreshIcon} size={30} color="currentColor" />
           </Button>
         </div>
       </div>
-      <div className="flex flex-1 flex-col gap-1 overflow-y-auto">
-        {list.length === 0 && <p className="text-xs text-muted-foreground">{t('pack.empty')}</p>}
+      <div className="flex flex-1 flex-col gap-2 overflow-y-auto">
+        {list.length === 0 && <p className="text-lg text-muted-foreground">{t('pack.empty')}</p>}
         {ordered.map((pack) => {
           const busy = pack.state === 'checking'
           const label = pack.label || pack.id
@@ -297,7 +300,7 @@ export default function ConfigPacksView() {
                   : undefined
               }
               className={
-                'flex h-9 w-full shrink-0 items-center gap-2 rounded-lg px-2 text-left text-sm transition-colors active:brightness-90 disabled:opacity-60 ' +
+                'flex h-18 w-full shrink-0 items-center gap-3 rounded-xl px-4 text-left text-lg transition-colors active:brightness-90 disabled:opacity-60 ' +
                 (pack.linked
                   ? 'bg-[var(--pack-linked,var(--accent))] text-[var(--pack-on-linked,var(--accent-foreground))]'
                   : 'bg-[var(--pack-row,var(--muted))] text-[var(--pack-text,var(--foreground))]')
@@ -308,21 +311,21 @@ export default function ConfigPacksView() {
                   <img
                     src={`data:image/png;base64,${pack.icon}`}
                     alt=""
-                    className="size-6 shrink-0 rounded-md"
+                    className="size-11 shrink-0 rounded-lg"
                   />
                 ) : (
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-[var(--pack-accent,var(--primary))] text-xs font-semibold text-[var(--pack-on-accent,var(--primary-foreground))]">
+                  <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--pack-accent,var(--primary))] text-xl font-semibold text-[var(--pack-on-accent,var(--primary-foreground))]">
                     {label.slice(0, 1).toUpperCase()}
                   </span>
                 ))}
               <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
               {pack.error && (
-                <span className="max-w-[40%] truncate text-xs text-destructive" role="alert">
+                <span className="max-w-[40%] truncate text-base text-destructive" role="alert">
                   {pack.error}
                 </span>
               )}
               {pack.state === 'pending' && (
-                <span className="rounded-full bg-[var(--pack-accent,var(--primary))] px-2 text-xs text-[var(--pack-on-accent,var(--primary-foreground))]">
+                <span className="rounded-full bg-[var(--pack-accent,var(--primary))] px-3 py-1 text-base text-[var(--pack-on-accent,var(--primary-foreground))]">
                   {t('pack.review')}
                 </span>
               )}
@@ -336,7 +339,7 @@ export default function ConfigPacksView() {
                 >
                   <HugeiconsIcon
                     icon={pack.linked ? UnlinkIcon : Download01Icon}
-                    size={18}
+                    size={28}
                     color="currentColor"
                   />
                 </span>

@@ -407,9 +407,18 @@ for want in \
     "t('pack.added')" "t('pack.limit')" 'text-pack-del' 'text-pack-add' \
     'applyConfigPack(' 'denyConfigPack(' 'aria-label=' 'tFile(file.status)' \
     'downloadConfigPack(' 'unlinkConfigPack(' 'setConfigPackAuto(' 'refreshConfigPacks(' \
-    'getSystemPalette' 'UnlinkIcon' 'Download01Icon' 'RefreshIcon' 'pack.linked' 'pack.icon' 'h-9'; do
+    'getSystemPalette' 'UnlinkIcon' 'Download01Icon' 'RefreshIcon' 'pack.linked' 'pack.icon'; do
     has "$view" "$want" 'config-packs.tsx'
 done
+# Touch targets (tk-22c751): the bottom panel is 7.5 cm wide for 1240 px, so 1 px
+# is 0.06 mm and the owner could not hit the 28 dp (3.4 mm) controls. The row is
+# 72 dp high and the round buttons 56 to 64 dp; no control falls back to the
+# shadcn "sm"/"icon-sm" 28 dp size any more.
+for want in 'h-18 w-full' 'h-16 px-6' 'size-16'; do
+    has "$view" "$want" 'config-packs.tsx (touch target)'
+done
+lacks "$view" 'icon-sm' 'config-packs.tsx (no 28 dp icon button)'
+lacks "$view" 'h-9 w-full' 'config-packs.tsx (no 36 dp row)'
 lacks "$view" 'setConfigPackHunk' 'config-packs.tsx (no per-line choice)'
 lacks "$view" "segment" 'config-packs.tsx (no line segments on screen)'
 lacks "$view" 'side-by-side' 'config-packs.tsx (read-only report)'
@@ -769,7 +778,7 @@ try {
   const { default: ConfigPacksView } = await server.ssrLoadModule('/src/components/config-packs.tsx')
   const html = renderToStaticMarkup(createElement(ConfigPacksView))
   assert.match(html, /mirror not found/, 'the error is shown on its own row')
-  const tiles = html.match(/class="flex size-6 /g) ?? []
+  const tiles = html.match(/class="flex size-\d+ /g) ?? []
   assert.equal(tiles.length, 1, 'only a row that names an app gets an icon tile')
 } finally {
   await server.close()
