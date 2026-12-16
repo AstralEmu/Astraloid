@@ -65,7 +65,8 @@ final class ConfigPacks {
     // The role resources (system_<role>_light / _dark) do, and they already carry
     // the right tone, so the UI reads the roles and falls back to the tones.
     private static final String[] ROLES = {
-        "surface", "surface_container_low", "surface_container", "surface_container_high",
+        "surface", "surface_bright", "surface_dim", "surface_container_lowest",
+        "surface_container_low", "surface_container", "surface_container_high",
         "surface_container_highest", "surface_variant", "on_surface", "on_surface_variant",
         "outline", "outline_variant", "primary", "on_primary", "primary_container",
         "on_primary_container", "secondary", "on_secondary", "secondary_container",

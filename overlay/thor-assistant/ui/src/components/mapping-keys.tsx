@@ -205,15 +205,17 @@ export const MOUSE_AXES = [
   { id: 'mwd', label: 'Wheel ↓', rel: 8, sens: -200, dead: 1, mode: 'm' },
 ]
 
-// One key is a Material 3 touch target: 48 dp. On the top screen, 1 CSS px = 1 dp
-// (960 dp wide), so the whole 15-unit keyboard fits inside the popup.
+// Touch targets: a key is 48 by 48 dp, the Material minimum, on every panel.
+// The full 104-key drawing is wider than the mapping popup, so App.tsx draws it
+// at its natural size inside a sideways scroller rather than scaling the touch
+// targets down (owner: no control under 48 dp, console 156ea02).
 const UNIT = 48
 const GAP = 3
 const ROW_H = 48
-const ROW_GAP = 4
+const ROW_GAP = 2
 
 // Height of the full keyboard view — used to match mouse view height exactly.
-export const KBD_HEIGHT = 6 * ROW_H + 5 * ROW_GAP // 308px
+export const KBD_HEIGHT = 6 * ROW_H + 5 * ROW_GAP // 298px
 
 function Row({
   keys,
@@ -237,9 +239,13 @@ function Row({
             {k.gapBefore ? <div style={{ width: k.gapBefore * UNIT }} /> : null}
             <button
               onClick={() => onPick(id)}
-              className="rounded-lg font-mono text-sm leading-none border transition-colors overflow-hidden"
+              className="rounded-lg font-mono text-sm leading-none border transition-colors whitespace-nowrap"
               style={{
-                width: (k.w ?? 1) * UNIT,
+                /* A label never gets cut: the key is at least its share of the row
+                   and grows when its text needs more room. */
+                minWidth: (k.w ?? 1) * UNIT,
+                paddingLeft: 6,
+                paddingRight: 6,
                 height: '100%',
                 background: src
                   ? 'var(--kb-key-bound)'
@@ -326,7 +332,7 @@ export function MouseView({
   // Upper (y=8..105): left/right buttons + scroll wheel overlaid at centre
   // Lower (y=108..178): digital ← ↑ → / ↓ buttons
   return (
-    <svg width="200" height={KBD_HEIGHT} viewBox="0 0 200 185" preserveAspectRatio="none">
+    <svg width="100%" height="100%" viewBox="0 0 200 185" preserveAspectRatio="xMidYMid meet">
       <defs>
         <clipPath id="mc">
           <rect x="25" y="8" width="150" height="170" rx="65" />

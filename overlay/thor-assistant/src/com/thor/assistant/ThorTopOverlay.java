@@ -43,6 +43,7 @@ public class ThorTopOverlay {
     private Context            windowContext;
     private boolean            attached    = false;
     private String             editingPkg  = null;
+    private android.content.ComponentCallbacks themeCallback = null;
 
     public ThorTopOverlay(Context context, ThorJsBridge bridge) {
         this.context = context;
@@ -60,6 +61,15 @@ public class ThorTopOverlay {
 
         windowContext = context.createWindowContext(top, TYPE_APPLICATION_OVERLAY, null);
         windowManager = windowContext.getSystemService(WindowManager.class);
+
+        themeCallback = new android.content.ComponentCallbacks() {
+            @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+                final WebView w = webView;
+                if (w != null) w.evaluateJavascript("window.__thorTheme && window.__thorTheme()", null);
+            }
+            @Override public void onLowMemory() {}
+        };
+        context.registerComponentCallbacks(themeCallback);
 
         webView = new MappingWebView(windowContext, new PadSink(this));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
@@ -112,6 +122,10 @@ public class ThorTopOverlay {
     }
 
     public void hideEditMode() {
+        if (themeCallback != null) {
+            context.unregisterComponentCallbacks(themeCallback);
+            themeCallback = null;
+        }
         if (!attached) return;
         try { windowManager.removeView(webView); } catch (Exception ignored) {}
         webView.destroy();

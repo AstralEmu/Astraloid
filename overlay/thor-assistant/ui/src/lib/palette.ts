@@ -20,6 +20,7 @@ type Scheme = 'light' | 'dark'
 type Bridge = {
   getSystemPalette?: () => string
   getThemeMode?: () => number
+  isNightMode?: () => boolean
 }
 
 const bridge = (): Bridge | undefined =>
@@ -51,12 +52,20 @@ export function applySystemPalette(): void {
 }
 
 // The Theme control writes UiModeManager (0 system, 1 dark, 2 light).
+//
+// In System mode the resolved night bit of the platform Configuration is the
+// answer, not the WebView's prefers-color-scheme: this window is created from
+// the assistant service, whose theme is not the system DayNight one, so the
+// media query reported "light" while Android was in dark mode and the whole
+// panel went white on a black system (owner report 2026-12-16).
 export function applyColorScheme(mode = bridge()?.getThemeMode?.() ?? 0): void {
   if (typeof document === 'undefined') return
-  const systemDark =
+  const fromPlatform = bridge()?.isNightMode?.()
+  const fromWebView =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-color-scheme: dark)').matches
+  const systemDark = typeof fromPlatform === 'boolean' ? fromPlatform : fromWebView
   const dark = mode === 1 || (mode === 0 && systemDark)
   document.documentElement.classList.toggle('dark', dark)
 }
@@ -64,6 +73,12 @@ export function applyColorScheme(mode = bridge()?.getThemeMode?.() ?? 0): void {
 export function initSystemTheme(): void {
   applySystemPalette()
   applyColorScheme()
+  // The Java side calls this on every platform configuration change: the night
+  // bit and the wallpaper palette can both move while the overlay stays open.
+  ;(window as unknown as { __thorTheme?: () => void }).__thorTheme = () => {
+    applySystemPalette()
+    applyColorScheme()
+  }
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       applyColorScheme()

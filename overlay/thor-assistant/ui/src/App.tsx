@@ -1,23 +1,21 @@
-import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from 'react'
-import { HugeiconsIcon } from '@hugeicons/react'
 import {
   CpuIcon,
-  Activity01Icon,
-  GaugeIcon,
-  KeyboardIcon,
-  GameController01Icon,
-  Gamepad01Icon,
   ChangeScreenModeIcon,
-  VolumeHighIcon,
-  Sun01Icon,
-  LockIcon,
   BulbIcon,
-  DarkModeIcon,
   BatteryCharging01Icon,
   PencilEdit02Icon,
   Delete02Icon,
   PackageIcon,
 } from '@hugeicons/core-free-icons'
+import {
+  useState,
+  useRef,
+  useEffect,
+  useCallback,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -34,6 +32,7 @@ import {
 import {
   KeyboardView,
   MouseView,
+  KBD_HEIGHT,
   AXIS_SOURCES,
   MOUSE_AXES,
   KBD_LABEL,
@@ -270,7 +269,67 @@ window.__thorPadState = { key: PAD_KEY_IDX, buttons: padButtons, axes: padAxes }
 
 type PlacedEntry = { defId: string; x0: number; y0: number }
 type RemapEntry = { srcId: string; dstId: string }
-type OverlayTab = 'touch' | 'remap' | 'keyboard'
+type OverlayTab = 'touch' | 'remap' | 'keyboard' | 'mouse'
+
+/**
+ * A drawing that keeps its own aspect ratio: it is scaled down to the room it
+ * has and centred. Empty space around it is the point; squeezing it is not.
+ */
+function FitBox({ children }: { children: ReactNode }) {
+  const outer = useRef<HTMLDivElement>(null)
+  const inner = useRef<HTMLDivElement>(null)
+  const [scale, setScale] = useState(1)
+  const [box, setBox] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const o = outer.current
+    const i = inner.current
+    if (!o || !i) return
+    const fit = () => {
+      const w = i.offsetWidth
+      const h = i.offsetHeight
+      if (!w || !h) return
+      /* Scale up as well as down: the drawing takes the room it can without
+         changing its proportions. */
+      const s = Math.min(o.clientWidth / w, o.clientHeight / h)
+      setScale(s)
+      setBox({ w: w * s, h: h * s })
+    }
+    fit()
+    // The popup is laid out after the first paint: measure once more, then keep
+    // following the container.
+    const raf = requestAnimationFrame(fit)
+    const later = setTimeout(fit, 150)
+    const ro = new ResizeObserver(fit)
+    ro.observe(o)
+    ro.observe(i)
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(later)
+      ro.disconnect()
+    }
+  }, [])
+  return (
+    <div
+      ref={outer}
+      className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden"
+    >
+      {/* The drawn size is reserved, so the flexbox centres the picture itself and
+          selecting a key never moves or shrinks it. */}
+      <div style={{ width: box.w || undefined, height: box.h || undefined }}>
+        <div
+          ref={inner}
+          style={{
+            transform: `scale(${scale})`,
+            transformOrigin: 'top left',
+            width: 'fit-content',
+          }}
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
 
 // A Keys-tab binding. The target is a keyboard key, a mouse button, or a mouse
 // axis; the source is a gamepad button (for the first two) or a stick axis.
@@ -519,11 +578,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   useEffect(() => {
     gamepadActionRef.current = (defId, type, code, dir = 0) => {
       const def = BUTTON_DEFS.find((d) => d.id === defId)
-      if (!def && activeTab !== 'keyboard') return
+      if (!def && activeTab !== 'keyboard' && activeTab !== 'mouse') return
       if (activeTab === 'touch') handlePaletteClick(defId)
       else if (activeTab === 'remap') {
         if (def) handleRemapClick(def)
-      } else if (activeTab === 'keyboard') handleKeyBind(type, code, dir)
+      } else if (activeTab === 'keyboard' || activeTab === 'mouse') handleKeyBind(type, code, dir)
     }
   })
   useEffect(() => {
@@ -558,7 +617,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           const tab = activeTabRef.current
           const dir = val > 0 ? 1 : -1
           // Keybind: fire full-axis source with direction for key/click/axis binding
-          if (tab === 'keyboard') {
+          if (tab === 'keyboard' || tab === 'mouse') {
             const src = GAMEPAD_AXIS_SRC[i]
             if (src) gamepadActionRef.current?.('', src.type, src.code, dir)
           }
@@ -973,11 +1032,12 @@ function MappingCanvas({ pkg }: { pkg: string }) {
         </button>
       )}
 
-      {/* ── Popup panel — full-width, FAB embedded bottom-right ── */}
+      {/* ── Popup panel — full-width, FAB embedded bottom-right. It may grow to
+          almost the whole panel: the 48 dp keyboard needs that room. ── */}
       {popupOpen && (
         <div
           data-ui=""
-          className="absolute bottom-4 left-4 right-4 rounded-2xl z-50 bg-popover border border-border text-popover-foreground shadow-2xl"
+          className="absolute top-14 bottom-4 left-4 right-4 rounded-2xl z-50 bg-popover border border-border text-popover-foreground shadow-2xl"
           onPointerDown={(e) => e.stopPropagation()}
         >
           {/* ☰ toggle — embedded in bottom-right corner of popup */}
@@ -991,7 +1051,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           </button>
 
           <div
-            className="pt-2.5 pb-3 flex flex-col gap-2"
+            className="pt-2.5 pb-2 flex flex-col gap-1.5 max-h-full overflow-y-auto"
             style={{ paddingLeft: 12, paddingRight: 12 }}
           >
             {/* Single row: [pkg▼][rename][delete] | [Touch][Remap][Keys] | [✕][✓] */}
@@ -1052,7 +1112,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
               </button>
               <div className="w-px h-6 shrink-0 bg-border" />
               {/* Tabs */}
-              {(['touch', 'remap', 'keyboard'] as const).map((tab) => (
+              {(['touch', 'remap', 'keyboard', 'mouse'] as const).map((tab) => (
                 <button
                   key={tab}
                   className={
@@ -1066,7 +1126,13 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     setRemapSrc(null)
                   }}
                 >
-                  {tab === 'touch' ? 'Touch' : tab === 'remap' ? 'Remap' : 'Keybind'}
+                  {tab === 'touch'
+                    ? 'Touch'
+                    : tab === 'remap'
+                      ? 'Remap'
+                      : tab === 'mouse'
+                        ? 'Mouse'
+                        : 'Keybind'}
                 </button>
               ))}
               <div className="w-px h-6 shrink-0 bg-border" />
@@ -1087,22 +1153,24 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             {/* ── Remap content: list + (palette below) ── */}
             {activeTab === 'remap' && remaps.length > 0 && (
               <>
-                <div className="flex flex-col gap-1 max-h-36 overflow-y-auto">
+                {/* One line, sideways scroll, the same shape as the bound list of
+                    the Keybind and Mouse tabs: a remap is read and removed the same way. */}
+                <div className="h-12 shrink-0 flex items-center gap-x-4 gap-y-1 flex-nowrap overflow-x-auto">
                   {remaps.map((r) => {
                     const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
                     const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
                     if (!src || !dst) return null
                     return (
-                      <div key={r.srcId} className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm font-bold font-mono" style={{ color: src.color }}>
+                      <div key={r.srcId} className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-xs font-mono" style={{ color: src.color }}>
                           {src.label}
                         </span>
-                        <span className="text-muted-foreground text-sm">→</span>
-                        <span className="text-sm font-bold font-mono" style={{ color: dst.color }}>
+                        <span className="text-muted-foreground text-xs">→</span>
+                        <span className="text-xs font-mono" style={{ color: dst.color }}>
                           {dst.label}
                         </span>
                         <button
-                          className="ml-auto text-muted-foreground text-base leading-none px-1 shrink-0"
+                          className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
                           onClick={() => removeRemap(r.srcId)}
                         >
                           ✕
@@ -1111,106 +1179,98 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     )
                   })}
                 </div>
-                <hr className="border-border" />
+                <div className="h-2 shrink-0" />
               </>
             )}
 
-            {/* ── Keyboard content ── */}
+            {/* ── Keyboard content: the drawing keeps its own aspect ratio, is
+                scaled to the room left and centred. It is never squeezed. ── */}
             {activeTab === 'keyboard' && (
               <>
-                <div className="flex items-center justify-between">
+                {/* ── Natural size, sideways scroll: a 48 dp key is never scaled
+                    down. The drawing keeps its own height and the popup scrolls
+                    vertically around it, so every row stays reachable. ── */}
+                <div
+                  className="shrink-0 w-full overflow-x-auto overflow-y-hidden flex items-center"
+                  style={{ height: KBD_HEIGHT }}
+                >
                   <KeyboardView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
-                  <div className="flex flex-col gap-1 w-[120px]">
-                    <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
-                    <div className="flex items-center gap-1">
-                      <svg
-                        viewBox="0 0 16 16"
-                        className="size-3.5 shrink-0 text-muted-foreground"
-                        fill="currentColor"
-                      >
-                        <ellipse
-                          cx="8"
-                          cy="9"
-                          rx="5"
-                          ry="6"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                        />
-                        <line
-                          x1="8"
-                          y1="3"
-                          x2="8"
-                          y2="7"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                        />
-                        <line
-                          x1="6"
-                          y1="3"
-                          x2="10"
-                          y2="3"
-                          stroke="currentColor"
-                          strokeWidth="1.4"
-                          strokeLinecap="round"
-                        />
-                        <rect x="7" y="6" width="2" height="3" rx="1" fill="currentColor" />
-                      </svg>
-                      <Slider
-                        min={1}
-                        max={30}
-                        value={[mouseSpeed]}
-                        onValueChange={(v) =>
-                          setMouseSpeed(Array.isArray(v) ? (v as number[])[0] : (v as number))
-                        }
-                        className="flex-1"
-                      />
-                      <span className="text-xs text-muted-foreground w-4 text-right shrink-0">
-                        {mouseSpeed}
-                      </span>
-                    </div>
-                  </div>
                 </div>
-                {binds.length > 0 && (
-                  <>
-                    <hr className="border-border" />
-                    <div className="flex flex-wrap gap-x-4 gap-y-1">
-                      {binds.map((b, i) => (
-                        <div key={i} className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-mono text-foreground">
-                            {bindSourceLabel(b)}
-                          </span>
-                          <span className="text-muted-foreground text-xs">→</span>
-                          <span className="text-xs font-mono text-primary">
-                            {bindTargetLabel(b)}
-                          </span>
-                          <button
-                            className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
-                            onClick={() => setBinds((prev) => prev.filter((_, j) => j !== i))}
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id="norm-dpad"
-                    checked={normDpad}
-                    onCheckedChange={(v) => setNormDpad(v === true)}
-                  />
-                  <label
-                    htmlFor="norm-dpad"
-                    className="text-sm text-muted-foreground cursor-pointer select-none"
-                  >
-                    Diagonal normalization (disable for anti-cheat)
-                  </label>
-                </div>
-                <hr className="border-border" />
               </>
+            )}
+
+            {/* ── Mouse content: the mouse drawing, its speed and the binds.
+                Same rule as the keyboard: its own aspect ratio, scaled down
+                to the room left and centred. ── */}
+            {activeTab === 'mouse' && (
+              /* The panel is much wider than the mouse: the speed control takes the
+                 side, so the drawing keeps the whole height and no room is lost. */
+              <div className="flex-1 min-h-0 flex gap-16">
+                <FitBox>
+                  <div style={{ width: 600, height: 555 }}>
+                    <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
+                  </div>
+                </FitBox>
+                {/* Outside the FitBox: the speed control keeps its 48 dp target even
+                    when the drawing is scaled down. */}
+                <div className="w-56 shrink-0 flex flex-col justify-center gap-1">
+                  <span className="text-sm font-mono text-muted-foreground text-center">Speed</span>
+                  <Slider
+                    min={1}
+                    max={30}
+                    value={[mouseSpeed]}
+                    onValueChange={(v) =>
+                      setMouseSpeed(Array.isArray(v) ? (v as number[])[0] : (v as number))
+                    }
+                  />
+                  <span className="text-sm font-mono text-muted-foreground text-center">
+                    {mouseSpeed}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* ── Bound list, shared by the two binding tabs: without it a bound
+                key cannot be read back nor removed. An empty list takes no room:
+                the drawing now has its own fixed height, so a row appearing
+                later cannot resize it. ── */}
+            {(activeTab === 'keyboard' || activeTab === 'mouse') && binds.length > 0 && (
+              <>
+                <div className="h-2 shrink-0" />
+                <div className="h-12 shrink-0 flex items-center gap-x-4 gap-y-1 overflow-y-auto">
+                  {binds.map((b, i) => (
+                    <div key={i} className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-mono text-foreground">
+                        {bindSourceLabel(b)}
+                      </span>
+                      <span className="text-muted-foreground text-xs">→</span>
+                      <span className="text-xs font-mono text-primary">{bindTargetLabel(b)}</span>
+                      <button
+                        className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
+                        onClick={() => setBinds((prev) => prev.filter((_, j) => j !== i))}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {(activeTab === 'keyboard' || activeTab === 'mouse') && (
+              <div className="h-10 shrink-0 flex items-center gap-2">
+                <Checkbox
+                  id="norm-dpad"
+                  checked={normDpad}
+                  onCheckedChange={(v) => setNormDpad(v === true)}
+                />
+                <label
+                  htmlFor="norm-dpad"
+                  className="text-sm text-muted-foreground cursor-pointer select-none"
+                >
+                  Diagonal normalization (disable for anti-cheat)
+                </label>
+              </div>
             )}
 
             {activeTab === 'remap' && (
@@ -1230,7 +1290,14 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             )}
 
             {/* ── Bottom palette row — same non-circle buttons in all tabs ── */}
-            <div className="flex flex-wrap gap-1.5 pb-0.5" style={{ paddingRight: 48 }}>
+            {/* One line, scrolling sideways: two wrapped rows ate the room the
+                keyboard and the mouse need (owner, console 156ea02). */}
+            <div
+              className="h-14 shrink-0 flex flex-nowrap items-center gap-1.5 pb-0.5 overflow-x-auto"
+              /* The ☰ button sits at the bottom right corner: the row stops before it
+                 instead of scrolling under it. */
+              style={{ marginRight: 64 }}
+            >
               {activeTab === 'touch' &&
                 BUTTON_DEFS.map((def) => {
                   const isPlaced = placed.some((p) => p.defId === def.id)
@@ -1289,7 +1356,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     </button>
                   )
                 })}
-              {activeTab === 'keyboard' &&
+              {(activeTab === 'keyboard' || activeTab === 'mouse') &&
                 BUTTON_DEFS.filter((d) => d.mode !== 's').map((def) => (
                   <button
                     key={def.id}
@@ -1398,22 +1465,14 @@ function SliderRow({
   )
 }
 
-function SectionTitle({
-  icon,
-  children,
-}: {
-  icon: Parameters<typeof HugeiconsIcon>[0]['icon']
-  children: React.ReactNode
-}) {
+// A group header the way Settings draws one ("Applications ouvertes recemment",
+// measured on the console, display 1): plain 14 sp medium text, no icon, in the
+// on-surface-variant role. The section icons of the first revision were not part
+// of Settings and are gone.
+function SectionTitle({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-1">
-      <HugeiconsIcon
-        icon={icon}
-        size={20}
-        color="currentColor"
-        className="text-muted-foreground shrink-0"
-      />
-      <p className="text-sm font-mono font-semibold text-foreground">{children}</p>
+    <div className="flex items-center gap-1 pt-1">
+      <p className="text-sm font-medium text-muted-foreground">{children}</p>
     </div>
   )
 }
@@ -1723,15 +1782,15 @@ function MainApp() {
           <div className="flex items-center gap-1 px-4 border-b border-border shrink-0">
             <TabsList variant="line" className="h-12 p-0 gap-1 w-full justify-start bg-transparent">
               <TabsTrigger value="hw">
-                <HugeiconsIcon icon={CpuIcon} size={20} color="currentColor" />
+                <HugeiconsIcon icon={CpuIcon} size={24} color="currentColor" />
                 Hardware &amp; Games
               </TabsTrigger>
               <TabsTrigger value="ctrl">
-                <HugeiconsIcon icon={ChangeScreenModeIcon} size={20} color="currentColor" />
+                <HugeiconsIcon icon={ChangeScreenModeIcon} size={24} color="currentColor" />
                 Screen &amp; Quick
               </TabsTrigger>
               <TabsTrigger value="packs">
-                <HugeiconsIcon icon={PackageIcon} size={20} color="currentColor" />
+                <HugeiconsIcon icon={PackageIcon} size={24} color="currentColor" />
                 {t('pack.tab')}
               </TabsTrigger>
             </TabsList>
@@ -1740,16 +1799,16 @@ function MainApp() {
           {/* ── Hardware & Games ── */}
           <TabsContent value="hw" className="flex-1 overflow-y-auto p-4 pt-2 flex flex-col gap-2">
             <div className="flex flex-col gap-1">
-              <SectionTitle icon={CpuIcon}>Hardware</SectionTitle>
+              <SectionTitle>Hardware</SectionTitle>
               <div className="flex gap-2 w-full">
                 {rings.map((r) => (
                   <RingCard key={r.label} {...r} />
                 ))}
               </div>
             </div>
-            <hr className="border-border" />
+            <div className="h-2 shrink-0" />
             <div className="flex-1 flex flex-col gap-1">
-              <SectionTitle icon={Activity01Icon}>Stats</SectionTitle>
+              <SectionTitle>Stats</SectionTitle>
               <div className="flex justify-between">
                 {stats.map((s) => (
                   <div key={s.label}>
@@ -1762,10 +1821,10 @@ function MainApp() {
                 ))}
               </div>
             </div>
-            <hr className="border-border" />
+            <div className="h-2 shrink-0" />
             <div className="grid grid-cols-2 gap-2">
               <div className="flex flex-col gap-1">
-                <SectionTitle icon={KeyboardIcon}>Key Mapping</SectionTitle>
+                <SectionTitle>Key Mapping</SectionTitle>
                 <Button
                   variant="outline"
                   className="w-full h-12 text-base"
@@ -1778,30 +1837,32 @@ function MainApp() {
                 </Button>
               </div>
               <div className="flex flex-col gap-1">
-                <SectionTitle icon={GameController01Icon}>Controller Style</SectionTitle>
+                <SectionTitle>Controller Style</SectionTitle>
                 <ToggleGroup className="w-full" value={[ctrl]} onValueChange={handleCtrlChange}>
                   <ToggleGroupItem
                     value="nintendo"
+                    data-controller="nintendo"
                     className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Nintendo"
                   >
                     <svg viewBox="0 0 30 30" width="22" height="22">
-                      <circle cx="15" cy="5" r="4.5" fill="var(--nintendo-red)" />
-                      <circle cx="25" cy="15" r="4.5" fill="var(--nintendo-red)" />
-                      <circle cx="5" cy="15" r="4.5" fill="var(--nintendo-red)" />
-                      <circle cx="15" cy="25" r="4.5" fill="var(--nintendo-red)" />
+                      <circle cx="15" cy="5" r="4.5" fill="var(--glyph-nintendo)" />
+                      <circle cx="25" cy="15" r="4.5" fill="var(--glyph-nintendo)" />
+                      <circle cx="5" cy="15" r="4.5" fill="var(--glyph-nintendo)" />
+                      <circle cx="15" cy="25" r="4.5" fill="var(--glyph-nintendo)" />
                     </svg>
                   </ToggleGroupItem>
                   <ToggleGroupItem
                     value="xbox"
+                    data-controller="xbox"
                     className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Xbox"
                   >
                     <svg viewBox="0 0 30 30" width="22" height="22">
-                      <circle cx="15" cy="5" r="4.5" fill="var(--xbox-green)" />
-                      <circle cx="25" cy="15" r="4.5" fill="var(--xbox-green)" />
-                      <circle cx="5" cy="15" r="4.5" fill="var(--xbox-green)" />
-                      <circle cx="15" cy="25" r="4.5" fill="var(--xbox-green)" />
+                      <circle cx="15" cy="5" r="4.5" fill="var(--glyph-xbox)" />
+                      <circle cx="25" cy="15" r="4.5" fill="var(--glyph-xbox)" />
+                      <circle cx="5" cy="15" r="4.5" fill="var(--glyph-xbox)" />
+                      <circle cx="15" cy="25" r="4.5" fill="var(--glyph-xbox)" />
                     </svg>
                   </ToggleGroupItem>
                   <ToggleGroupItem
@@ -1842,7 +1903,7 @@ function MainApp() {
                 </ToggleGroup>
               </div>
               <div className="flex-1 flex flex-col gap-1">
-                <SectionTitle icon={Gamepad01Icon}>Trigger Mode</SectionTitle>
+                <SectionTitle>Trigger Mode</SectionTitle>
                 <ToggleGroup className="w-full" value={[trig]} onValueChange={handleTrigChange}>
                   <ToggleGroupItem value="normal" className="flex-1 text-sm h-12">
                     Normal
@@ -1853,7 +1914,7 @@ function MainApp() {
                 </ToggleGroup>
               </div>
               <div className="flex-1 flex flex-col gap-1">
-                <SectionTitle icon={GaugeIcon}>FPS</SectionTitle>
+                <SectionTitle>FPS</SectionTitle>
                 <ToggleGroup className="w-full" value={[fps]} onValueChange={handleFpsChange}>
                   <ToggleGroupItem value="60Hz" className="flex-1 text-sm h-12">
                     60Hz
@@ -1869,17 +1930,17 @@ function MainApp() {
           {/* ── Screen & Quick ── */}
           <TabsContent value="ctrl" className="flex-1 overflow-y-auto p-4 pt-2 flex flex-col gap-2">
             <div className="flex-1 flex flex-col gap-1">
-              <SectionTitle icon={ChangeScreenModeIcon}>Display Mode</SectionTitle>
+              <SectionTitle>Display Mode</SectionTitle>
               <div className="grid grid-cols-3 gap-2">
                 {displayModes.map((m) => (
+                  // Settings marks a chosen tile with a tonal fill, not with a ring.
                   <Card
                     key={m.id}
                     size="sm"
-                    className="cursor-pointer transition-colors"
-                    style={
+                    className={
                       display === m.id
-                        ? { outline: '2px solid var(--primary)', outlineOffset: '2px' }
-                        : {}
+                        ? 'cursor-pointer bg-secondary-container text-secondary-foreground transition-colors'
+                        : 'cursor-pointer transition-colors'
                     }
                     onClick={() => handleDisplayChange(m.id)}
                     onTouchEnd={(e) => {
@@ -1902,25 +1963,27 @@ function MainApp() {
                 ))}
               </div>
             </div>
-            <hr className="border-border" />
+            <div className="h-2 shrink-0" />
             <div className="flex-1 grid grid-cols-2 gap-2">
-              <div className="flex flex-col gap-1">
-                <SectionTitle icon={VolumeHighIcon}>Volume</SectionTitle>
+              {/* Three 48 dp slider rows with no gap of their own: the touch
+                  targets stay 48 dp and the group keeps the height Settings gives it. */}
+              <div className="flex flex-col">
+                <SectionTitle>Volume</SectionTitle>
                 <SliderRow label="Both" value={vBoth} onChange={handleVolBoth} />
                 <SliderRow label="Top" value={vTop} onChange={handleVolTop} />
                 <SliderRow label="Bottom" value={vBot} onChange={handleVolBot} />
               </div>
-              <div className="flex flex-col gap-1">
-                <SectionTitle icon={Sun01Icon}>Brightness</SectionTitle>
+              <div className="flex flex-col">
+                <SectionTitle>Brightness</SectionTitle>
                 <SliderRow label="Both" value={bBoth} onChange={handleBriBoth} />
                 <SliderRow label="Top" value={bTop} onChange={handleBriTop} />
                 <SliderRow label="Bottom" value={bBot} onChange={handleBriBot} />
               </div>
             </div>
-            <hr className="border-border" />
+            <div className="h-2 shrink-0" />
             <div className="grid grid-cols-2 gap-2">
               <div className="flex flex-col gap-1">
-                <SectionTitle icon={LockIcon}>Focus Lock</SectionTitle>
+                <SectionTitle>Focus Lock</SectionTitle>
                 <ToggleGroup className="w-full" value={[focus]} onValueChange={handleFocusChange}>
                   <ToggleGroupItem value="auto" className="flex-1 text-sm h-12">
                     Auto
@@ -1934,14 +1997,14 @@ function MainApp() {
                 </ToggleGroup>
               </div>
               <div className="flex flex-col gap-1">
-                <SectionTitle icon={BulbIcon}>Ambient Light</SectionTitle>
+                <SectionTitle>Ambient Light</SectionTitle>
                 <Button variant="outline" className="w-full h-12 text-base" onClick={handleLedOpen}>
                   <HugeiconsIcon icon={BulbIcon} size={18} color="currentColor" />
                   LED Settings
                 </Button>
               </div>
               <div className="flex flex-col gap-1">
-                <SectionTitle icon={GameController01Icon}>Button Mode</SectionTitle>
+                <SectionTitle>Button Mode</SectionTitle>
                 <ToggleGroup
                   className="w-full"
                   value={[buttons]}
@@ -1956,7 +2019,7 @@ function MainApp() {
                 </ToggleGroup>
               </div>
               <div className="flex flex-col gap-1">
-                <SectionTitle icon={DarkModeIcon}>Theme</SectionTitle>
+                <SectionTitle>Theme</SectionTitle>
                 <ToggleGroup className="w-full" value={[theme]} onValueChange={handleThemeChange}>
                   <ToggleGroupItem value="dark" className="flex-1 text-sm h-12">
                     Dark
@@ -1993,7 +2056,7 @@ function MainApp() {
         >
           <div className="bg-background rounded-t-[28px] p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <SectionTitle icon={BulbIcon}>Ambient Light</SectionTitle>
+              <SectionTitle>Ambient Light</SectionTitle>
               <button
                 className="flex size-12 items-center justify-center text-muted-foreground text-xl leading-none"
                 onClick={() => setLedOpen(false)}
