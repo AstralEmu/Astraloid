@@ -922,6 +922,12 @@ try {
   assert.match(html, /mirror not found/, 'the error is shown on its own row')
   const tiles = html.match(/class="flex size-\d+ /g) ?? []
   assert.equal(tiles.length, 1, 'only a row that names an app gets an icon tile')
+  assert.doesNotMatch(html, /No compatible app/, 'the empty message is shown beside a compatible app')
+  // No compatible app (owner, 2026-12-16): a centred message and no row at all.
+  packs.splice(1)
+  const none = renderToStaticMarkup(createElement(ConfigPacksView))
+  assert.match(none, /items-center justify-center[^"]*">No compatible app on this device</)
+  assert.doesNotMatch(none, /mirror not found/, 'an app-less row is drawn on the empty tab')
 } finally {
   await server.close()
 }

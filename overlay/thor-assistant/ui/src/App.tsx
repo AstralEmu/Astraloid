@@ -376,6 +376,9 @@ function MappingCanvas({ pkg }: { pkg: string }) {
      measured from the row height instead of guessed by CSS. */
   const mouseRow = useRef<HTMLDivElement>(null)
   const [mouseDrawW, setMouseDrawW] = useState(0)
+  // The drawing's own height: the mouse takes exactly the room of the keyboard,
+  // so the popup is the same size on both tabs (owner, 2026-12-16).
+  const [mouseDrawH, setMouseDrawH] = useState(0)
   // Open on the profile last validated with the check mark (tk-bdf9b4).
   const [currentSlot, setCurrentSlot] = useState(() => bridge()?.getActiveLayout(pkg) || 'default')
   const [renameTo, setRenameTo] = useState<string | null>(null)
@@ -598,7 +601,10 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     const row = mouseRow.current
     if (!row || activeTab !== 'mouse') return
     const measure = () => {
-      const h = row.clientHeight - 24 // the row's own 12 css px top and bottom padding
+      // The row is overlaid on the keyboard's room: its full height is the
+      // drawing's, with no padding to subtract (it has none any more).
+      const h = row.clientHeight
+      setMouseDrawH(h > 0 ? Math.round(h) : 0)
       setMouseDrawW(h > 0 ? Math.round((h * 600) / 555) : 0)
     }
     measure()
@@ -1305,13 +1311,23 @@ function MappingCanvas({ pkg }: { pkg: string }) {
 
             {/* ── Keyboard content: the drawing keeps its own aspect ratio, is
                 scaled to the room left and centred. It is never squeezed. ── */}
-            {activeTab === 'keyboard' && (
-              <>
+            {/* Only the keyboard and the mouse take this room: the keyboard sets
+                the height, so the mouse popup is exactly the keyboard's and never
+                runs under the status bar (owner, 2026-12-16). Touch and Remap keep
+                the compact layout they always had: this wrapper does not exist
+                there (owner, 2026-12-16). */}
+            {(activeTab === 'keyboard' || activeTab === 'mouse') && (
+              <div className="flex-1 min-h-0 relative flex flex-col">
                 <FitBox>
-                  <KeyboardView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
+                  <div
+                    className={
+                      activeTab === 'keyboard' ? '' : 'invisible pointer-events-none select-none'
+                    }
+                    aria-hidden={activeTab !== 'keyboard'}
+                  >
+                    <KeyboardView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
+                  </div>
                 </FitBox>
-              </>
-            )}
 
             {/* ── Mouse content: the mouse drawing, its speed and the binds.
                 Same rule as the keyboard: its own aspect ratio, scaled down
@@ -1327,15 +1343,15 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                  height, and FitBox would then measure its own growing picture and
                  scale it up again on every frame. The drawing stretches to the row
                  and FitBox reads the room it really has. */
-              <div ref={mouseRow} className="flex-1 min-h-0 flex items-stretch py-3">
+              <div ref={mouseRow} className="absolute inset-0 flex items-center overflow-hidden">
                 {/* One flex-1 air before the drawing, one after it, one after the
                     speed control: the three empty widths are equal by construction
                     (owner order 2, 2026-12-16). The drawing's own width comes from
                     the row height, so a flex-1 drawing cannot swallow the airs. */}
                 <div className="flex-1" />
                 <div
-                  className="h-full shrink-0"
-                  style={{ width: mouseDrawW || undefined, aspectRatio: '600 / 555' }}
+                  className="shrink-0"
+                  style={{ width: mouseDrawW || undefined, height: mouseDrawH || undefined }}
                 >
                   <FitBox align="start">
                     <div style={{ width: 600, height: 555 }}>
@@ -1361,6 +1377,8 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   </span>
                 </div>
                 <div className="flex-1" />
+              </div>
+            )}
               </div>
             )}
 
