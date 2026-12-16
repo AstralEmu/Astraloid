@@ -458,12 +458,26 @@ for screen in "$ui" "$mk"; do
     fi
 done
 # index.css binds the shadcn and drawing tokens to the system roles: a literal
-# there would keep one screen of the app off the palette.
-if grep -nE '#[0-9a-fA-F]{3,8}|hsl\(' "$css"; then
-    die 'index.css writes a colour instead of a system role'
-fi
-has "$css" '--glyph-nintendo: var(--md-primary);' 'index.css (controller glyph from the primary role)'
-has "$css" '--glyph-xbox: var(--md-tertiary);' 'index.css (controller glyph from the tertiary role)'
+# there would keep one screen of the app off the palette. The only exceptions are
+# the two controller brand colours (owner order 2026-12-16: Nintendo red, Xbox
+# green), listed here by their exact line; any other colour literal fails.
+python3 - "$css" <<'PY'
+import re, sys
+
+lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
+brand = {"--glyph-nintendo: #e60012;", "--glyph-xbox: #107c10;"}
+present = {line.strip() for line in lines}
+missing = brand - present
+assert not missing, "the controller brand colours changed: %s" % sorted(missing)
+colour = re.compile(r"#[0-9a-fA-F]{3,8}|hsl\(")
+offenders = [line for line in lines if colour.search(line) and line.strip() not in brand]
+assert not offenders, "index.css writes a colour instead of a system role: %s" % offenders[:3]
+PY
+# The light/dark class comes from the platform's resolved night bit, not from the
+# WebView media query: a service-owned window keeps its own theme, so the query
+# answered "light" while Android was dark (owner report 2026-12-16).
+has "$pal" 'isNightMode' 'lib/palette.ts (night mode from the platform)'
+has "$js" 'public boolean isNightMode()' 'ThorJsBridge (resolved night bit)'
 has "$mk" 'var(--kb-key)' 'mapping-keys.tsx (keyboard from the system roles)'
 has "$mk" 'var(--kb-key-bound)' 'mapping-keys.tsx (bound key from the system roles)'
 # The keyboard keys are touch targets too: 48 dp tall like every other control.

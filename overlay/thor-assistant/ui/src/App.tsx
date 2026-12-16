@@ -1151,22 +1151,24 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             {/* ── Remap content: list + (palette below) ── */}
             {activeTab === 'remap' && remaps.length > 0 && (
               <>
-                <div className="flex flex-col gap-1 max-h-36 overflow-y-auto">
+                {/* One line, sideways scroll, the same shape as the bound list of
+                    the Keybind and Mouse tabs: a remap is read and removed the same way. */}
+                <div className="h-12 shrink-0 flex items-center gap-x-4 gap-y-1 flex-nowrap overflow-x-auto">
                   {remaps.map((r) => {
                     const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
                     const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
                     if (!src || !dst) return null
                     return (
-                      <div key={r.srcId} className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm font-bold font-mono" style={{ color: src.color }}>
+                      <div key={r.srcId} className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-xs font-mono" style={{ color: src.color }}>
                           {src.label}
                         </span>
-                        <span className="text-muted-foreground text-sm">→</span>
-                        <span className="text-sm font-bold font-mono" style={{ color: dst.color }}>
+                        <span className="text-muted-foreground text-xs">→</span>
+                        <span className="text-xs font-mono" style={{ color: dst.color }}>
                           {dst.label}
                         </span>
                         <button
-                          className="ml-auto text-muted-foreground text-base leading-none px-1 shrink-0"
+                          className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
                           onClick={() => removeRemap(r.srcId)}
                         >
                           ✕
@@ -1195,7 +1197,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             {activeTab === 'mouse' && (
               /* The panel is much wider than the mouse: the speed control takes the
                  side, so the drawing keeps the whole height and no room is lost. */
-              <div className="flex-1 min-h-0 flex gap-3">
+              <div className="flex-1 min-h-0 flex gap-16">
                 <FitBox>
                   <div style={{ width: 600, height: 555 }}>
                     <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
@@ -1831,6 +1833,7 @@ function MainApp() {
                 <ToggleGroup className="w-full" value={[ctrl]} onValueChange={handleCtrlChange}>
                   <ToggleGroupItem
                     value="nintendo"
+                    data-controller="nintendo"
                     className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Nintendo"
                   >
@@ -1843,6 +1846,7 @@ function MainApp() {
                   </ToggleGroupItem>
                   <ToggleGroupItem
                     value="xbox"
+                    data-controller="xbox"
                     className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Xbox"
                   >

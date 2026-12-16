@@ -94,6 +94,16 @@ public class ThorOverlay {
         // loadUrl is deferred to show() — the WebView must be attached to the bottom
         // panel window before loading so the Chromium sandbox allocates its surface there.
 
+        /* The panel stays open across an OS theme change: re-resolve the night
+           bit and the palette instead of waiting for the next show(). */
+        context.registerComponentCallbacks(new android.content.ComponentCallbacks() {
+            @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+                final WebView w = webView;
+                if (w != null) w.evaluateJavascript("window.__thorTheme && window.__thorTheme()", null);
+            }
+            @Override public void onLowMemory() {}
+        });
+
         initialized = true;
     }
 
