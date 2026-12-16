@@ -439,6 +439,19 @@ for want in 'getSystemPalette' 'roles' '--sys-' 'applyColorScheme' 'initSystemTh
     'useColorScheme' 'cssColor'; do
     has "$pal" "$want" 'lib/palette.ts'
 done
+# In System mode the light/dark class comes from the platform's resolved night
+# bit, not from the WebView media query: a service-owned window keeps its own
+# theme, so prefers-color-scheme answered "light" while Android was dark and the
+# panel went white on a black OS (console 156ea02, owner report 2026-12-16).
+has "$pal" 'isNightMode' 'lib/palette.ts (night bit from the platform)'
+has "$js" 'public boolean isNightMode()' 'ThorJsBridge (resolved night bit)'
+# An open panel follows a theme change without being reopened: the two overlays
+# re-apply the palette from onConfigurationChanged.
+for overlay in ThorOverlay.java ThorTopOverlay.java; do
+    has "$app/src/com/thor/assistant/$overlay" 'window.__thorTheme' "$overlay (live theme)"
+    has "$app/src/com/thor/assistant/$overlay" 'registerComponentCallbacks' "$overlay (config change)"
+done
+has "$pal" '__thorTheme' 'lib/palette.ts (re-apply hook)'
 has "$app/ui/src/main.tsx" 'initSystemTheme()' 'main.tsx (palette applied at the root)'
 # Measured on the console (2026-12-15), Settings on the top panel: its window
 # is the surface_container role, its list cards and tiles the surface_bright
@@ -532,16 +545,23 @@ assert m, "the tab bar is missing"
 icons = m.group(1).count("size={24}")
 assert icons == 3, "the tab icons are not 24 dp (%d found)" % icons
 PY
-# Every tab scrolls instead of clipping: the content of a tab is taller than the
-# panel at 48 dp targets, so the three panels carry overflow-y-auto.
-python3 - "$ui" <<'PY'
+# No dashboard scrolls (owner order 2026-12-16, fourth time, widened to every
+# dashboard). The tabs and the mapping popup lay their content out to fit the
+# panel; the only vertical scrollers left are the two app lists of Packs. This
+# replaces the assertion that the tabs must carry overflow-y-auto.
+python3 - "$ui" "$app/ui/src/components/config-packs.tsx" <<'PY'
 import re, sys
 
 src = open(sys.argv[1], encoding="utf-8").read()
 for tab in ("hw", "ctrl"):
     m = re.search(r'TabsContent value="%s" className="([^"]*)"' % tab, src)
     assert m, "the %s tab is missing" % tab
-    assert "overflow-y-auto" in m.group(1), "the %s tab does not scroll" % tab
+    assert "overflow-y-auto" not in m.group(1), "the %s tab scrolls vertically" % tab
+    assert "overflow-hidden" in m.group(1), "the %s tab does not clip to the panel" % tab
+popup = re.search(r'pt-2\.5 pb-3 flex flex-col gap-2 ([^"]*)"', src)
+assert popup and "overflow-y-auto" not in popup.group(1), "the mapping popup scrolls vertically"
+packs = open(sys.argv[2], encoding="utf-8").read()
+assert packs.count("overflow-y-auto") == 2, "the two app lists of Packs must keep their own scroll"
 PY
 # The Java side resolves the Material roles, not only the 13 reference tones.
 has "$pack_src/ConfigPacks.java" '"system_" + role + "_light"' 'ConfigPacks (light role colours)'

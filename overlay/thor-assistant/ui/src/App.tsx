@@ -369,6 +369,13 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   const activeTabRef = useRef<OverlayTab>('touch')
   activeTabRef.current = activeTab
   const [popupOpen, setPopupOpen] = useState(true)
+  /* Mouse tab: the drawing keeps its 600 x 555 proportions, and the air before
+     it, between it and the speed control, and after the control are the SAME
+     three widths (owner order 2, 2026-12-16). A flex-1 spacer before, between and
+     after does that as soon as the drawing has its real width, so the width is
+     measured from the row height instead of guessed by CSS. */
+  const mouseRow = useRef<HTMLDivElement>(null)
+  const [mouseDrawW, setMouseDrawW] = useState(0)
   // Open on the profile last validated with the check mark (tk-bdf9b4).
   const [currentSlot, setCurrentSlot] = useState(() => bridge()?.getActiveLayout(pkg) || 'default')
   const [renameTo, setRenameTo] = useState<string | null>(null)
@@ -579,6 +586,24 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     setCurrentSlot(bridge()?.getActiveLayout(pkg) || 'default')
   }
 
+  /* Mouse tab airs: the drawing takes the row height and keeps its 600 x 555
+     proportions; its width is measured so that a flex-1 spacer before it, one
+     between it and the speed control and one after the control split the rest of
+     the row into three EQUAL parts (owner order 2, 2026-12-16). CSS cannot do it
+     alone: a flex-1 drawing would swallow the free space instead of the airs. */
+  useEffect(() => {
+    const row = mouseRow.current
+    if (!row || activeTab !== 'mouse') return
+    const measure = () => {
+      const h = row.clientHeight - 24 // the row's own 12 css px top and bottom padding
+      setMouseDrawW(h > 0 ? Math.round((h * 600) / 555) : 0)
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(row)
+    return () => ro.disconnect()
+  }, [activeTab])
+
   // Native pad polling — when popup open, physical buttons trigger palette actions
   const gamepadActionRef = useRef<
     ((defId: string, type: number, code: number, dir?: number) => void) | null
@@ -768,6 +793,61 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       MOUSE_AXES.find((a) => a.id === b.axisId)?.label ?? MOUSE_AXIS_LABEL[b.rel] ?? `rel ${b.rel}`
     )
   }
+
+  /* Every use of a pad control, in every mode (owner order 2026-12-16: placing,
+     remapping and binding run at the same time, so a control already taken must be
+     visible from the four tabs and released from any of them). */
+  const defOfSource = (type: number, code: number, dir = 0) =>
+    BUTTON_DEFS.find(
+      (d) =>
+        d.type === type && d.code === code && (dir === 0 || (dir < 0 ? d.mode === 'n' : d.mode === 'p')),
+    ) ?? BUTTON_DEFS.find((d) => d.type === type && d.code === code)
+
+  type PadUse = {
+    key: string
+    defId: string
+    label: string
+    color: string
+    mode: string
+    remove: () => void
+  }
+  const padUses: PadUse[] = [
+    ...placed.map((p) => {
+      const d = BUTTON_DEFS.find((x) => x.id === p.defId)
+      return {
+        key: `place:${p.defId}`,
+        defId: p.defId,
+        label: d?.label ?? p.defId,
+        color: d?.color ?? 'var(--foreground)',
+        mode: 'place',
+        remove: () => setPlaced((prev) => prev.filter((q) => q.defId !== p.defId)),
+      }
+    }),
+    ...remaps.map((r) => {
+      const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
+      const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
+      return {
+        key: `remap:${r.srcId}`,
+        defId: r.srcId,
+        label: `${src?.label ?? r.srcId} → ${dst?.label ?? r.dstId}`,
+        color: src?.color ?? 'var(--foreground)',
+        mode: 'remap',
+        remove: () => removeRemap(r.srcId),
+      }
+    }),
+    ...binds.map((b, i) => {
+      const d = defOfSource(b.srcType, b.srcCode, bindDir(b))
+      return {
+        key: `bind:${i}`,
+        defId: d?.id ?? '',
+        label: `${bindSourceLabel(b)} → ${bindTargetLabel(b)}`,
+        color: d?.color ?? 'var(--foreground)',
+        mode: 'bind',
+        remove: () => setBinds((prev) => prev.filter((_, j) => j !== i)),
+      }
+    }),
+  ]
+  const usesOf = (defId: string) => padUses.filter((u) => u.defId === defId)
 
   const handleKeyPick = (id: string) => setArmedTarget((prev) => (prev === id ? null : id))
 
@@ -1058,7 +1138,9 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           </button>
 
           <div
-            className="pt-2.5 pb-3 flex flex-col gap-2 max-h-[92vh] overflow-y-auto"
+            /* A height bound, not a scroll: the bound is what lets the drawing take
+               the room left instead of sizing the popup to its own 555 css px. */
+            className="pt-2.5 pb-3 flex flex-col gap-2 overflow-hidden max-h-[calc(100vh-2rem)]"
             style={{ paddingLeft: 12, paddingRight: 12 }}
           >
             {/* Single row: [pkg▼][rename][delete] | [Touch][Remap][Keys] | [✕][✓] */}
@@ -1157,40 +1239,47 @@ function MappingCanvas({ pkg }: { pkg: string }) {
               </button>
             </div>
 
-            {/* ── Remap content: one line, sideways scroll, the same row as the
-                bound list of the Keybind and Mouse tabs (owner order 2,
-                2026-12-16: the same shape, so a remap is read and removed the
-                same way as a binding). The row keeps its height whether or not a
-                remap exists, so nothing below it moves. ── */}
-            {activeTab === 'remap' && (
-              <>
-                <div className="h-2 shrink-0" />
-                <div className="h-12 shrink-0 flex items-center gap-x-4 flex-nowrap overflow-x-auto">
-                  {remaps.map((r) => {
-                    const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
-                    const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
-                    if (!src || !dst) return null
-                    return (
-                      <div key={r.srcId} className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-xs font-mono" style={{ color: src.color }}>
-                          {src.label}
-                        </span>
-                        <span className="text-muted-foreground text-xs">→</span>
-                        <span className="text-xs font-mono" style={{ color: dst.color }}>
-                          {dst.label}
-                        </span>
-                        <button
-                          className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
-                          onClick={() => removeRemap(r.srcId)}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    )
-                  })}
-                </div>
-              </>
-            )}
+            {/* ── One use list, shared by the four tabs (owner order 2026-12-16):
+                placing, remapping and binding run at the same time, so a pad
+                control taken in one mode is listed here from every tab, with the
+                cross that releases it from the mode that took it. The row keeps its
+                height whether or not a use exists, so nothing below it moves. ── */}
+            <div className="h-12 shrink-0 flex items-center gap-2 min-w-0">
+              {activeTab !== 'touch' && (
+                <>
+                  <Checkbox
+                    id={activeTab === 'remap' ? 'norm-dpad-remap' : 'norm-dpad'}
+                    checked={normDpad}
+                    onCheckedChange={(v) => setNormDpad(v === true)}
+                  />
+                  <label
+                    htmlFor={activeTab === 'remap' ? 'norm-dpad-remap' : 'norm-dpad'}
+                    className="text-sm text-muted-foreground cursor-pointer select-none shrink-0"
+                  >
+                    Diagonal normalization (disable for anti-cheat)
+                  </label>
+                </>
+              )}
+              <div className="flex-1 min-w-0 flex items-center gap-x-4 flex-nowrap overflow-x-auto">
+                {padUses.map((u) => (
+                  <div key={u.key} className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-xs font-mono" style={{ color: u.color }}>
+                      {u.label}
+                    </span>
+                    <span className="text-[10px] font-mono text-muted-foreground uppercase">
+                      {u.mode}
+                    </span>
+                    <button
+                      className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
+                      aria-label={`Release ${u.label} (${u.mode})`}
+                      onClick={u.remove}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
 
             {/* ── Keyboard content: the drawing keeps its own aspect ratio, is
                 scaled to the room left and centred. It is never squeezed. ── */}
@@ -1216,14 +1305,23 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                  height, and FitBox would then measure its own growing picture and
                  scale it up again on every frame. The drawing stretches to the row
                  and FitBox reads the room it really has. */
-              <div className="flex-1 min-h-0 flex gap-16 px-6 pt-4 pb-2">
-                {/* FitBox measures the room it really has: the padding above is a
-                    margin, not a place the drawing may spill into. */}
-                <FitBox align="start">
-                  <div style={{ width: 600, height: 555 }}>
-                    <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
-                  </div>
-                </FitBox>
+              <div ref={mouseRow} className="flex-1 min-h-0 flex items-stretch py-3">
+                {/* One flex-1 air before the drawing, one after it, one after the
+                    speed control: the three empty widths are equal by construction
+                    (owner order 2, 2026-12-16). The drawing's own width comes from
+                    the row height, so a flex-1 drawing cannot swallow the airs. */}
+                <div className="flex-1" />
+                <div
+                  className="h-full shrink-0"
+                  style={{ width: mouseDrawW || undefined, aspectRatio: '600 / 555' }}
+                >
+                  <FitBox align="start">
+                    <div style={{ width: 600, height: 555 }}>
+                      <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
+                    </div>
+                  </FitBox>
+                </div>
+                <div className="flex-1" />
                 {/* Outside the FitBox: the speed control keeps its 48 dp target even
                     when the drawing is scaled down. */}
                 <div className="w-56 shrink-0 self-center flex flex-col justify-center gap-1">
@@ -1240,65 +1338,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     {mouseSpeed}
                   </span>
                 </div>
-              </div>
-            )}
-
-            {/* ── Bound list, shared by the two binding tabs: without it a bound
-                key cannot be read back nor removed. ── */}
-            {(activeTab === 'keyboard' || activeTab === 'mouse') && (
-              <>
-                <div className="h-2 shrink-0" />
-                {/* The list keeps its height whether or not a binding exists: an
-                    appearing or disappearing row must not resize the drawing. */}
-                <div className="h-12 shrink-0 flex items-center gap-x-4 flex-nowrap overflow-x-auto">
-                  {binds.map((b, i) => (
-                    <div key={i} className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-xs font-mono text-foreground">
-                        {bindSourceLabel(b)}
-                      </span>
-                      <span className="text-muted-foreground text-xs">→</span>
-                      <span className="text-xs font-mono text-primary">{bindTargetLabel(b)}</span>
-                      <button
-                        className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
-                        onClick={() => setBinds((prev) => prev.filter((_, j) => j !== i))}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-
-            {(activeTab === 'keyboard' || activeTab === 'mouse') && (
-              <div className="h-10 shrink-0 flex items-center gap-2">
-                <Checkbox
-                  id="norm-dpad"
-                  checked={normDpad}
-                  onCheckedChange={(v) => setNormDpad(v === true)}
-                />
-                <label
-                  htmlFor="norm-dpad"
-                  className="text-sm text-muted-foreground cursor-pointer select-none"
-                >
-                  Diagonal normalization (disable for anti-cheat)
-                </label>
-              </div>
-            )}
-
-            {activeTab === 'remap' && (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="norm-dpad-remap"
-                  checked={normDpad}
-                  onCheckedChange={(v) => setNormDpad(v === true)}
-                />
-                <label
-                  htmlFor="norm-dpad-remap"
-                  className="text-sm text-muted-foreground cursor-pointer select-none"
-                >
-                  Diagonal normalization (disable for anti-cheat)
-                </label>
+                <div className="flex-1" />
               </div>
             )}
 
@@ -1313,13 +1353,19 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             >
               {activeTab === 'touch' &&
                 BUTTON_DEFS.map((def) => {
-                  const isPlaced = placed.some((p) => p.defId === def.id)
+                  /* A control is taken when ANY mode uses it: the four modes run at
+                     the same time (owner order 2026-12-16), so a button already
+                     placed, remapped or bound is marked here too, and the tooltip
+                     says which mode holds it. */
+                  const uses = usesOf(def.id)
+                  const isPlaced = uses.some((u) => u.mode === 'place')
                   const isActive = activeDef === def.id
                   const isCircle = def.mode === 's'
                   return (
                     <button
                       key={def.id}
                       className="flex-shrink-0 h-12 min-w-12 px-3 rounded-full text-sm font-bold font-mono border-2"
+                      title={uses.length > 0 ? uses.map((u) => u.mode).join(', ') : undefined}
                       style={{
                         background:
                           isActive && !isPlaced
@@ -1329,11 +1375,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                         color:
                           isActive && !isPlaced
                             ? 'var(--md-surface)'
-                            : isPlaced
+                            : uses.length > 0
                               ? def.color
                               : 'var(--md-on-surface)',
-                        opacity: isPlaced ? 0.55 : 1,
-                        textDecoration: isPlaced ? 'line-through' : 'none',
+                        opacity: uses.length > 0 ? 0.55 : 1,
+                        textDecoration: uses.length > 0 ? 'line-through' : 'none',
                         borderStyle: isCircle ? 'dashed' : 'solid',
                       }}
                       onClick={() => handlePaletteClick(def.id)}
@@ -1346,7 +1392,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 BUTTON_DEFS.filter((d) => d.mode !== 's').map((def) => {
                   const isSrc = remapSrc === def.id
                   const isDst = remapSrc !== null && remapSrc !== def.id
-                  const isUsed = !remapSrc && remaps.some((r) => r.srcId === def.id)
+                  const isUsed = !remapSrc && usesOf(def.id).some((u) => u.mode !== 'remap')
                   return (
                     <button
                       key={def.id}
@@ -1437,7 +1483,7 @@ function RingCard({ color, label, value, sub, pct }: RingData) {
   }, [pct, color, scheme])
   return (
     <div className="flex-1 flex flex-col items-center">
-      <div className="relative w-full aspect-square">
+      <div className="relative h-full max-w-full aspect-square">
         <canvas ref={ref} width={200} height={200} className="absolute inset-0 w-full h-full" />
         <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
           <span
@@ -1484,7 +1530,7 @@ function SliderRow({
 // of Settings and are gone.
 function SectionTitle({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-1 pt-1">
+    <div className="flex items-center gap-1">
       <p className="text-sm font-medium text-muted-foreground">{children}</p>
     </div>
   )
@@ -1810,10 +1856,13 @@ function MainApp() {
           </div>
 
           {/* ── Hardware & Games ── */}
-          <TabsContent value="hw" className="flex-1 overflow-y-auto p-4 pt-2 flex flex-col gap-2">
+          {/* No scroll anywhere in this dashboard (owner rule, 2026-12-16): the
+              content is laid out to fit the panel, and the ring row takes the height
+              it is given instead of forcing a square as tall as its column. */}
+          <TabsContent value="hw" className="flex-1 min-h-0 overflow-hidden p-4 pt-2 flex flex-col gap-1">
             <div className="flex flex-col gap-1">
               <SectionTitle>Hardware</SectionTitle>
-              <div className="flex gap-2 w-full">
+              <div className="flex gap-2 w-full h-[130px] shrink-0">
                 {rings.map((r) => (
                   <RingCard key={r.label} {...r} />
                 ))}
@@ -1941,7 +1990,9 @@ function MainApp() {
           </TabsContent>
 
           {/* ── Screen & Quick ── */}
-          <TabsContent value="ctrl" className="flex-1 overflow-y-auto p-4 pt-2 flex flex-col gap-2">
+          {/* No scroll (owner rule 2026-12-16): the whole tab is laid out to fit the
+              panel, with 48 dp controls and a tighter vertical rhythm. */}
+          <TabsContent value="ctrl" className="flex-1 min-h-0 overflow-hidden p-4 pt-2 flex flex-col gap-1">
             <div className="flex-1 flex flex-col gap-1">
               <SectionTitle>Display Mode</SectionTitle>
               <div className="grid grid-cols-3 gap-2">
@@ -1961,13 +2012,13 @@ function MainApp() {
                       handleDisplayChange(m.id)
                     }}
                   >
-                    <CardContent className="flex flex-col items-center gap-1">
+                    <CardContent className="flex flex-row items-center justify-center gap-2 py-0">
                       <div className="flex flex-col items-center">
                         <div
-                          className={`h-4 w-9 rounded border border-border mb-0.5 ${m.top ? 'bg-primary' : 'bg-muted'}`}
+                          className={`h-3 w-7 rounded border border-border ${m.top ? 'bg-primary' : 'bg-muted'}`}
                         />
                         <div
-                          className={`h-3 w-6 rounded border border-border ${m.bot ? 'bg-primary' : 'bg-muted'}`}
+                          className={`h-2 w-5 rounded border border-border ${m.bot ? 'bg-primary' : 'bg-muted'}`}
                         />
                       </div>
                       <span className="text-xs font-mono text-foreground">{m.label}</span>
@@ -1976,7 +2027,6 @@ function MainApp() {
                 ))}
               </div>
             </div>
-            <div className="h-2 shrink-0" />
             <div className="flex-1 grid grid-cols-2 gap-2">
               {/* Three 48 dp slider rows with no gap of their own: the touch
                   targets stay 48 dp and the group keeps the height Settings gives it. */}
@@ -1993,9 +2043,8 @@ function MainApp() {
                 <SliderRow label="Bottom" value={bBot} onChange={handleBriBot} />
               </div>
             </div>
-            <div className="h-2 shrink-0" />
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex flex-col gap-1">
+            <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+              <div className="flex flex-col">
                 <SectionTitle>Focus Lock</SectionTitle>
                 <ToggleGroup className="w-full" value={[focus]} onValueChange={handleFocusChange}>
                   <ToggleGroupItem value="auto" className="flex-1 text-sm h-12">
