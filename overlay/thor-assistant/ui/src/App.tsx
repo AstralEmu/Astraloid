@@ -1157,25 +1157,30 @@ function MappingCanvas({ pkg }: { pkg: string }) {
               </button>
             </div>
 
-            {/* ── Remap content: list + (palette below) ── */}
-            {activeTab === 'remap' && remaps.length > 0 && (
+            {/* ── Remap content: one line, sideways scroll, the same row as the
+                bound list of the Keybind and Mouse tabs (owner order 2,
+                2026-12-16: the same shape, so a remap is read and removed the
+                same way as a binding). The row keeps its height whether or not a
+                remap exists, so nothing below it moves. ── */}
+            {activeTab === 'remap' && (
               <>
-                <div className="flex flex-col gap-1 max-h-36 overflow-y-auto">
+                <div className="h-2 shrink-0" />
+                <div className="h-12 shrink-0 flex items-center gap-x-4 flex-nowrap overflow-x-auto">
                   {remaps.map((r) => {
                     const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
                     const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
                     if (!src || !dst) return null
                     return (
-                      <div key={r.srcId} className="flex items-center gap-2 min-w-0">
-                        <span className="text-sm font-bold font-mono" style={{ color: src.color }}>
+                      <div key={r.srcId} className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-xs font-mono" style={{ color: src.color }}>
                           {src.label}
                         </span>
-                        <span className="text-muted-foreground text-sm">→</span>
-                        <span className="text-sm font-bold font-mono" style={{ color: dst.color }}>
+                        <span className="text-muted-foreground text-xs">→</span>
+                        <span className="text-xs font-mono" style={{ color: dst.color }}>
                           {dst.label}
                         </span>
                         <button
-                          className="ml-auto text-muted-foreground text-base leading-none px-1 shrink-0"
+                          className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
                           onClick={() => removeRemap(r.srcId)}
                         >
                           ✕
@@ -1184,7 +1189,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     )
                   })}
                 </div>
-                <div className="h-2 shrink-0" />
               </>
             )}
 
@@ -1246,9 +1250,9 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 <div className="h-2 shrink-0" />
                 {/* The list keeps its height whether or not a binding exists: an
                     appearing or disappearing row must not resize the drawing. */}
-                <div className="h-12 shrink-0 flex items-center gap-x-4 gap-y-1 overflow-y-auto">
+                <div className="h-12 shrink-0 flex items-center gap-x-4 flex-nowrap overflow-x-auto">
                   {binds.map((b, i) => (
-                    <div key={i} className="flex items-center gap-1.5 min-w-0">
+                    <div key={i} className="flex items-center gap-1.5 shrink-0">
                       <span className="text-xs font-mono text-foreground">
                         {bindSourceLabel(b)}
                       </span>
