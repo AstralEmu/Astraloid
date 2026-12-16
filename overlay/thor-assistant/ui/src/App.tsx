@@ -1854,6 +1854,7 @@ function MainApp() {
                 <ToggleGroup className="w-full" value={[ctrl]} onValueChange={handleCtrlChange}>
                   <ToggleGroupItem
                     value="nintendo"
+                    data-controller="nintendo"
                     className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Nintendo"
                   >
@@ -1866,6 +1867,7 @@ function MainApp() {
                   </ToggleGroupItem>
                   <ToggleGroupItem
                     value="xbox"
+                    data-controller="xbox"
                     className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Xbox"
                   >
