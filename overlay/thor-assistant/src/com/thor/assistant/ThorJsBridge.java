@@ -276,15 +276,6 @@ public class ThorJsBridge {
         return screens.themeMode();
     }
 
-    /** Resolved night bit of the platform configuration: MODE_NIGHT_AUTO and the
-     *  WebView's own theme do not tell the page whether Android is dark. */
-    @JavascriptInterface
-    public boolean isNightMode() {
-        return (context.getResources().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-    }
-
     @JavascriptInterface
     public void setThemeMode(int mode) {
         screens.setThemeMode(mode);
