@@ -274,7 +274,13 @@ type OverlayTab = 'touch' | 'remap' | 'keyboard' | 'mouse'
  * A drawing that keeps its own aspect ratio: it is scaled down to the room it
  * has and centred. Empty space around it is the point; squeezing it is not.
  */
-function FitBox({ children }: { children: ReactNode }) {
+function FitBox({
+  children,
+  align = 'center',
+}: {
+  children: ReactNode
+  align?: 'center' | 'start'
+}) {
   const outer = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(1)
@@ -310,7 +316,10 @@ function FitBox({ children }: { children: ReactNode }) {
   return (
     <div
       ref={outer}
-      className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden"
+      className={
+        'flex-1 min-h-0 w-full flex items-center overflow-hidden ' +
+        (align === 'start' ? 'justify-start' : 'justify-center')
+      }
     >
       {/* The drawn size is reserved, so the flexbox centres the picture itself and
           selecting a key never moves or shrinks it. */}
@@ -1193,20 +1202,27 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 Same rule as the keyboard: its own aspect ratio, scaled down
                 to the room left and centred. ── */}
             {activeTab === 'mouse' && (
-              /* The panel is much wider than the mouse: the drawing keeps the whole
-                 height of the row and sits on the left, the speed control on the far
-                 right, so the air between them is the panel's whole width minus the
-                 two controls (owner order 1, 2026-12-16: real space between them).
-                 The height drives the width: the drawing keeps its proportions. */
-              <div className="flex-1 min-h-0 flex items-center justify-between gap-24">
-                <div className="h-full shrink-0 flex items-center">
-                  <div style={{ height: '100%', aspectRatio: '600 / 555' }}>
+              /* Owner order 1, 2026-12-16: real air BEFORE the drawing, BETWEEN the
+                 drawing and the speed control, and AFTER it, plus a margin above
+                 the drawing so it no longer touches the tab row. The padding is the
+                 before/after air, the gap is the middle one, and the row keeps the
+                 last of the height for the two margins. The height drives the width:
+                 the drawing keeps its proportions.
+                 No items-center on the row: a centred flex item takes its content's
+                 height, and FitBox would then measure its own growing picture and
+                 scale it up again on every frame. The drawing stretches to the row
+                 and FitBox reads the room it really has. */
+              <div className="flex-1 min-h-0 flex gap-16 px-6 pt-4 pb-2">
+                {/* FitBox measures the room it really has: the padding above is a
+                    margin, not a place the drawing may spill into. */}
+                <FitBox align="start">
+                  <div style={{ width: 600, height: 555 }}>
                     <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
                   </div>
-                </div>
+                </FitBox>
                 {/* Outside the FitBox: the speed control keeps its 48 dp target even
                     when the drawing is scaled down. */}
-                <div className="w-56 shrink-0 flex flex-col justify-center gap-1">
+                <div className="w-56 shrink-0 self-center flex flex-col justify-center gap-1">
                   <span className="text-sm font-mono text-muted-foreground text-center">Speed</span>
                   <Slider
                     min={1}
