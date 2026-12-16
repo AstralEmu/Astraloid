@@ -158,11 +158,11 @@
 
 /* The chosen controller style carries the brand colour of the pad it names, so the
    current mode reads at a glance (owner order 2026-12-16). */
-[data-controller="nintendo"][aria-pressed="true"] {
+[data-controller='nintendo'][aria-pressed='true'] {
   background: color-mix(in oklab, var(--glyph-nintendo) 22%, var(--md-surface-container-high));
 }
 
-[data-controller="xbox"][aria-pressed="true"] {
+[data-controller='xbox'][aria-pressed='true'] {
   background: color-mix(in oklab, var(--glyph-xbox) 22%, var(--md-surface-container-high));
 }
 

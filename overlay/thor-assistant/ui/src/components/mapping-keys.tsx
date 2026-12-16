@@ -205,18 +205,17 @@ export const MOUSE_AXES = [
   { id: 'mwd', label: 'Wheel ↓', rel: 8, sens: -200, dead: 1, mode: 'm' },
 ]
 
-// Touch targets: a key is 48 dp TALL on both panels, the Material minimum, and
-// 40 dp wide. 19 columns of 48 dp need 1056 dp and the mapping popup has 928: a
-// square key cannot fit without a scrollbar, so the key takes the proportion of
-// a system keyboard (Gboard keys are narrower than tall) and the drawing is fitted
-// to the room left rather than clipped (FitBox in App.tsx, console 156ea02).
-const UNIT = 40
-const GAP = 2
+// Touch targets: a key is 48 by 48 dp, the Material minimum, on every panel.
+// The full 104-key drawing is wider than the mapping popup, so App.tsx draws it
+// at its natural size inside a sideways scroller rather than scaling the touch
+// targets down (owner: no control under 48 dp, console 156ea02).
+const UNIT = 48
+const GAP = 3
 const ROW_H = 48
-const ROW_GAP = 4
+const ROW_GAP = 2
 
 // Height of the full keyboard view — used to match mouse view height exactly.
-export const KBD_HEIGHT = 6 * ROW_H + 5 * ROW_GAP // 308px
+export const KBD_HEIGHT = 6 * ROW_H + 5 * ROW_GAP // 298px
 
 function Row({
   keys,

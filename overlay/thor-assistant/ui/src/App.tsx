@@ -32,6 +32,7 @@ import {
 import {
   KeyboardView,
   MouseView,
+  KBD_HEIGHT,
   AXIS_SOURCES,
   MOUSE_AXES,
   KBD_LABEL,
@@ -1031,11 +1032,12 @@ function MappingCanvas({ pkg }: { pkg: string }) {
         </button>
       )}
 
-      {/* ── Popup panel — full-width, FAB embedded bottom-right ── */}
+      {/* ── Popup panel — full-width, FAB embedded bottom-right. It may grow to
+          almost the whole panel: the 48 dp keyboard needs that room. ── */}
       {popupOpen && (
         <div
           data-ui=""
-          className="absolute bottom-4 left-4 right-4 rounded-2xl z-50 bg-popover border border-border text-popover-foreground shadow-2xl"
+          className="absolute top-14 bottom-4 left-4 right-4 rounded-2xl z-50 bg-popover border border-border text-popover-foreground shadow-2xl"
           onPointerDown={(e) => e.stopPropagation()}
         >
           {/* ☰ toggle — embedded in bottom-right corner of popup */}
@@ -1049,7 +1051,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           </button>
 
           <div
-            className="pt-2.5 pb-3 flex flex-col gap-2 max-h-[92vh] overflow-y-auto"
+            className="pt-2.5 pb-2 flex flex-col gap-1.5 max-h-full overflow-y-auto"
             style={{ paddingLeft: 12, paddingRight: 12 }}
           >
             {/* Single row: [pkg▼][rename][delete] | [Touch][Remap][Keys] | [✕][✓] */}
@@ -1185,9 +1187,15 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 scaled to the room left and centred. It is never squeezed. ── */}
             {activeTab === 'keyboard' && (
               <>
-                <FitBox>
+                {/* ── Natural size, sideways scroll: a 48 dp key is never scaled
+                    down. The drawing keeps its own height and the popup scrolls
+                    vertically around it, so every row stays reachable. ── */}
+                <div
+                  className="shrink-0 w-full overflow-x-auto overflow-y-hidden flex items-center"
+                  style={{ height: KBD_HEIGHT }}
+                >
                   <KeyboardView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
-                </FitBox>
+                </div>
               </>
             )}
 
@@ -1223,12 +1231,12 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             )}
 
             {/* ── Bound list, shared by the two binding tabs: without it a bound
-                key cannot be read back nor removed. ── */}
-            {(activeTab === 'keyboard' || activeTab === 'mouse') && (
+                key cannot be read back nor removed. An empty list takes no room:
+                the drawing now has its own fixed height, so a row appearing
+                later cannot resize it. ── */}
+            {(activeTab === 'keyboard' || activeTab === 'mouse') && binds.length > 0 && (
               <>
                 <div className="h-2 shrink-0" />
-                {/* The list keeps its height whether or not a binding exists: an
-                    appearing or disappearing row must not resize the drawing. */}
                 <div className="h-12 shrink-0 flex items-center gap-x-4 gap-y-1 overflow-y-auto">
                   {binds.map((b, i) => (
                     <div key={i} className="flex items-center gap-1.5 min-w-0">
