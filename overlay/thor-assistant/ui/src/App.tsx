@@ -1193,16 +1193,17 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 Same rule as the keyboard: its own aspect ratio, scaled down
                 to the room left and centred. ── */}
             {activeTab === 'mouse' && (
-              /* The panel is much wider than the mouse: the speed control takes the
-                 side, so the drawing keeps the whole height and no room is lost.
-                 The owner wants real air between the two (order 1, 2026-12-16),
-                 so the column is pushed off the drawing instead of sitting on it. */
-              <div className="flex-1 min-h-0 flex gap-24">
-                <FitBox>
-                  <div style={{ width: 600, height: 555 }}>
+              /* The panel is much wider than the mouse: the drawing keeps the whole
+                 height of the row and sits on the left, the speed control on the far
+                 right, so the air between them is the panel's whole width minus the
+                 two controls (owner order 1, 2026-12-16: real space between them).
+                 The height drives the width: the drawing keeps its proportions. */
+              <div className="flex-1 min-h-0 flex items-center justify-between gap-24">
+                <div className="h-full shrink-0 flex items-center">
+                  <div style={{ height: '100%', aspectRatio: '600 / 555' }}>
                     <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
                   </div>
-                </FitBox>
+                </div>
                 {/* Outside the FitBox: the speed control keeps its 48 dp target even
                     when the drawing is scaled down. */}
                 <div className="w-56 shrink-0 flex flex-col justify-center gap-1">
