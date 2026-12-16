@@ -281,21 +281,6 @@ public class ThorJsBridge {
         screens.setThemeMode(mode);
     }
 
-    /** Resolved night bit of the platform configuration.
-     *
-     *  <p>The page cannot ask the WebView: this window is created from the
-     *  assistant service, whose theme is not the system DayNight one, so
-     *  prefers-color-scheme answers "light" while Android is dark (console
-     *  156ea02, owner report 2026-12-16: the panel went white on a black OS).
-     *  The Configuration of the app carries the bit the platform really
-     *  resolved, MODE_NIGHT_AUTO included. */
-    @JavascriptInterface
-    public boolean isNightMode() {
-        return (context.getResources().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-            == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-    }
-
     // ── Button mode ───────────────────────────────────────────────────────────
     // ThorKeyService reads the preference at each press.
 

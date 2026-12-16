@@ -20,7 +20,6 @@ type Scheme = 'light' | 'dark'
 type Bridge = {
   getSystemPalette?: () => string
   getThemeMode?: () => number
-  isNightMode?: () => boolean
 }
 
 const bridge = (): Bridge | undefined =>
@@ -52,21 +51,12 @@ export function applySystemPalette(): void {
 }
 
 // The Theme control writes UiModeManager (0 system, 1 dark, 2 light).
-//
-// In System mode the platform's own resolved night bit answers, not the
-// WebView media query: this window is created from the assistant service,
-// whose theme is not the system DayNight one, so prefers-color-scheme reported
-// "light" while Android was dark and the whole panel went white on a black
-// system (console 156ea02, owner report 2026-12-16). The media query stays as
-// the fallback for a page opened without the bridge (host preview).
 export function applyColorScheme(mode = bridge()?.getThemeMode?.() ?? 0): void {
   if (typeof document === 'undefined') return
-  const fromPlatform = bridge()?.isNightMode?.()
-  const fromWebView =
+  const systemDark =
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-color-scheme: dark)').matches
-  const systemDark = typeof fromPlatform === 'boolean' ? fromPlatform : fromWebView
   const dark = mode === 1 || (mode === 0 && systemDark)
   document.documentElement.classList.toggle('dark', dark)
 }
@@ -74,12 +64,6 @@ export function applyColorScheme(mode = bridge()?.getThemeMode?.() ?? 0): void {
 export function initSystemTheme(): void {
   applySystemPalette()
   applyColorScheme()
-  // The overlays call this when the platform configuration changes, so an open
-  // panel follows a theme change without being closed and reopened.
-  ;(window as unknown as { __thorTheme?: () => void }).__thorTheme = () => {
-    applySystemPalette()
-    applyColorScheme()
-  }
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
       applyColorScheme()

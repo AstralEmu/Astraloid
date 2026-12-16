@@ -387,9 +387,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   const [activeDef, setActiveDef] = useState('a')
   const [placed, setPlaced] = useState<PlacedEntry[]>([])
   const [dragging, setDragging] = useState<string | null>(null)
-  // The palette control the physical pad just pressed, so a pad press is
-  // visible in every tab (owner, 2026-12-16: the presses no longer showed).
-  const [pressedDef, setPressedDef] = useState<string | null>(null)
   const dragOffset = useRef({ ox: 0, oy: 0 })
 
   // Remap tab state
@@ -614,10 +611,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   useEffect(() => {
     gamepadActionRef.current = (defId, type, code, dir = 0) => {
       const def = BUTTON_DEFS.find((d) => d.id === defId)
-      // A pad press always lights its palette control, whatever the tab and
-      // whatever state that control is in.
-      const lit = def?.id ?? defOfSource(type, code, dir)?.id ?? null
-      if (lit) setPressedDef(lit)
       if (!def && activeTab !== 'keyboard' && activeTab !== 'mouse') return
       if (activeTab === 'touch') handlePaletteClick(defId)
       else if (activeTab === 'remap') {
@@ -648,7 +641,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             }
           }
         }
-        if (!down && was) setPressedDef(null)
         prevBtns.set(i, down)
       })
       padAxes.forEach((val, i) => {
@@ -658,7 +650,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           const tab = activeTabRef.current
           const dir = val > 0 ? 1 : -1
           // Keybind: fire full-axis source with direction for key/click/axis binding
-          window.setTimeout(() => setPressedDef(null), 250)
           if (tab === 'keyboard' || tab === 'mouse') {
             const src = GAMEPAD_AXIS_SRC[i]
             if (src) gamepadActionRef.current?.('', src.type, src.code, dir)
@@ -720,7 +711,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       setDragging(defId)
     } else {
       const coords = toEntry(cx, cy)
-      releaseUses(activeDef, 'place')
       const next = [...placed.filter((p) => p.defId !== activeDef), { defId: activeDef, ...coords }]
       setPlaced(next)
       const nextDef = BUTTON_DEFS.find(
@@ -748,7 +738,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       setRemapSrc(def.id)
     } else {
       if (def.id !== remapSrc) {
-        releaseUses(remapSrc, 'remap')
         setRemaps((prev) => [
           ...prev.filter((r) => r.srcId !== remapSrc),
           { srcId: remapSrc, dstId: def.id },
@@ -860,15 +849,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   ]
   const usesOf = (defId: string) => padUses.filter((u) => u.defId === defId)
 
-  // One control, one use (owner, 2026-12-16): the four modes run at the same
-  // time, so taking a control in one of them releases it in the others instead
-  // of letting the same button be assigned twice.
-  const releaseUses = (defId: string, keep: string) => {
-    usesOf(defId).forEach((u) => {
-      if (u.mode !== keep) u.remove()
-    })
-  }
-
   const handleKeyPick = (id: string) => setArmedTarget((prev) => (prev === id ? null : id))
 
   const handleKeyBind = (srcType: number, srcCode: number, dir = 0) => {
@@ -911,7 +891,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
       setArmedTarget(null)
       return
     }
-    releaseUses(defOfSource(srcType, srcCode, dir)?.id ?? '', 'bind')
     setBinds((prev) => [
       ...prev.filter((b) => {
         if (targetId(b) === armedTarget) return false
@@ -1276,13 +1255,12 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   <label
                     htmlFor={activeTab === 'remap' ? 'norm-dpad-remap' : 'norm-dpad'}
                     className="text-sm text-muted-foreground cursor-pointer select-none shrink-0"
-                    title="Diagonal normalization: turn it off for anti-cheat games"
                   >
-                    Diagonal norm
+                    Diagonal normalization (disable for anti-cheat)
                   </label>
                 </>
               )}
-              <div className="flex-1 min-w-0 flex items-center justify-end gap-x-4 flex-nowrap overflow-x-auto">
+              <div className="flex-1 min-w-0 flex items-center gap-x-4 flex-nowrap overflow-x-auto">
                 {padUses.map((u) => (
                   <div key={u.key} className="flex items-center gap-1.5 shrink-0">
                     <span className="text-xs font-mono" style={{ color: u.color }}>
@@ -1403,8 +1381,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                         opacity: uses.length > 0 ? 0.55 : 1,
                         textDecoration: uses.length > 0 ? 'line-through' : 'none',
                         borderStyle: isCircle ? 'dashed' : 'solid',
-                        boxShadow:
-                          pressedDef === def.id ? '0 0 0 3px var(--md-on-surface)' : undefined,
                       }}
                       onClick={() => handlePaletteClick(def.id)}
                     >
@@ -1432,8 +1408,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                             : def.color,
                         color: isSrc ? 'var(--md-surface)' : 'var(--md-on-surface)',
                         opacity: isUsed ? 0.5 : 1,
-                        boxShadow:
-                          pressedDef === def.id ? '0 0 0 3px var(--md-on-surface)' : undefined,
                       }}
                       onClick={() => handleRemapClick(def)}
                     >
@@ -1452,8 +1426,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                         ? def.color
                         : `color-mix(in srgb, ${def.color} 40%, transparent)`,
                       color: 'var(--md-on-surface)',
-                      boxShadow:
-                        pressedDef === def.id ? '0 0 0 3px var(--md-on-surface)' : undefined,
                     }}
                     onClick={() => handleKeyBind(def.type, def.code, dirOf(def))}
                   >
