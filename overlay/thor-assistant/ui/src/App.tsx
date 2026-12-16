@@ -32,7 +32,6 @@ import {
 import {
   KeyboardView,
   MouseView,
-  KBD_HEIGHT,
   AXIS_SOURCES,
   MOUSE_AXES,
   KBD_LABEL,
@@ -1032,12 +1031,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
         </button>
       )}
 
-      {/* ── Popup panel — full-width, FAB embedded bottom-right. It may grow to
-          almost the whole panel: the 48 dp keyboard needs that room. ── */}
+      {/* ── Popup panel — full-width, FAB embedded bottom-right ── */}
       {popupOpen && (
         <div
           data-ui=""
-          className="absolute top-14 bottom-4 left-4 right-4 rounded-2xl z-50 bg-popover border border-border text-popover-foreground shadow-2xl"
+          className="absolute bottom-4 left-4 right-4 rounded-2xl z-50 bg-popover border border-border text-popover-foreground shadow-2xl"
           onPointerDown={(e) => e.stopPropagation()}
         >
           {/* ☰ toggle — embedded in bottom-right corner of popup */}
@@ -1051,7 +1049,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           </button>
 
           <div
-            className="pt-2.5 pb-2 flex flex-col gap-1.5 max-h-full overflow-y-auto"
+            className="pt-2.5 pb-3 flex flex-col gap-2 max-h-[92vh] overflow-y-auto"
             style={{ paddingLeft: 12, paddingRight: 12 }}
           >
             {/* Single row: [pkg▼][rename][delete] | [Touch][Remap][Keys] | [✕][✓] */}
@@ -1153,24 +1151,22 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             {/* ── Remap content: list + (palette below) ── */}
             {activeTab === 'remap' && remaps.length > 0 && (
               <>
-                {/* One line, sideways scroll, the same shape as the bound list of
-                    the Keybind and Mouse tabs: a remap is read and removed the same way. */}
-                <div className="h-12 shrink-0 flex items-center gap-x-4 gap-y-1 flex-nowrap overflow-x-auto">
+                <div className="flex flex-col gap-1 max-h-36 overflow-y-auto">
                   {remaps.map((r) => {
                     const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
                     const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
                     if (!src || !dst) return null
                     return (
-                      <div key={r.srcId} className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-xs font-mono" style={{ color: src.color }}>
+                      <div key={r.srcId} className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm font-bold font-mono" style={{ color: src.color }}>
                           {src.label}
                         </span>
-                        <span className="text-muted-foreground text-xs">→</span>
-                        <span className="text-xs font-mono" style={{ color: dst.color }}>
+                        <span className="text-muted-foreground text-sm">→</span>
+                        <span className="text-sm font-bold font-mono" style={{ color: dst.color }}>
                           {dst.label}
                         </span>
                         <button
-                          className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
+                          className="ml-auto text-muted-foreground text-base leading-none px-1 shrink-0"
                           onClick={() => removeRemap(r.srcId)}
                         >
                           ✕
@@ -1187,15 +1183,9 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 scaled to the room left and centred. It is never squeezed. ── */}
             {activeTab === 'keyboard' && (
               <>
-                {/* ── Natural size, sideways scroll: a 48 dp key is never scaled
-                    down. The drawing keeps its own height and the popup scrolls
-                    vertically around it, so every row stays reachable. ── */}
-                <div
-                  className="shrink-0 w-full overflow-x-auto overflow-y-hidden flex items-center"
-                  style={{ height: KBD_HEIGHT }}
-                >
+                <FitBox>
                   <KeyboardView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
-                </div>
+                </FitBox>
               </>
             )}
 
@@ -1205,7 +1195,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             {activeTab === 'mouse' && (
               /* The panel is much wider than the mouse: the speed control takes the
                  side, so the drawing keeps the whole height and no room is lost. */
-              <div className="flex-1 min-h-0 flex gap-16">
+              <div className="flex-1 min-h-0 flex gap-3">
                 <FitBox>
                   <div style={{ width: 600, height: 555 }}>
                     <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
@@ -1231,12 +1221,12 @@ function MappingCanvas({ pkg }: { pkg: string }) {
             )}
 
             {/* ── Bound list, shared by the two binding tabs: without it a bound
-                key cannot be read back nor removed. An empty list takes no room:
-                the drawing now has its own fixed height, so a row appearing
-                later cannot resize it. ── */}
-            {(activeTab === 'keyboard' || activeTab === 'mouse') && binds.length > 0 && (
+                key cannot be read back nor removed. ── */}
+            {(activeTab === 'keyboard' || activeTab === 'mouse') && (
               <>
                 <div className="h-2 shrink-0" />
+                {/* The list keeps its height whether or not a binding exists: an
+                    appearing or disappearing row must not resize the drawing. */}
                 <div className="h-12 shrink-0 flex items-center gap-x-4 gap-y-1 overflow-y-auto">
                   {binds.map((b, i) => (
                     <div key={i} className="flex items-center gap-1.5 min-w-0">
@@ -1841,7 +1831,6 @@ function MainApp() {
                 <ToggleGroup className="w-full" value={[ctrl]} onValueChange={handleCtrlChange}>
                   <ToggleGroupItem
                     value="nintendo"
-                    data-controller="nintendo"
                     className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Nintendo"
                   >
@@ -1854,7 +1843,6 @@ function MainApp() {
                   </ToggleGroupItem>
                   <ToggleGroupItem
                     value="xbox"
-                    data-controller="xbox"
                     className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
                     title="Xbox"
                   >

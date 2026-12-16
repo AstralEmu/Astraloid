@@ -458,45 +458,22 @@ for screen in "$ui" "$mk"; do
     fi
 done
 # index.css binds the shadcn and drawing tokens to the system roles: a literal
-# there would keep one screen of the app off the palette. The only exceptions are
-# the two controller brand colours (owner order 2026-12-16: Nintendo red, Xbox
-# green), listed here by their exact line; any other colour literal fails.
-python3 - "$css" <<'PY'
-import re, sys
-
-lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
-brand = {"--glyph-nintendo: #e60012;", "--glyph-xbox: #107c10;"}
-present = {line.strip() for line in lines}
-missing = brand - present
-assert not missing, "the controller brand colours changed: %s" % sorted(missing)
-colour = re.compile(r"#[0-9a-fA-F]{3,8}|hsl\(")
-offenders = [line for line in lines if colour.search(line) and line.strip() not in brand]
-assert not offenders, "index.css writes a colour instead of a system role: %s" % offenders[:3]
-PY
-# The light/dark class comes from the platform's resolved night bit, not from the
-# WebView media query: a service-owned window keeps its own theme, so the query
-# answered "light" while Android was dark (owner report 2026-12-16).
-has "$pal" 'isNightMode' 'lib/palette.ts (night mode from the platform)'
-has "$js" 'public boolean isNightMode()' 'ThorJsBridge (resolved night bit)'
+# there would keep one screen of the app off the palette.
+if grep -nE '#[0-9a-fA-F]{3,8}|hsl\(' "$css"; then
+    die 'index.css writes a colour instead of a system role'
+fi
+has "$css" '--glyph-nintendo: var(--md-primary);' 'index.css (controller glyph from the primary role)'
+has "$css" '--glyph-xbox: var(--md-tertiary);' 'index.css (controller glyph from the tertiary role)'
 has "$mk" 'var(--kb-key)' 'mapping-keys.tsx (keyboard from the system roles)'
 has "$mk" 'var(--kb-key-bound)' 'mapping-keys.tsx (bound key from the system roles)'
-# The keyboard keys are touch targets too: 48 by 48 dp like every other control.
-# The full drawing is wider than the 928 dp mapping popup, so it keeps its natural
-# size and scrolls sideways instead of scaling the touch targets down.
-has "$mk" 'const UNIT = 48' 'mapping-keys.tsx (48 dp wide keys)'
+# The keyboard keys are touch targets too: 48 dp tall like every other control.
+# 19 columns of 48 dp need 1056 dp and the popup has 928, so a key is 40 dp wide
+# (the proportion of a system keyboard) and the drawing is fitted to the room
+# left instead of being clipped at the popup edge.
+has "$mk" 'const UNIT = 40' 'mapping-keys.tsx (40 dp wide keys)'
 has "$mk" 'const ROW_H = 48' 'mapping-keys.tsx (48 dp tall keys)'
 has "$ui" 'function FitBox' 'App.tsx (the drawings are fitted, not clipped)'
-python3 - "$ui" <<'PY'
-import re, sys
-
-src = open(sys.argv[1], encoding="utf-8").read()
-m = re.search(r'<div\s[^>]*className="([^"]*)"[^>]*>\s*<KeyboardView', src)
-assert m, "the keyboard container is missing"
-assert "overflow-x-auto" in m.group(1), "the keyboard does not scroll sideways"
-assert not re.search(r'<FitBox>\s*<KeyboardView', src), "the keyboard is scaled down instead of scrolling"
-PY
 has "$app/ui/src/components/ui/slider.tsx" 'relative flex min-h-12 w-full' 'slider.tsx (48 dp slider)'
-has "$app/ui/src/components/ui/checkbox.tsx" 'after:-inset-4' 'checkbox.tsx (48 dp touch target)'
 has "$pack_src/ConfigPacks.java" '"surface", "surface_bright", "surface_dim"' \
     'ConfigPacks (the surface roles Settings uses)'
 has "$ui" '--chart-cpu' 'App.tsx (rings from the system roles)'

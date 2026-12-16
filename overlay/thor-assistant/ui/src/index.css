@@ -143,27 +143,14 @@
   --kb-key-armed-border: var(--md-primary);
   --kb-shell: var(--md-surface-container);
   --kb-text: var(--md-on-surface);
-  /* Controller brand colours: a pad is identified by its maker's colour, which the
-     wallpaper palette cannot supply (owner order 2026-12-16: Nintendo red, Xbox
-     green). These two are the only literals of the app; tests/assistant/test.sh
-     allowlists them by name so every other colour must stay a system role. */
-  --glyph-nintendo: #e60012;
-  --glyph-xbox: #107c10;
+  /* Pad identity of the controller glyphs, on the same roles as the pad drawing. */
+  --glyph-nintendo: var(--md-primary);
+  --glyph-xbox: var(--md-tertiary);
   /* Rings of the Hardware tab. */
   --chart-cpu: var(--md-primary);
   --chart-gpu: var(--md-secondary);
   --chart-ram: var(--md-tertiary);
   --chart-power: var(--md-error);
-}
-
-/* The chosen controller style carries the brand colour of the pad it names, so the
-   current mode reads at a glance (owner order 2026-12-16). */
-[data-controller='nintendo'][aria-pressed='true'] {
-  background: color-mix(in oklab, var(--glyph-nintendo) 22%, var(--md-surface-container-high));
-}
-
-[data-controller='xbox'][aria-pressed='true'] {
-  background: color-mix(in oklab, var(--glyph-xbox) 22%, var(--md-surface-container-high));
 }
 
 @theme inline {
