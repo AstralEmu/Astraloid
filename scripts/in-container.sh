@@ -173,8 +173,10 @@ do_module() {
 
     records=$(python3 /astraloid/scripts/module-info.py /astraloid "$module") \
         || die "cannot resolve the overlay module $module"
-    # A module whose directory holds a ui/package.json needs the generated UI.
-    if printf '%s\n' "$records" | awk -F '\t' '$1 == "UI" { found = 1 } END { exit !found }'; then
+    # apply_overlay deletes every generated bundle and Soong re-reads the whole
+    # overlay whatever the module: any module build needs the UI bundles back,
+    # not only the module that carries them.
+    if [ -n "$(python3 /astraloid/scripts/module-info.py /astraloid --with-ui)" ]; then
         build_ui
     fi
 

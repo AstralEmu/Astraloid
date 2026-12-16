@@ -339,6 +339,14 @@ while read -r method; do
 done < <(grep -rhoE 'bridge\(\)\?\.[A-Za-z]+|b\.(get|set)[A-Za-z]+' "$app/ui/src" \
     | sed -E 's/.*\.//' | sort -u)
 
+# The pack writer is the only component allowed into other apps' data.
+writer=$app/pack-writer/AndroidManifest.xml
+has "$writer" 'android.permission.ACCESS_MTP' 'pack writer manifest'
+lacks "$writer" 'android.permission.INTERNET' 'pack writer (no network)'
+lacks "$app/AndroidManifest.xml" 'android.permission.ACCESS_MTP' 'assistant (no right on other apps)'
+has "$app/pack-writer/src/com/thor/assistant/PackWriterProvider.java" 'enforceCallingPermission' 'pack writer caller check'
+has "$app/Android.bp" '"ThorPackWriter"' 'Android.bp (the writer ships with the assistant)'
+
 # ── Config packs (tk-98547f) ─────────────────────────────────────────────────
 # Host tests of the resolution, the archive, the three-way merge, the per-file
 # decision and the shared-storage store: the same classes the app runs.
@@ -349,13 +357,15 @@ javac -Xlint:all -Werror -J-Dpack.repo="$root" -d "$pack_work" \
     "$pack_src/PackMerge.java" "$pack_src/PackApply.java" \
     "$pack_src/PackArchive.java" "$pack_src/PackSources.java" "$pack_src/PackClient.java" \
     "$pack_src/PackStore.java" \
+    "$app/pack-writer/src/com/thor/assistant/PackPolicy.java" \
+    "$root/tests/assistant/PackPolicyTest.java" \
     "$root/tests/assistant/PackManifestTest.java" "$root/tests/assistant/PackDiffTest.java" \
     "$root/tests/assistant/PackMergeTest.java" "$root/tests/assistant/PackApplyTest.java" \
     "$root/tests/assistant/PackArchiveTest.java" "$root/tests/assistant/PackStoreTest.java" \
     "$root/tests/assistant/PackClientTest.java" \
     || die 'the config pack classes do not compile on the host'
 for pack_test in PackManifestTest PackDiffTest PackMergeTest PackApplyTest PackArchiveTest \
-        PackStoreTest PackClientTest; do
+        PackStoreTest PackClientTest PackPolicyTest; do
     java -cp "$pack_work" -Dpack.repo="$root" "com.thor.assistant.$pack_test"
 done
 rm -rf "$pack_work"

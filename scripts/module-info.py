@@ -8,7 +8,7 @@ Android source tree, nor a build, nor a device: the installed path comes from
 the module's own Android.bp properties (partition flags, init_rc, sub_dir,
 filename_from_src, ...).
 
-Usage: module-info.py <repository> <module>
+Usage: module-info.py <repository> <module>|--list|--with-ui
 
 Output: one tab-separated record per line.
   TYPE       Blueprint module type
@@ -408,9 +408,16 @@ def installs_for(module_type: str, props: Props, bp_path: str) -> list[tuple[str
     return records
 
 
+def has_ui(bp_path: str) -> bool:
+    """Whether the module's directory holds the React UI sources."""
+    return os.path.isfile(os.path.join(os.path.dirname(bp_path), "ui", "package.json"))
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
-        sys.stderr.write(f"usage: {os.path.basename(argv[0])} <repository> <module>|--list\n")
+        sys.stderr.write(
+            f"usage: {os.path.basename(argv[0])} <repository> <module>|--list|--with-ui\n"
+        )
         return 2
     repository, wanted = argv[1], argv[2]
     try:
@@ -418,8 +425,10 @@ def main(argv: list[str]) -> int:
     except ParseError as error:
         sys.stderr.write(f"error: {error}\n")
         return 1
-    if wanted == "--list":
+    if wanted in ("--list", "--with-ui"):
         for name in sorted(modules):
+            if wanted == "--with-ui" and not has_ui(modules[name][2]):
+                continue
             print(name)
         return 0
     if wanted not in modules:
@@ -431,7 +440,7 @@ def main(argv: list[str]) -> int:
     print(f"TYPE\t{module_type}")
     print(f"BP\t{os.path.relpath(bp_path, repository)}")
     print(f"PARTITION\t{partition_of(props)}")
-    if os.path.isfile(os.path.join(os.path.dirname(bp_path), "ui", "package.json")):
+    if has_ui(bp_path):
         print("UI\t1")
 
     for mode, path in installs_for(module_type, props, bp_path):

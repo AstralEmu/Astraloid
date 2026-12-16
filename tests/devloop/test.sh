@@ -245,8 +245,9 @@ out=$home/tree/out/target/product/odin2thor
 mkdir -p "$out/system_ext/priv-app/ThorAssistant" \
     "$out/system_ext/etc/permissions" "$out/system_ext/etc/default-permissions" \
     "$out/system_ext/bin" "$out/system_ext/etc/init"
-mkdir -p "$out/product/app/Obtainium"
+mkdir -p "$out/system_ext/app/ThorPackWriter" "$out/product/app/Obtainium"
 printf 'apk\n' > "$out/system_ext/priv-app/ThorAssistant/ThorAssistant.apk"
+printf 'apk\n' > "$out/system_ext/app/ThorPackWriter/ThorPackWriter.apk"
 printf 'apk\n' > "$out/product/app/Obtainium/Obtainium.apk"
 printf 'xml\n' > "$out/system_ext/etc/permissions/privapp-permissions-thor-assistant.xml"
 printf 'xml\n' > "$out/system_ext/etc/default-permissions/default-permissions-thor-assistant.xml"
@@ -267,6 +268,7 @@ for want in \
     "push $out/system_ext/etc/permissions/privapp-permissions-thor-assistant.xml /system_ext/etc/permissions/privapp-permissions-thor-assistant.xml" \
     "push $out/system_ext/etc/default-permissions/default-permissions-thor-assistant.xml /system_ext/etc/default-permissions/default-permissions-thor-assistant.xml" \
     "push $out/system_ext/etc/permissions/astraloid-hardware-gid.xml /system_ext/etc/permissions/astraloid-hardware-gid.xml" \
+    "push $out/system_ext/app/ThorPackWriter/ThorPackWriter.apk /system_ext/app/ThorPackWriter/ThorPackWriter.apk" \
     "pidof com.thor.assistant" \
     "kill 1234"; do
     grep -Fq -- "$want" "$log" || die "deploy app: missing '$want' in the adb log"
