@@ -1194,8 +1194,10 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 to the room left and centred. ── */}
             {activeTab === 'mouse' && (
               /* The panel is much wider than the mouse: the speed control takes the
-                 side, so the drawing keeps the whole height and no room is lost. */
-              <div className="flex-1 min-h-0 flex gap-3">
+                 side, so the drawing keeps the whole height and no room is lost.
+                 The owner wants real air between the two (order 1, 2026-12-16),
+                 so the column is pushed off the drawing instead of sitting on it. */
+              <div className="flex-1 min-h-0 flex gap-24">
                 <FitBox>
                   <div style={{ width: 600, height: 555 }}>
                     <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
