@@ -817,7 +817,9 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   const defOfSource = (type: number, code: number, dir = 0) =>
     BUTTON_DEFS.find(
       (d) =>
-        d.type === type && d.code === code && (dir === 0 || (dir < 0 ? d.mode === 'n' : d.mode === 'p')),
+        d.type === type &&
+        d.code === code &&
+        (dir === 0 || (dir < 0 ? d.mode === 'n' : d.mode === 'p')),
     ) ?? BUTTON_DEFS.find((d) => d.type === type && d.code === code)
 
   type PadUse = {
@@ -1329,11 +1331,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   </div>
                 </FitBox>
 
-            {/* ── Mouse content: the mouse drawing, its speed and the binds.
+                {/* ── Mouse content: the mouse drawing, its speed and the binds.
                 Same rule as the keyboard: its own aspect ratio, scaled down
                 to the room left and centred. ── */}
-            {activeTab === 'mouse' && (
-              /* Owner order 1, 2026-12-16: real air BEFORE the drawing, BETWEEN the
+                {activeTab === 'mouse' && (
+                  /* Owner order 1, 2026-12-16: real air BEFORE the drawing, BETWEEN the
                  drawing and the speed control, and AFTER it, plus a margin above
                  the drawing so it no longer touches the tab row. The padding is the
                  before/after air, the gap is the middle one, and the row keeps the
@@ -1343,42 +1345,51 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                  height, and FitBox would then measure its own growing picture and
                  scale it up again on every frame. The drawing stretches to the row
                  and FitBox reads the room it really has. */
-              <div ref={mouseRow} className="absolute inset-0 flex items-center overflow-hidden">
-                {/* One flex-1 air before the drawing, one after it, one after the
+                  <div
+                    ref={mouseRow}
+                    className="absolute inset-0 flex items-center overflow-hidden"
+                  >
+                    {/* One flex-1 air before the drawing, one after it, one after the
                     speed control: the three empty widths are equal by construction
                     (owner order 2, 2026-12-16). The drawing's own width comes from
                     the row height, so a flex-1 drawing cannot swallow the airs. */}
-                <div className="flex-1" />
-                <div
-                  className="shrink-0"
-                  style={{ width: mouseDrawW || undefined, height: mouseDrawH || undefined }}
-                >
-                  <FitBox align="start">
-                    <div style={{ width: 600, height: 555 }}>
-                      <MouseView bound={keyBound} onPick={handleKeyPick} armedId={armedTarget} />
+                    <div className="flex-1" />
+                    <div
+                      className="shrink-0"
+                      style={{ width: mouseDrawW || undefined, height: mouseDrawH || undefined }}
+                    >
+                      <FitBox align="start">
+                        <div style={{ width: 600, height: 555 }}>
+                          <MouseView
+                            bound={keyBound}
+                            onPick={handleKeyPick}
+                            armedId={armedTarget}
+                          />
+                        </div>
+                      </FitBox>
                     </div>
-                  </FitBox>
-                </div>
-                <div className="flex-1" />
-                {/* Outside the FitBox: the speed control keeps its 48 dp target even
+                    <div className="flex-1" />
+                    {/* Outside the FitBox: the speed control keeps its 48 dp target even
                     when the drawing is scaled down. */}
-                <div className="w-56 shrink-0 self-center flex flex-col justify-center gap-1">
-                  <span className="text-sm font-mono text-muted-foreground text-center">Speed</span>
-                  <Slider
-                    min={1}
-                    max={30}
-                    value={[mouseSpeed]}
-                    onValueChange={(v) =>
-                      setMouseSpeed(Array.isArray(v) ? (v as number[])[0] : (v as number))
-                    }
-                  />
-                  <span className="text-sm font-mono text-muted-foreground text-center">
-                    {mouseSpeed}
-                  </span>
-                </div>
-                <div className="flex-1" />
-              </div>
-            )}
+                    <div className="w-56 shrink-0 self-center flex flex-col justify-center gap-1">
+                      <span className="text-sm font-mono text-muted-foreground text-center">
+                        Speed
+                      </span>
+                      <Slider
+                        min={1}
+                        max={30}
+                        value={[mouseSpeed]}
+                        onValueChange={(v) =>
+                          setMouseSpeed(Array.isArray(v) ? (v as number[])[0] : (v as number))
+                        }
+                      />
+                      <span className="text-sm font-mono text-muted-foreground text-center">
+                        {mouseSpeed}
+                      </span>
+                    </div>
+                    <div className="flex-1" />
+                  </div>
+                )}
               </div>
             )}
 
@@ -1905,7 +1916,10 @@ function MainApp() {
           {/* No scroll anywhere in this dashboard (owner rule, 2026-12-16): the
               content is laid out to fit the panel, and the ring row takes the height
               it is given instead of forcing a square as tall as its column. */}
-          <TabsContent value="hw" className="flex-1 min-h-0 overflow-hidden p-4 pt-2 flex flex-col gap-1">
+          <TabsContent
+            value="hw"
+            className="flex-1 min-h-0 overflow-hidden p-4 pt-2 flex flex-col gap-1"
+          >
             <div className="flex flex-col gap-1">
               <SectionTitle>Hardware</SectionTitle>
               <div className="flex gap-2 w-full h-[130px] shrink-0">
@@ -2038,7 +2052,10 @@ function MainApp() {
           {/* ── Screen & Quick ── */}
           {/* No scroll (owner rule 2026-12-16): the whole tab is laid out to fit the
               panel, with 48 dp controls and a tighter vertical rhythm. */}
-          <TabsContent value="ctrl" className="flex-1 min-h-0 overflow-hidden p-4 pt-2 flex flex-col gap-1">
+          <TabsContent
+            value="ctrl"
+            className="flex-1 min-h-0 overflow-hidden p-4 pt-2 flex flex-col gap-1"
+          >
             <div className="flex-1 flex flex-col gap-1">
               <SectionTitle>Display Mode</SectionTitle>
               <div className="grid grid-cols-3 gap-2">

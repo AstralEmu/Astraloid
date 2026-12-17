@@ -564,7 +564,7 @@ import re, sys
 
 src = open(sys.argv[1], encoding="utf-8").read()
 for tab in ("hw", "ctrl"):
-    m = re.search(r'TabsContent value="%s" className="([^"]*)"' % tab, src)
+    m = re.search(r'TabsContent\s+value="%s"\s+className="([^"]*)"' % tab, src)
     assert m, "the %s tab is missing" % tab
     assert "overflow-y-auto" not in m.group(1), "the %s tab scrolls vertically" % tab
     assert "overflow-hidden" in m.group(1), "the %s tab does not clip to the panel" % tab
