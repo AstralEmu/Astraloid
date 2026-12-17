@@ -576,6 +576,31 @@ def test_main_signed(
     assert set(capsys.readouterr().out.splitlines()) == {"Signed"}
 
 
+def test_main_with_ui(
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = script("module-info.py")
+    repo = build_repo(tmp_path)
+    assert module.main(["module-info.py", str(repo), "--with-ui"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["Assistant"]
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = script("module-info.py")
+    repo = build_repo(tmp_path)
+<<<<<<< HEAD
+    write_file(
+        repo / "overlay/plain/Android.bp",
+        'android_app { name: "Plain" }\n'
+        'android_app { name: "Signed", certificate: "platform" }\n',
+    )
+    assert module.main(["module-info.py", str(repo), "--signed"]) == 0
+    assert set(capsys.readouterr().out.splitlines()) == {"Signed"}
+=======
+    assert module.main(["module-info.py", str(repo), "--with-ui"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["Assistant"]
+>>>>>>> origin/flow
+
+
 def test_entry_point(scripts_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     repo = build_repo(tmp_path)
     monkeypatch.setattr(sys, "argv", ["module-info.py", str(repo), "--list"])
