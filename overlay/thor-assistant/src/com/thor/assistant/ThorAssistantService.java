@@ -77,14 +77,20 @@ public class ThorAssistantService extends Service {
             Log.w("ThorAssistantService", "cannot observe the task stack", e);
         }
 
-        dbgReceiver = new DebugReceiver(mappingEngine, overlay.getBridge());
-        // The debug receiver evaluates JavaScript and drives the overlays: restrict it
-        // to ADB shell (DUMP) so no third-party app can reach it. The app targets the
-        // current SDK, so the export state is mandatory for a non-system action
-        // (BroadcastController.registerReceiverWithFeatureTraced); EXPORTED keeps the
-        // shell reachable, the DUMP permission is the access control.
-        registerReceiver(dbgReceiver, new IntentFilter(ACTION_DEBUG),
-            android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
+        // The debug receiver evaluates JavaScript and drives the overlays, a
+        // second path into the bridge, so it is a development hook registered
+        // only when DebugMode is on (never in a release build).
+        if (DebugMode.enabled(this)) {
+            dbgReceiver = new DebugReceiver(mappingEngine, overlay.getBridge());
+            // Restrict it to ADB shell (DUMP) so no third-party app can reach
+            // it. The app targets the current SDK, so the export state is
+            // mandatory for a non-system action
+            // (BroadcastController.registerReceiverWithFeatureTraced); EXPORTED
+            // keeps the shell reachable, the DUMP permission is the access
+            // control.
+            registerReceiver(dbgReceiver, new IntentFilter(ACTION_DEBUG),
+                android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
+        }
 
         // Hide overlays while the screensaver is active so they don't occlude it.
         dreamReceiver = new DreamReceiver(overlay, topOverlay);
