@@ -7,6 +7,8 @@
 #   BACKUP_SKIP        partitions to leave out, space separated (default: userdata)
 # The output holds data unique to your console (calibrations, radio identifiers): keep it private.
 set -euo pipefail
+# Everything created below is private to the caller, whatever the umask it runs under.
+umask 077
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 ADB=${ADB:-adb}

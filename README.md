@@ -240,6 +240,13 @@ The same command runs in CI. Settings are environment variables:
 `ASTRALOID_MEMORY_GIB` (optional container memory cap, the rest goes to swap; unset: no cap), `ASTRALOID_SYNC_JOBS` (default 4: android.googlesource.com answers `RESOURCE_EXHAUSTED` and HTTP 429 above its per-IP quota), `CCACHE_DIR` (compiler cache directory shared with the build container, default `$ASTRALOID_HOME/ccache`; the CI runner sets it), `ASTRALOID_CCACHE_GIB` (cache size, default 50 for our own directory, otherwise the cache's own limit), `ASTRALOID_SYNC_ATTEMPTS` (sync attempts, default 8, resumed each time), `ASTRALOID_SYNC_RETRY_DELAY` (seconds, default 60, multiplied by the attempt number), `ASTRALOID_VARIANT`, `CONTAINER_ENGINE`.
 
 A build signs with your private keys and stops without them ([Signing](#signing)).
+`./astraloid` runs two containers: the UI (`npm ci`, vite) is built in a prepare
+container that mounts neither the signing keys nor the writable compiler cache,
+then `m` runs in a compile container that mounts both. A compromised dependency
+never shares a container with the release keys. The prepare container still writes
+the shared source tree (the sync and the overlay need it), so a compromised
+dependency can plant files the later `m` step reads; the split removes the direct
+key read, not that shared-tree path.
 
 ## Back up the console
 
@@ -318,8 +325,9 @@ rebuild publishes only when it runs from `main`. GitHub runs a schedule from the
 `./astraloid` signs with the keys of `ASTRALOID_KEYS_DIR` (default
 `$HOME/.android-certs`, a `vendor/lineage-priv/keys` directory with its
 `keys.mk`, created as the [LineageOS signing guide](https://wiki.lineageos.org/signing_builds)
-describes). It is mounted read-only into the build, never copied. A development
-build signed with the public AOSP test keys is explicit:
+describes). It is mounted read-only into the compile container, never copied;
+the prepare container that builds the UI has neither the keys nor a writable
+compiler cache. A development build signed with the public AOSP test keys is explicit:
 
     ASTRALOID_SIGNING=test ./astraloid
 

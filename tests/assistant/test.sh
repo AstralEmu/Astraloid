@@ -842,31 +842,41 @@ has "$root/overlay/product.mk" 'ThorAssistant' 'product.mk'
 [ ! -e "$app/assets/assistant.html" ] || die 'a generated UI bundle is committed'
 [ ! -e "$app/assets/mapping.html" ] || die 'a generated UI bundle is committed'
 
-# Build image and in-container order: Node >= 22.12, build_ui after apply_overlay
-# and before m.
+# Build image and in-container order: Node >= 22.12. The UI is built in the
+# prepare phase, which mounts neither the signing keys nor the writable ccache
+# (tk-65d43f); the compile phase checks the bundles and never runs npm.
 has "$root/container/Containerfile" 'node_22.x' 'Containerfile'
 has "$root/container/Containerfile" 'apt-get install -y --no-install-recommends nodejs' 'Containerfile'
 has "$root/scripts/in-container.sh" 'npm ci --no-audit --no-fund' 'in-container.sh'
 has "$root/scripts/in-container.sh" 'npm run build' 'in-container.sh'
 has "$root/scripts/in-container.sh" 'major < 22 || (major == 22 && minor < 12)' 'in-container.sh'
-# Every build path that can build the assistant must refresh the UI bundles
-# after apply_overlay and before m: do_build for the ROM, do_module for the
-# incremental dev loop.
 python3 - "$root/scripts/in-container.sh" <<'PY'
 import re
 import sys
 
 text = open(sys.argv[1], encoding="utf-8").read()
-for function in ("do_build", "do_module"):
+
+def body(function):
     match = re.search(r"^%s\(\) \{\n(.*?)^\}" % function, text, re.M | re.S)
     if match is None:
         raise SystemExit("%s is missing from in-container.sh" % function)
-    body = match.group(1)
-    overlay = body.rfind("apply_overlay /astraloid /tree")
-    ui = body.find("build_ui")
-    build = body.find("m -j")
-    if not (-1 < overlay < ui < build):
-        raise SystemExit("%s: build_ui must run after apply_overlay and before m" % function)
+    return match.group(1)
+
+for function in ("do_prepare_build", "do_prepare_module"):
+    function_body = body(function)
+    overlay = function_body.rfind("apply_overlay /astraloid /tree")
+    ui = function_body.find("build_ui")
+    if not -1 < overlay < ui:
+        raise SystemExit("%s: build_ui must run after apply_overlay" % function)
+for function in ("do_build", "do_module"):
+    function_body = body(function)
+    for forbidden in ("apply_overlay /astraloid /tree", "build_ui"):
+        if forbidden in function_body:
+            raise SystemExit("%s: the compile phase must not call %s" % (function, forbidden))
+    verify = function_body.find("verify_built_ui")
+    build = function_body.find("m -j")
+    if not -1 < verify < build:
+        raise SystemExit("%s: verify_built_ui must run before m" % function)
 PY
 
 # Build-only tooling is a devDependency; the lockfile agrees.

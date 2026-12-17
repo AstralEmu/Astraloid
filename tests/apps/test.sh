@@ -1006,4 +1006,35 @@ expect_failure "storage never mounted" "is missing after 2s" env APPLIST_WAIT=2 
     PATH="$fake/bin:$PATH" APPLIST_SOURCE="$fake/source" APPLIST_DATA_ROOT="$fake/data" \
     APPLIST_PACKAGES="$fake/packages.list" sh "$applist/astraloid-applist.sh"
 
+# A symlink in any component the script copies through is refused: it would redirect the
+# seeded files, written by a process that can chown, to a place the link's owner chose.
+printf '{"id":"a"}\n' > "$fake/source/a.json"
+app=$fake/data/dev.imranr.obtainium
+for link in "$app" "$app/files" "$app/files/app_data"; do
+    rm -rf "$fake/data" "$fake/elsewhere"
+    mkdir -p "$fake/elsewhere" "$(dirname "$link")"
+    ln -s "$fake/elsewhere" "$link"
+    expect_failure "symlink at ${link#"$fake/data/"}" "symlink" run_applist
+    [ -z "$(ls -A "$fake/elsewhere")" ] || die "files written through the symlink at $link"
+done
+# The entry and its temporary name are links too.
+for name in a.json .a.json.part; do
+    rm -rf "$fake/data" "$fake/elsewhere"
+    mkdir -p "$fake/elsewhere" "$list"
+    ln -s "$fake/elsewhere/target" "$list/$name"
+    expect_failure "symlink as $name" "symlink" run_applist
+    [ ! -e "$fake/elsewhere/target" ] || die "$name was written through a symlink"
+done
+# The directories above the data root are copied through too: a link there
+# redirects every write below it, and the wait loop follows it.
+rm -rf "$fake/data" "$fake/elsewhere" "$fake/root"
+mkdir -p "$fake/elsewhere/data/dev.imranr.obtainium/files/app_data" "$fake/root"
+ln -s "$fake/elsewhere" "$fake/root/hop"
+expect_failure "symlink above the data root" "symlink" \
+    env PATH="$fake/bin:$PATH" APPLIST_SOURCE="$fake/source" \
+    APPLIST_DATA_ROOT="$fake/root/hop/data" APPLIST_PACKAGES="$fake/packages.list" \
+    sh "$applist/astraloid-applist.sh"
+[ ! -e "$fake/elsewhere/data/dev.imranr.obtainium/files/app_data/a.json" ] \
+    || die "files written through a symlink above the data root"
+
 echo "apps tests passed"

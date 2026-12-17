@@ -45,9 +45,25 @@ hand_over() { # <mode> <path>
     chown "$uid:$gid" "$2"
 }
 
+# This process can chown: a link in the path would send the files wherever its owner chose.
+no_link() { # <path>
+    [ ! -L "$1" ] || fail "$1 is a symlink"
+}
+# The whole path is checked, the directories above the data root included: the
+# wait loop below follows a link, so one there would be copied through silently.
+no_link_path() { # <absolute path>
+    walk=$1
+    while [ -n "$walk" ]; do
+        no_link "$walk"
+        walk=${walk%/*}
+    done
+}
+
+no_link_path "$data_root"
 dir=$data_root
 for part in "$package" files app_data; do
     dir=$dir/$part
+    no_link "$dir"
     if [ ! -d "$dir" ]; then
         mkdir "$dir"
         hand_over 2770 "$dir"
@@ -61,7 +77,9 @@ for source in "$source_dir"/*.json; do
     if [ -f "$seeded" ] && grep -qxF -- "$file" "$seeded"; then
         continue
     fi
+    no_link "$dir/$file"
     if [ ! -e "$dir/$file" ]; then
+        no_link "$dir/.$file.part"
         cp "$source" "$dir/.$file.part"
         hand_over 660 "$dir/.$file.part"
         mv "$dir/.$file.part" "$dir/$file"

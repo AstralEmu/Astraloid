@@ -5,8 +5,9 @@ set -eo pipefail
 # shellcheck source=scripts/lib.sh
 source /astraloid/scripts/lib.sh
 
-step=${1:?step}
-name=${2:-}
+phase=${1:?phase}
+step=${2:?step}
+name=${3:-}
 cd /tree
 
 # repo insists on an identity; this one never reaches any commit of ours.
@@ -45,6 +46,26 @@ build_ui() {
     cp "$ui/dist/index.html" "$assets/mapping.html"
     cp /astraloid/docs/thor-assistant-third-party-notices.md "$assets/THIRD_PARTY_NOTICES.txt" \
         || die "the third-party notices are missing from the repository"
+}
+
+# The bundles of the prepare phase are built without the signing keys; the
+# compile phase must not run npm again. Refuse to start m on missing or stale
+# bundles instead of silently shipping an old UI.
+verify_built_ui() {
+    local app=/tree/vendor/extra/thor-assistant ui assets stamp file stale
+    ui=$app/ui
+    assets=$app/assets
+    stamp=$ui/dist/index.html
+    for file in "$stamp" "$assets/assistant.html" "$assets/mapping.html" \
+        "$assets/THIRD_PARTY_NOTICES.txt"; do
+        [ -s "$file" ] \
+            || die "the Thor Assistant UI bundles are missing ($file): the prepare phase builds them"
+    done
+    stale=$(find "$ui" \( -path "$ui/node_modules" -o -path "$ui/dist" \) -prune -o \
+        -type f -newer "$stamp" -print -quit) \
+        || die "cannot compare the Thor Assistant UI sources with the bundles"
+    [ -z "$stale" ] \
+        || die "the Thor Assistant UI bundles are older than $stale: the prepare phase must rebuild them"
 }
 
 # One sync attempt: first drop the project git directories a previous aborted attempt left empty.
@@ -98,7 +119,10 @@ check_signing() {
     verify_signing "${ASTRALOID_SIGNING:?}" "$certificate"
 }
 
-do_build() {
+# Prepare phase (no signing keys, no writable ccache): copy the overlay, apply
+# the tree patches and build the UI from the dependency tree. npm and vite run
+# only here.
+do_prepare_build() {
     [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
     apply_overlay /astraloid /tree
     verify_overlay_include /tree
@@ -117,6 +141,13 @@ do_build() {
     patch_vold /astraloid /tree
     patch_updater /astraloid /tree
     build_ui
+}
+
+# Compile phase: the signing keys and a writable ccache are mounted here, and no
+# npm code runs. The bundles of the prepare phase are checked, never rebuilt.
+do_build() {
+    [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
+    verify_built_ui
     setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     local jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
     # envsetup.sh reads unset variables and returns non-zero internally.
@@ -160,8 +191,10 @@ do_build() {
 # Build one overlay module incrementally in the existing tree (m <module>).
 # The installed files are derived from the module's Android.bp, so the deploy
 # helper on the host uses the same records.
-do_module() {
-    local module=${1:-} records jobs key mode path
+# Prepare phase of a module build: the overlay work of the ROM, and the UI only
+# when an overlay module carries one.
+do_prepare_module() {
+    local module=${1:-}
     [ -n "$module" ] || die "module requires a name"
     [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
     apply_overlay /astraloid /tree
@@ -170,15 +203,25 @@ do_module() {
     [ -f /tree/.repo/astraloid-synced.xml ] \
         || write_synced_manifest /tree /tree/.repo/astraloid-synced.xml
     verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
-
-    records=$(python3 /astraloid/scripts/module-info.py /astraloid "$module") \
-        || die "cannot resolve the overlay module $module"
     # apply_overlay deletes every generated bundle and Soong re-reads the whole
     # overlay whatever the module: any module build needs the UI bundles back,
     # not only the module that carries them.
     if [ -n "$(python3 /astraloid/scripts/module-info.py /astraloid --with-ui)" ]; then
         build_ui
     fi
+}
+
+# Compile phase of a module build: no npm, and no apply_overlay (it would delete
+# the bundles built by the prepare phase).
+do_module() {
+    local module=${1:-} records jobs key mode path
+    [ -n "$module" ] || die "module requires a name"
+    [ -f build/envsetup.sh ] || die "no sources in the tree: run the sync step first"
+    if [ -n "$(python3 /astraloid/scripts/module-info.py /astraloid --with-ui)" ]; then
+        verify_built_ui
+    fi
+    records=$(python3 /astraloid/scripts/module-info.py /astraloid "$module") \
+        || die "cannot resolve the overlay module $module"
 
     setup_ccache "${ASTRALOID_CCACHE_GIB:-}"
     jobs=${ASTRALOID_JOBS:-$(default_jobs /proc/meminfo "$ASTRALOID_CPUS")}
@@ -203,10 +246,12 @@ do_module() {
     done <<< "$records"
 }
 
-case $step in
-    sync) do_sync ;;
-    build) do_build ;;
-    module) do_module "$name" ;;
-    all) do_sync; do_build ;;
-    *) die "unknown step: $step" ;;
+case $phase:$step in
+    prepare:sync) do_sync ;;
+    prepare:build) do_prepare_build ;;
+    prepare:all) do_sync; do_prepare_build ;;
+    prepare:module) do_prepare_module "$name" ;;
+    compile:build|compile:all) do_build ;;
+    compile:module) do_module "$name" ;;
+    *) die "unknown phase or step: $phase $step" ;;
 esac

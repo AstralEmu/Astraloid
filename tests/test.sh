@@ -168,6 +168,60 @@ ENGINE_LOG=$tmp/engine.log ENGINE_RUNNING=$tmp/absent CONTAINER_ENGINE=$tmp/engi
 if grep -q '^rm ' "$tmp/engine.log"; then die "stop removed a container that does not exist"; fi
 grep -qF -- "--name \"\$container\"" "$root/astraloid" || die "the build container has no name"
 
+# Container phases (tk-65d43f): npm and vite run in a prepare container that mounts
+# neither the release signing keys nor the writable ccache; m runs in a compile
+# container that has both. The split is the fix, so assert the argv of each run.
+phase_engine=$tmp/phase-engine
+cat > "$phase_engine" <<'SH'
+#!/usr/bin/env bash
+case ${1:-} in
+    --version) printf 'fake-engine 0\n' ;;
+    run)
+        n=0
+        [ ! -f "$PHASE_COUNT" ] || read -r n < "$PHASE_COUNT"
+        n=$((n + 1))
+        printf '%d\n' "$n" > "$PHASE_COUNT"
+        printf '%s\n' "$@" > "$PHASE_ARGS.$n"
+        ;;
+esac
+exit 0
+SH
+chmod +x "$phase_engine"
+mkdir -p "$tmp/phases/keys"
+for f in keys.mk releasekey.pk8 releasekey.x509.pem; do printf 'placeholder\n' > "$tmp/phases/keys/$f"; done
+PHASE_COUNT=$tmp/phases/count PHASE_ARGS=$tmp/phases/args \
+    CONTAINER_ENGINE=$phase_engine ASTRALOID_KEYS_DIR=$tmp/phases/keys \
+    ASTRALOID_HOME=$tmp/phases/home ASTRALOID_MIN_DISK_GIB=0 \
+    "$root/astraloid" build >/dev/null
+[ "$(cat "$tmp/phases/count")" = 2 ] \
+    || die "build must run a prepare and a compile container, got $(cat "$tmp/phases/count")"
+prepare=$tmp/phases/args.1
+compile=$tmp/phases/args.2
+mapfile -t prepare_args < "$prepare"
+if [ "${prepare_args[-2]}" != prepare ] || [ "${prepare_args[-1]}" != build ]; then
+    die "the first container run is not the prepare phase of build"
+fi
+grep -Fqx -- /astraloid/scripts/in-container.sh "$prepare" \
+    || die "the prepare run does not execute in-container.sh"
+if grep -qF -- 'vendor/lineage-priv/keys' "$prepare"; then
+    die "the signing keys are mounted beside npm in the prepare run"
+fi
+if grep -qF -- ':/ccache' "$prepare"; then
+    die "a writable ccache is mounted beside npm in the prepare run"
+fi
+if grep -qx -- 'ASTRALOID_SIGNING=release' "$prepare"; then
+    die "the prepare run carries the signing mode of the compile run"
+fi
+grep -Fqx -- compile "$compile" || die "the second container run is not the compile phase"
+grep -Fqx -- "$tmp/phases/keys:/tree/vendor/lineage-priv/keys:ro" "$compile" \
+    || die "the compile run does not mount the signing keys read-only"
+grep -Fqx -- "$tmp/phases/home/ccache:/ccache" "$compile" \
+    || die "the compile run does not mount the writable ccache"
+grep -Fqx -- 'ASTRALOID_SIGNING=release' "$compile" \
+    || die "the compile run does not carry the signing mode"
+if grep -Fqx -- prepare "$compile"; then die "the compile run still runs the prepare phase"; fi
+
+
 # PRODUCT_PRODUCT_PROPERTIES is dumped as one line holding every property (soong_ui dumpVar
 # prints the kati value with Println), so the baked release version is matched as a word of
 # that list, not as a whole line: run 49405071803 stopped the ROM build on a whole-line test.
