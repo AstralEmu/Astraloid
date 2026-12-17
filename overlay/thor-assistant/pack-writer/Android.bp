@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: MPL-2.0
+// Separate package: the only one allowed into other apps' directories. No
+// network, no WebView, no launcher entry.
+android_app {
+    name: "ThorPackWriter",
+    srcs: [
+        "src/**/*.java",
+        ":thor-pack-storage-srcs",
+    ],
+    manifest: "AndroidManifest.xml",
+    certificate: "platform",
+    platform_apis: true,
+    system_ext_specific: true,
+    min_sdk_version: "33",
+    target_sdk_version: "current",
+    java_version: "11",
+}

@@ -123,6 +123,28 @@ has "$svc" 'ActivityTaskManager.getInstance().registerTaskStackListener' 'ThorAs
 has "$svc" 'onTaskMovedToFront' 'ThorAssistantService'
 has "$svc" 'taskInfo.topActivity' 'ThorAssistantService'
 has "$svc" 'Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES' 'ThorAssistantService'
+# F18: the key service is added once, then a marker records that this app did
+# it. An absent entry after that means the user removed it on purpose, so the
+# boot-time repair must not re-add it and undo their choice. The marker is
+# recorded for a list that was already on too (an install upgraded from the old
+# module), and the whole repair waits for the unlocked store: before unlock the
+# secure list reads empty, so a write would drop the other services and record
+# an enable that never happened.
+has "$svc" 'getSharedPreferences(' 'ThorAssistantService (key service marker)'
+has "$svc" 'key_service_enabled_by_app' 'ThorAssistantService (key service marker)'
+has "$svc" 'isUserUnlocked()' 'ThorAssistantService (key service before unlock)'
+python3 - "$svc" <<'PY'
+import sys
+src = open(sys.argv[1]).read()
+gate = src.index('getBoolean(')
+write = src.index('Settings.Secure.putString(')
+record = src.index('putBoolean(')
+assert gate < write < record, 'the marker must gate the accessibility write and record it'
+start = src.index('if (!present) {')
+span = src[start:record]
+assert span.count('{') == span.count('}'), \
+    'the marker must also be recorded when the service was already enabled'
+PY
 lacks "$svc" 'action.tcc.button.key.event' 'ThorAssistantService'
 lacks "$svc" 'FOREGROUND_PACKAGE_CHANGED' 'ThorAssistantService'
 lacks "$svc" 'registerReceiver(tccReceiver' 'ThorAssistantService'
@@ -175,6 +197,30 @@ has "$top" 'e.getAxisValue(MotionEvent.AXIS_RX)' 'ThorTopOverlay'
 has "$top" 'e.getAxisValue(MotionEvent.AXIS_RY)' 'ThorTopOverlay'
 lacks "$top" 'MotionEvent.AXIS_Z)' 'ThorTopOverlay'
 lacks "$top" 'MotionEvent.AXIS_RZ)' 'ThorTopOverlay'
+
+# Development hooks follow the build: the DevTools socket and the ADB debug
+# receiver are off in a release build (tk-a1ba70, audit F4/F17). WebView.java
+# states that remote debugging "allows the state of any WebView in the app to
+# be inspected and modified by the user via adb ... a security liability and
+# should not be enabled in production builds"; the receiver is a second path
+# into the same bridge. DebugMode turns them on for a debuggable app (the eng
+# and userdebug builds set the flag) or on a deliberate ro.thor.assistant.debug.
+dbg=$app/src/com/thor/assistant/DebugMode.java
+[ -f "$dbg" ] || die 'DebugMode.java is missing'
+has "$dbg" 'ApplicationInfo.FLAG_DEBUGGABLE' 'DebugMode'
+has "$dbg" '"ro.thor.assistant.debug"' 'DebugMode'
+has "$dbg" 'SystemProperties.getBoolean(PROPERTY, false)' 'DebugMode'
+lacks "$top" 'setWebContentsDebuggingEnabled(true)' 'ThorTopOverlay (remote debugging is unconditional)'
+has "$top" 'WebView.setWebContentsDebuggingEnabled(DebugMode.enabled(context))' 'ThorTopOverlay (remote debugging follows DebugMode)'
+python3 - "$svc" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r'if \(DebugMode\.enabled\(this\)\) \{[^{}]*'
+              r'dbgReceiver = new DebugReceiver[^{}]*'
+              r'registerReceiver\(dbgReceiver, new IntentFilter\(ACTION_DEBUG\),[^{}]*'
+              r'Context\.RECEIVER_EXPORTED\);', src, re.S)
+assert m, 'the debug receiver is not registered inside the DebugMode guard'
+PY
 has "$app/ui/src/App.tsx" "type: 3, code:  4,  mode: 'n'" 'App.tsx'
 has "$app/ui/src/App.tsx" "type: 3, code:  4,  mode: 'p'" 'App.tsx'
 has "$app/ui/src/App.tsx" "type: 3, code:  3,  mode: 'n'" 'App.tsx'
@@ -339,6 +385,14 @@ while read -r method; do
 done < <(grep -rhoE 'bridge\(\)\?\.[A-Za-z]+|b\.(get|set)[A-Za-z]+' "$app/ui/src" \
     | sed -E 's/.*\.//' | sort -u)
 
+# The pack writer is the only component allowed into other apps' data.
+writer=$app/pack-writer/AndroidManifest.xml
+has "$writer" 'android.permission.ACCESS_MTP' 'pack writer manifest'
+lacks "$writer" 'android.permission.INTERNET' 'pack writer (no network)'
+lacks "$app/AndroidManifest.xml" 'android.permission.ACCESS_MTP' 'assistant (no right on other apps)'
+has "$app/pack-writer/src/com/thor/assistant/PackWriterProvider.java" 'enforceCallingPermission' 'pack writer caller check'
+has "$app/Android.bp" '"ThorPackWriter"' 'Android.bp (the writer ships with the assistant)'
+
 # ── Config packs (tk-98547f) ─────────────────────────────────────────────────
 # Host tests of the resolution, the archive, the three-way merge, the per-file
 # decision and the shared-storage store: the same classes the app runs.
@@ -349,13 +403,15 @@ javac -Xlint:all -Werror -J-Dpack.repo="$root" -d "$pack_work" \
     "$pack_src/PackMerge.java" "$pack_src/PackApply.java" \
     "$pack_src/PackArchive.java" "$pack_src/PackSources.java" "$pack_src/PackClient.java" \
     "$pack_src/PackStore.java" \
+    "$app/pack-writer/src/com/thor/assistant/PackPolicy.java" \
+    "$root/tests/assistant/PackPolicyTest.java" \
     "$root/tests/assistant/PackManifestTest.java" "$root/tests/assistant/PackDiffTest.java" \
     "$root/tests/assistant/PackMergeTest.java" "$root/tests/assistant/PackApplyTest.java" \
     "$root/tests/assistant/PackArchiveTest.java" "$root/tests/assistant/PackStoreTest.java" \
     "$root/tests/assistant/PackClientTest.java" \
     || die 'the config pack classes do not compile on the host'
 for pack_test in PackManifestTest PackDiffTest PackMergeTest PackApplyTest PackArchiveTest \
-        PackStoreTest PackClientTest; do
+        PackStoreTest PackClientTest PackPolicyTest; do
     java -cp "$pack_work" -Dpack.repo="$root" "com.thor.assistant.$pack_test"
 done
 rm -rf "$pack_work"
@@ -439,6 +495,19 @@ for want in 'getSystemPalette' 'roles' '--sys-' 'applyColorScheme' 'initSystemTh
     'useColorScheme' 'cssColor'; do
     has "$pal" "$want" 'lib/palette.ts'
 done
+# In System mode the light/dark class comes from the platform's resolved night
+# bit, not from the WebView media query: a service-owned window keeps its own
+# theme, so prefers-color-scheme answered "light" while Android was dark and the
+# panel went white on a black OS (console 156ea02, owner report 2026-12-16).
+has "$pal" 'isNightMode' 'lib/palette.ts (night bit from the platform)'
+has "$js" 'public boolean isNightMode()' 'ThorJsBridge (resolved night bit)'
+# An open panel follows a theme change without being reopened: the two overlays
+# re-apply the palette from onConfigurationChanged.
+for overlay in ThorOverlay.java ThorTopOverlay.java; do
+    has "$app/src/com/thor/assistant/$overlay" 'window.__thorTheme' "$overlay (live theme)"
+    has "$app/src/com/thor/assistant/$overlay" 'registerComponentCallbacks' "$overlay (config change)"
+done
+has "$pal" '__thorTheme' 'lib/palette.ts (re-apply hook)'
 has "$app/ui/src/main.tsx" 'initSystemTheme()' 'main.tsx (palette applied at the root)'
 # Measured on the console (2026-12-15), Settings on the top panel: its window
 # is the surface_container role, its list cards and tiles the surface_bright
@@ -458,12 +527,27 @@ for screen in "$ui" "$mk"; do
     fi
 done
 # index.css binds the shadcn and drawing tokens to the system roles: a literal
-# there would keep one screen of the app off the palette.
-if grep -nE '#[0-9a-fA-F]{3,8}|hsl\(' "$css"; then
-    die 'index.css writes a colour instead of a system role'
-fi
-has "$css" '--glyph-nintendo: var(--md-primary);' 'index.css (controller glyph from the primary role)'
-has "$css" '--glyph-xbox: var(--md-tertiary);' 'index.css (controller glyph from the tertiary role)'
+# there would keep one screen of the app off the palette. The two controller brand
+# colours are the exception the owner ordered on 2026-12-16 (Nintendo red, Xbox
+# green, like the TDP control): a pad is identified by its maker's colour, which no
+# wallpaper palette can supply. They are allowed by their exact line and nothing
+# else is, so every other colour still has to be a system role.
+python3 - "$css" <<'PY'
+import re
+import sys
+
+path = sys.argv[1]
+lines = open(path, encoding="utf-8").read().splitlines()
+brand = {"--glyph-nintendo: #e60012;", "--glyph-xbox: #107c10;"}
+present = {line.strip() for line in lines}
+missing = brand - present
+assert not missing, "the controller brand colours changed: %s" % sorted(missing)
+colour = re.compile(r"#[0-9a-fA-F]{3,8}|hsl\(")
+offenders = [line for line in lines if colour.search(line) and line.strip() not in brand]
+assert not offenders, "index.css writes a colour instead of a system role: %s" % offenders[:3]
+PY
+has "$css" '--glyph-nintendo: #e60012;' 'index.css (Nintendo brand colour)'
+has "$css" '--glyph-xbox: #107c10;' 'index.css (Xbox brand colour)'
 has "$mk" 'var(--kb-key)' 'mapping-keys.tsx (keyboard from the system roles)'
 has "$mk" 'var(--kb-key-bound)' 'mapping-keys.tsx (bound key from the system roles)'
 # The keyboard keys are touch targets too: 48 dp tall like every other control.
@@ -485,6 +569,10 @@ has "$app/ui/src/components/ui/toggle.tsx" "'h-12 min-w-12 px-4 has-data" 'toggl
 has "$app/ui/src/components/ui/tabs.tsx" 'group-data-horizontal/tabs:h-12' 'tabs.tsx (48 dp tab)'
 has "$app/ui/src/components/ui/tabs.tsx" 'after:h-[3px]' 'tabs.tsx (Material 3 indicator)'
 has "$ui" 'className="h-12 p-0 gap-1 w-full justify-start bg-transparent"' 'App.tsx (48 dp tab bar)'
+# The Display Mode tiles are controls too: three Cards sized by their own
+# padding measured 88 px = 44 dp on the console (156ea02), the only control
+# under 48 dp. They carry the shared h-12 like every other control.
+has "$ui" "'h-12 cursor-pointer transition-colors'" 'App.tsx (48 dp Display Mode tile)'
 # Typography: Settings draws with the platform face (Roboto, reached through
 # system-ui); the bundled Outfit and Geist Mono made every screen read as a web
 # page next to Settings (owner, console 156ea02). The three families resolve to
@@ -517,16 +605,23 @@ assert m, "the tab bar is missing"
 icons = m.group(1).count("size={24}")
 assert icons == 3, "the tab icons are not 24 dp (%d found)" % icons
 PY
-# Every tab scrolls instead of clipping: the content of a tab is taller than the
-# panel at 48 dp targets, so the three panels carry overflow-y-auto.
-python3 - "$ui" <<'PY'
+# No dashboard scrolls (owner order 2026-12-16, fourth time, widened to every
+# dashboard). The tabs and the mapping popup lay their content out to fit the
+# panel; the only vertical scrollers left are the two app lists of Packs. This
+# replaces the assertion that the tabs must carry overflow-y-auto.
+python3 - "$ui" "$app/ui/src/components/config-packs.tsx" <<'PY'
 import re, sys
 
 src = open(sys.argv[1], encoding="utf-8").read()
 for tab in ("hw", "ctrl"):
-    m = re.search(r'TabsContent value="%s" className="([^"]*)"' % tab, src)
+    m = re.search(r'TabsContent\s+value="%s"\s+className="([^"]*)"' % tab, src)
     assert m, "the %s tab is missing" % tab
-    assert "overflow-y-auto" in m.group(1), "the %s tab does not scroll" % tab
+    assert "overflow-y-auto" not in m.group(1), "the %s tab scrolls vertically" % tab
+    assert "overflow-hidden" in m.group(1), "the %s tab does not clip to the panel" % tab
+popup = re.search(r'pt-2\.5 pb-3 flex flex-col gap-2 ([^"]*)"', src)
+assert popup and "overflow-y-auto" not in popup.group(1), "the mapping popup scrolls vertically"
+packs = open(sys.argv[2], encoding="utf-8").read()
+assert packs.count("overflow-y-auto") == 2, "the two app lists of Packs must keep their own scroll"
 PY
 # The Java side resolves the Material roles, not only the 13 reference tones.
 has "$pack_src/ConfigPacks.java" '"system_" + role + "_light"' 'ConfigPacks (light role colours)'
@@ -824,6 +919,49 @@ data = open(sys.argv[1], 'rb').read()
 assert all(b < 128 for b in data), 'the UI bundle contains non-ASCII bytes'
 PY
 
+# Every colour class a screen writes exists in the built stylesheet: a role the
+# theme does not register is silently dropped when the classes are merged, and
+# the control then draws no colour at all. bg-secondary-container was such a
+# name: the selected Display Mode tile rendered the page background, so the
+# current mode showed nothing (console 156ea02, 2026-12-17), while the two
+# unselected tiles kept their card fill.
+python3 - "$tmp/ui" <<'PY'
+import pathlib
+import re
+import sys
+
+ui = pathlib.Path(sys.argv[1])
+css = (ui / "dist/index.html").read_text(encoding="utf-8")
+token = re.compile(
+    r"(?<![-\w])(?:bg|text|border|ring|fill|stroke|divide|from|via|to)"
+    r"-[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:/[0-9]+)?"
+)
+# Prefixed words that are not a colour: the layout utilities of the same family.
+layout = {
+    "bg-clip-padding", "border-b", "border-l", "border-l-0", "border-t", "border-t-0",
+    "outline-hidden", "outline-none", "text-base", "text-center", "text-lg",
+    "text-left", "text-right", "text-sm", "text-xl", "text-xs",
+}
+# The CSS system colours: a class that resolves without a theme entry.
+stock = {"transparent", "current", "inherit", "none"}
+used = set()
+for path in sorted((ui / "src").rglob("*.tsx")):
+    used.update(token.findall(path.read_text(encoding="utf-8")))
+styles = " ".join(re.findall(r"<style[^>]*>(.*?)</style>", css, re.S))
+missing = []
+for name in sorted(used):
+    if name in layout:
+        continue
+    role = name.rsplit("/", 1)[0].split("-", 1)[1]
+    if role in stock:
+        continue
+    # A selector: the class name, its slash escaped, then '{', ',' or a state.
+    needle = name.replace("/", "\\/")
+    if not any(needle + sep in styles for sep in "{,:"):
+        missing.append(name)
+assert not missing, "the built stylesheet has no rule for %s" % ", ".join(missing)
+PY
+
 # The system status bar is a window above the bottom overlay, which covers the
 # whole panel (tk-f30e33). While the bar is visible the panel starts below it
 # and leaves clock and battery to it: its own header would be a second clock
@@ -887,6 +1025,12 @@ try {
   assert.match(html, /mirror not found/, 'the error is shown on its own row')
   const tiles = html.match(/class="flex size-\d+ /g) ?? []
   assert.equal(tiles.length, 1, 'only a row that names an app gets an icon tile')
+  assert.doesNotMatch(html, /No compatible app/, 'the empty message is shown beside a compatible app')
+  // No compatible app (owner, 2026-12-16): a centred message and no row at all.
+  packs.splice(1)
+  const none = renderToStaticMarkup(createElement(ConfigPacksView))
+  assert.match(none, /items-center justify-center[^"]*">No compatible app on this device</)
+  assert.doesNotMatch(none, /mirror not found/, 'an app-less row is drawn on the empty tab')
 } finally {
   await server.close()
 }

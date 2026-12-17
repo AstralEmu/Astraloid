@@ -117,6 +117,40 @@ public class PackStoreTest {
         }
         check(!new File(protectedDir, ".kept.json.astraloid").exists(), "no temporary file left");
 
+        // The read is bounded like a pack entry: a file past the limit is
+        // refused instead of being loaded whole into memory (tk-3c6cea, S1).
+        File huge = new File(target.getParentFile(), "huge.bin");
+        Files.write(huge.toPath(), new byte[(int) PackArchive.MAX_ENTRY + 1]);
+        try {
+            store.read(huge);
+            throw new AssertionError("a file past the pack entry limit was read whole");
+        } catch (java.io.IOException expected) {
+            // too large to be pack content
+        }
+
+        // Exactly at the limit the bytes are still read back unchanged.
+        byte[] atLimit = new byte[(int) PackArchive.MAX_ENTRY];
+        atLimit[0] = 'x';
+        atLimit[atLimit.length - 1] = 'y';
+        Files.write(huge.toPath(), atLimit);
+        byte[] readBack = store.read(huge);
+        check(readBack.length == atLimit.length && readBack[0] == 'x'
+            && readBack[readBack.length - 1] == 'y', "a file at the limit is read whole");
+
+        // A symlink as the last component is refused: its parent sits inside
+        // the shared storage, but the file it names need not, and a read would
+        // follow the link out of the root (tk-3c6cea, S2).
+        File secret = new File(outside, "secret.json");
+        Files.write(secret.toPath(), "secret\n".getBytes(StandardCharsets.UTF_8));
+        File linkTarget = new File(target.getParentFile(), "link.json");
+        Files.createSymbolicLink(linkTarget.toPath(), secret.toPath());
+        try {
+            store.read(linkTarget);
+            throw new AssertionError("a symlink target was read");
+        } catch (java.io.IOException expected) {
+            // a symlink is never followed
+        }
+
         // Reads of a missing file are null, not an exception.
         check(store.read(new File(root, "missing")) == null, "missing read");
         System.out.println("pack store: ok");

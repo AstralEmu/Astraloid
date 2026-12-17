@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: MPL-2.0
 package com.thor.assistant;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -76,10 +82,44 @@ final class PackStore {
         }
     }
 
-    /** The current bytes of a destination, or null when the file does not exist. */
+    /**
+     * The current bytes of a destination, or null when the file does not exist.
+     * resolve() canonicalises the parent, but the last component could still be
+     * a symlink naming a file outside the shared storage, so a symlink is
+     * refused instead of followed. The size is bounded like a pack entry: the
+     * archive reader never hands the store more than PackArchive.MAX_ENTRY, so
+     * a file past it grew behind the store and is refused instead of loaded
+     * whole into memory (tk-3c6cea).
+     */
     byte[] read(File target) throws IOException {
-        if (!target.exists()) return null;
-        return Files.readAllBytes(target.toPath());
+        Path path = target.toPath();
+        BasicFileAttributes attributes;
+        try {
+            attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException e) {
+            return null;
+        }
+        if (attributes.isSymbolicLink()) {
+            throw new IOException("refusing to follow a symlink: " + target);
+        }
+        if (attributes.size() > PackArchive.MAX_ENTRY) {
+            throw new IOException("refusing to read " + target + ": " + attributes.size()
+                + " bytes, more than a pack entry (" + PackArchive.MAX_ENTRY + ")");
+        }
+        // NOFOLLOW on the open itself closes the race with the check above: the
+        // descriptor read is the one that was checked, not a replaced path.
+        try (InputStream in = Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream((int) attributes.size());
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                out.write(buffer, 0, n);
+                if (out.size() > PackArchive.MAX_ENTRY) {
+                    throw new IOException("refusing to read " + target + ": it grew past a pack entry");
+                }
+            }
+            return out.toByteArray();
+        }
     }
 
     /**
