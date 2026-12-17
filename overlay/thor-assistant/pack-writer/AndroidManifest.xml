@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.astraloid.packwriter">
+
+    <!-- The only rights of this package: other apps' directories and shared storage. -->
+    <uses-permission android:name="android.permission.ACCESS_MTP" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <permission
+        android:name="com.astraloid.permission.PACK_WRITE"
+        android:protectionLevel="signature" />
+
+    <application android:label="Astraloid pack writer" android:allowBackup="false">
+        <provider
+            android:name="com.thor.assistant.PackWriterProvider"
+            android:authorities="com.astraloid.packwriter"
+            android:permission="com.astraloid.permission.PACK_WRITE"
+            android:exported="true" />
+    </application>
+</manifest>

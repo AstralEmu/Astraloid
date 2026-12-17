@@ -125,6 +125,16 @@ public class ThorOverlay {
             pageLoaded = true;
         }
 
+        /* The panel stays open across an OS theme change: re-resolve the night
+           bit and the palette instead of waiting for the next show(). */
+        context.registerComponentCallbacks(new android.content.ComponentCallbacks() {
+            @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+                final WebView w = webView;
+                if (w != null) w.evaluateJavascript("window.__thorTheme && window.__thorTheme()", null);
+            }
+            @Override public void onLowMemory() {}
+        });
+
         // Re-push the current foreground package so React state is fresh even when
         // the panel was hidden while the foreground changed (notifyForeground skips
         // detached WebViews, so the JS side can be stale on re-open).
