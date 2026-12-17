@@ -569,8 +569,7 @@ def test_main_signed(
     repo = build_repo(tmp_path)
     write_file(
         repo / "overlay/plain/Android.bp",
-        'android_app { name: "Plain" }\n'
-        'android_app { name: "Signed", certificate: "platform" }\n',
+        'android_app { name: "Plain" }\nandroid_app { name: "Signed", certificate: "platform" }\n',
     )
     assert module.main(["module-info.py", str(repo), "--signed"]) == 0
     assert set(capsys.readouterr().out.splitlines()) == {"Signed"}
@@ -594,8 +593,7 @@ def test_main_list_filters_are_independent(
     repo = build_repo(tmp_path)
     write_file(
         repo / "overlay/plain/Android.bp",
-        'android_app { name: "Plain" }\n'
-        'android_app { name: "Signed", certificate: "platform" }\n',
+        'android_app { name: "Plain" }\nandroid_app { name: "Signed", certificate: "platform" }\n',
     )
     assert module.main(["module-info.py", str(repo), "--signed"]) == 0
     assert set(capsys.readouterr().out.splitlines()) == {"Signed"}
