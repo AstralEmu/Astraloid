@@ -873,6 +873,49 @@ data = open(sys.argv[1], 'rb').read()
 assert all(b < 128 for b in data), 'the UI bundle contains non-ASCII bytes'
 PY
 
+# Every colour class a screen writes exists in the built stylesheet: a role the
+# theme does not register is silently dropped when the classes are merged, and
+# the control then draws no colour at all. bg-secondary-container was such a
+# name: the selected Display Mode tile rendered the page background, so the
+# current mode showed nothing (console 156ea02, 2026-12-17), while the two
+# unselected tiles kept their card fill.
+python3 - "$tmp/ui" <<'PY'
+import pathlib
+import re
+import sys
+
+ui = pathlib.Path(sys.argv[1])
+css = (ui / "dist/index.html").read_text(encoding="utf-8")
+token = re.compile(
+    r"(?<![-\w])(?:bg|text|border|ring|fill|stroke|divide|from|via|to)"
+    r"-[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?:/[0-9]+)?"
+)
+# Prefixed words that are not a colour: the layout utilities of the same family.
+layout = {
+    "bg-clip-padding", "border-b", "border-l", "border-l-0", "border-t", "border-t-0",
+    "outline-hidden", "outline-none", "text-base", "text-center", "text-lg",
+    "text-left", "text-right", "text-sm", "text-xl", "text-xs",
+}
+# The CSS system colours: a class that resolves without a theme entry.
+stock = {"transparent", "current", "inherit", "none"}
+used = set()
+for path in sorted((ui / "src").rglob("*.tsx")):
+    used.update(token.findall(path.read_text(encoding="utf-8")))
+styles = " ".join(re.findall(r"<style[^>]*>(.*?)</style>", css, re.S))
+missing = []
+for name in sorted(used):
+    if name in layout:
+        continue
+    role = name.rsplit("/", 1)[0].split("-", 1)[1]
+    if role in stock:
+        continue
+    # A selector: the class name, its slash escaped, then '{', ',' or a state.
+    needle = name.replace("/", "\\/")
+    if not any(needle + sep in styles for sep in "{,:"):
+        missing.append(name)
+assert not missing, "the built stylesheet has no rule for %s" % ", ".join(missing)
+PY
+
 # The system status bar is a window above the bottom overlay, which covers the
 # whole panel (tk-f30e33). While the bar is visible the panel starts below it
 # and leaves clock and battery to it: its own header would be a second clock

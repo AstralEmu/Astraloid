@@ -190,6 +190,13 @@
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
+  /* The Material 3 role names the screens use, registered as classes: the
+     secondary container fills a selected Display Mode tile, like a Material 3
+     segmented button. An unregistered name is dropped when the classes are
+     merged and the control then draws no colour (console 156ea02,
+     2026-12-17: the selected tile showed the page background). */
+  --color-secondary-container: var(--secondary);
+  --color-on-secondary-container: var(--secondary-foreground);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
