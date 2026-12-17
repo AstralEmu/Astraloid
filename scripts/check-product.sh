@@ -35,6 +35,12 @@ done
 # android.permission.CONTROL_DISPLAY_BRIGHTNESS", crash loop at every start).
 apksigner=${APKSIGNER:-$out/../../../host/linux-x86/bin/apksigner}
 [ -x "$apksigner" ] || die "apksigner not found at $apksigner: set APKSIGNER"
+# apksigner runs `java` from PATH and this check runs outside the build container: use the JDK
+# the tree was built with, so that the runner needs none.
+tree_java=$(printf '%s\n' "$out"/../../../../prebuilts/jdk/jdk*/linux-x86/bin/java | sort -V | tail -n 1)
+if [ -x "$tree_java" ]; then
+    PATH=$(cd "$(dirname "$tree_java")" && pwd):$PATH
+fi
 certificate_of() { # <apk>: SHA-256 of its signing certificate
     "$apksigner" verify --print-certs "$1" 2>/dev/null \
         | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u
