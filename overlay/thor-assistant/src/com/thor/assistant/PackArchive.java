@@ -21,7 +21,7 @@ import java.util.zip.ZipInputStream;
 final class PackArchive {
 
     static final String MANIFEST = PackManifest.MANIFEST;
-    static final long MAX_ENTRY = 4L << 20;
+    static final long MAX_ENTRY = PackStore.MAX_ENTRY;
     static final long MAX_TOTAL = 32L << 20;
     static final int MAX_ENTRIES = 512;
 

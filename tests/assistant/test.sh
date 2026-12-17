@@ -416,6 +416,19 @@ for pack_test in PackManifestTest PackDiffTest PackMergeTest PackApplyTest PackA
 done
 rm -rf "$pack_work"
 
+# The pack writer is a separate APK: it sees only the thor-pack-storage-srcs
+# filegroup and its own sources. Compile exactly that set (its Android-free
+# files), so a reference to a class outside it fails here and not in the ROM build.
+writer_work=$(mktemp -d "${TMPDIR:-/tmp}/thor-writer.XXXXXX")
+mapfile -t shared_srcs < <(awk '/name: "thor-pack-storage-srcs"/ { in_group = 1 }
+    in_group && /^}/ { exit }
+    in_group && /\.java"/ { gsub(/[ ",]/, ""); print }' "$app/Android.bp")
+[ "${#shared_srcs[@]}" -gt 0 ] || die 'Android.bp: thor-pack-storage-srcs lists no source'
+mapfile -t own_srcs < <(grep -rL '^import android' "$app/pack-writer/src")
+javac -Xlint:all -Werror -d "$writer_work" "${shared_srcs[@]/#/$app/}" "${own_srcs[@]}" \
+    || die 'the pack writer does not compile from its own source set'
+rm -rf "$writer_work"
+
 # The app resolves the packs and never hardcodes a repository, a URL or a version.
 [ -f "$pack_src/ConfigPacks.java" ] || die 'ConfigPacks.java is missing'
 has "$js" 'configPacks.refresh()' 'ThorJsBridge (packs)'
