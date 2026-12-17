@@ -8,7 +8,7 @@ Android source tree, nor a build, nor a device: the installed path comes from
 the module's own Android.bp properties (partition flags, init_rc, sub_dir,
 filename_from_src, ...).
 
-Usage: module-info.py <repository> <module>|--list|--with-ui
+Usage: module-info.py <repository> <module>|--list|--with-ui|--signed
 
 Output: one tab-separated record per line.
   TYPE       Blueprint module type
@@ -416,7 +416,7 @@ def has_ui(bp_path: str) -> bool:
 def main(argv: list[str]) -> int:
     if len(argv) != 3:
         sys.stderr.write(
-            f"usage: {os.path.basename(argv[0])} <repository> <module>|--list|--with-ui\n"
+            f"usage: {os.path.basename(argv[0])} <repository> <module>|--list|--with-ui|--signed\n"
         )
         return 2
     repository, wanted = argv[1], argv[2]
@@ -425,9 +425,13 @@ def main(argv: list[str]) -> int:
     except ParseError as error:
         sys.stderr.write(f"error: {error}\n")
         return 1
-    if wanted in ("--list", "--with-ui"):
+    if wanted in ("--list", "--with-ui", "--signed"):
         for name in sorted(modules):
             if wanted == "--with-ui" and not has_ui(modules[name][2]):
+                continue
+            # A module Soong signs with a certificate of the build (certificate: "platform"):
+            # its APK is only accepted by the platform when it carries the ROM's key.
+            if wanted == "--signed" and "certificate" not in modules[name][1]:
                 continue
             print(name)
         return 0

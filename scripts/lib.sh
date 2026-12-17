@@ -469,6 +469,24 @@ signing_mode() {
     esac
 }
 
+# Fingerprint of the signing material of a build: the mode, and for a release build every
+# file of the keys directory. A build tree is reused between runs and ninja records no
+# dependency on those files, so an APK signed with a previous key set would be installed as
+# is; the build compares this fingerprint with the one it left in the tree and drops the
+# intermediates of the signed modules when it changed (refresh_signing_stamp).
+signing_fingerprint() { # <mode> [<keys-directory>]
+    local mode=$1 dir=${2:-} file
+    [ "$mode" = test ] && { printf 'test\n'; return 0; }
+    [ -d "$dir" ] || die "no signing keys directory to fingerprint: $dir"
+    {
+        for file in keys.mk platform.pk8 platform.x509.pem shared.pk8 shared.x509.pem \
+            media.pk8 media.x509.pem releasekey.pk8 releasekey.x509.pem; do
+            [ -f "$dir/$file" ] || continue
+            printf '%s %s\n' "$file" "$(sha256sum < "$dir/$file" | cut -d' ' -f1)"
+        done
+    } | sha256sum | cut -d' ' -f1
+}
+
 # Print the container arguments of the signing mode, one per line.
 signing_args() { # <repository> <tree>
     local mode dir repo file

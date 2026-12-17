@@ -562,6 +562,20 @@ def test_main_disabled_module_installs_nothing(
     assert "INSTALL" not in out and "REQUIRED" not in out
 
 
+def test_main_signed(
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = script("module-info.py")
+    repo = build_repo(tmp_path)
+    write_file(
+        repo / "overlay/plain/Android.bp",
+        'android_app { name: "Plain" }\n'
+        'android_app { name: "Signed", certificate: "platform" }\n',
+    )
+    assert module.main(["module-info.py", str(repo), "--signed"]) == 0
+    assert set(capsys.readouterr().out.splitlines()) == {"Signed"}
+
+
 def test_entry_point(scripts_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     repo = build_repo(tmp_path)
     monkeypatch.setattr(sys, "argv", ["module-info.py", str(repo), "--list"])

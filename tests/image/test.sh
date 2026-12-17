@@ -66,6 +66,13 @@ cat "$3"
 SH
 chmod +x "$tmp/aapt2"
 export AAPT2=$tmp/aapt2
+# Signing stand-in: the certificate of an APK stands for its file contents here.
+cat > "$tmp/apksigner" <<'SH'
+#!/bin/sh
+printf 'V3.0 Signer: certificate SHA-256 digest: %s\n' "$(sha256sum "$3" | cut -d' ' -f1)"
+SH
+chmod +x "$tmp/apksigner"
+export APKSIGNER=$tmp/apksigner
 printf '    resource 0x01060060 color/system_primary_light\n' > "$built/system/framework/framework-res.apk"
 printf '    resource 0x7f060001 color/accent\n      () @0x01060060\n    resource 0x7f060002 color/brand\n      () #ff167c80\n' \
     > "$built/system_ext/priv-app/LineageSetupWizard/LineageSetupWizard.apk"
@@ -150,5 +157,22 @@ expect_failure "new module uncovered" "second: /system_ext/etc/second.conf is mi
 printf 'second\n' > "$built/system_ext/etc/second.conf"
 grep -q '^image: 3 overlay files present' <<< "$("$check" "$built" "$fixture")" \
     || die "the check does not count the newly declared file"
+
+# Signing: an overlay APK the build signs must carry the framework certificate. A tree reused
+# with another key set installs the APK it already had, and every signature-only permission of
+# that app is then denied at boot (Thor Assistant, console 156ea02, 2026-12-17).
+mkdir -p "$fixture/overlay/signed" "$built/system/app/Signed"
+cat > "$fixture/overlay/signed/Android.bp" <<'BP'
+// SPDX-License-Identifier: MPL-2.0
+android_app {
+    name: "Signed",
+    certificate: "platform",
+}
+BP
+cp "$built/system/framework/framework-res.apk" "$built/system/app/Signed/Signed.apk"
+grep -q '^image: 1 overlay APKs carry the framework certificate' <<< "$("$check" "$built" "$fixture")" \
+    || die "the check does not verify the certificate of a signed overlay APK"
+printf 'signed with another key set\n' > "$built/system/app/Signed/Signed.apk"
+expect_failure "foreign signing key" "not with the framework certificate" "$check" "$built" "$fixture"
 
 echo "image tests passed"

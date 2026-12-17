@@ -110,6 +110,37 @@ fetch_prebuilt_apps() {
         || die "cannot fetch the preinstalled apps"
 }
 
+# A build tree is reused between runs (ASTRALOID_HOME persists) and ninja records no
+# dependency on the signing material: an APK already built with another key set is installed
+# as is, and every signature-only permission of that app is then denied at boot (console
+# 156ea02, 2026-12-17: Thor Assistant crashed in a loop). The stamp makes the key set an
+# input of the build: when it changes, the intermediates of the signed modules are dropped so
+# they are compiled and signed again.
+refresh_signing_stamp() { # <repository> <tree> [<module>...]
+    local repo=$1 tree=$2 want module stamp
+    shift 2
+    want=$(signing_fingerprint "${ASTRALOID_SIGNING:?}" "$tree/vendor/lineage-priv/keys") \
+        || die "cannot fingerprint the signing keys"
+    if [ "$#" -eq 0 ]; then
+        # shellcheck disable=SC2046
+        set -- $(python3 "$repo/scripts/module-info.py" "$repo" --signed)
+    fi
+    mkdir -p "$tree/out/.astraloid-signing" || die "cannot create $tree/out/.astraloid-signing"
+    # One stamp per module: a module build must not hide a stale module from the next
+    # full build, and a full build must not drop the modules it just rebuilt.
+    for module in "$@"; do
+        stamp=$tree/out/.astraloid-signing/$module.sha256
+        [ -f "$stamp" ] && [ "$(cat -- "$stamp")" = "$want" ] && continue
+        rm -rf -- "$tree/out/target/common/obj/APPS/${module}_intermediates" \
+            "$tree"/out/target/product/*/obj/APPS/"${module}_intermediates" 2>/dev/null || true
+        if [ -d "$tree/out/soong/.intermediates/vendor/extra" ]; then
+            find "$tree/out/soong/.intermediates/vendor/extra" -type d -name "$module" -prune \
+                -exec rm -rf -- {} + 2>/dev/null || true
+        fi
+        printf '%s\n' "$want" > "$stamp" || die "cannot write $stamp"
+    done
+}
+
 # A module deployed on a console must carry the same signature as its ROM, so module
 # builds follow the same signing mode.
 check_signing() {
@@ -172,6 +203,7 @@ do_build() {
         *) die "TARGET_KERNEL_CONFIG does not name astraloid.config: the kernel fragment would be ignored" ;;
     esac
     check_signing
+    refresh_signing_stamp /astraloid /tree
     # apply_overlay deleted the fetched apps; the target ABI selects the asset.
     fetch_prebuilt_apps
     # The overlay only matters if the product configuration consumed it.
@@ -232,6 +264,7 @@ do_module() {
     breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" || die "breakfast failed"
     set -e
     check_signing
+    refresh_signing_stamp /astraloid /tree "$module"
     # apply_overlay removed every downloaded prebuilt, and Soong reads the whole
     # overlay whatever the module: all of them are fetched again, once the target
     # ABI is known.
