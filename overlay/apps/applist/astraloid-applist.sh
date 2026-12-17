@@ -49,8 +49,17 @@ hand_over() { # <mode> <path>
 no_link() { # <path>
     [ ! -L "$1" ] || fail "$1 is a symlink"
 }
+# The whole path is checked, the directories above the data root included: the
+# wait loop below follows a link, so one there would be copied through silently.
+no_link_path() { # <absolute path>
+    walk=$1
+    while [ -n "$walk" ]; do
+        no_link "$walk"
+        walk=${walk%/*}
+    done
+}
 
-no_link "$data_root"
+no_link_path "$data_root"
 dir=$data_root
 for part in "$package" files app_data; do
     dir=$dir/$part

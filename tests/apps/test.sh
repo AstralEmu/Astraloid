@@ -1025,5 +1025,16 @@ for name in a.json .a.json.part; do
     expect_failure "symlink as $name" "symlink" run_applist
     [ ! -e "$fake/elsewhere/target" ] || die "$name was written through a symlink"
 done
+# The directories above the data root are copied through too: a link there
+# redirects every write below it, and the wait loop follows it.
+rm -rf "$fake/data" "$fake/elsewhere" "$fake/root"
+mkdir -p "$fake/elsewhere/data/dev.imranr.obtainium/files/app_data" "$fake/root"
+ln -s "$fake/elsewhere" "$fake/root/hop"
+expect_failure "symlink above the data root" "symlink" \
+    env PATH="$fake/bin:$PATH" APPLIST_SOURCE="$fake/source" \
+    APPLIST_DATA_ROOT="$fake/root/hop/data" APPLIST_PACKAGES="$fake/packages.list" \
+    sh "$applist/astraloid-applist.sh"
+[ ! -e "$fake/elsewhere/data/dev.imranr.obtainium/files/app_data/a.json" ] \
+    || die "files written through a symlink above the data root"
 
 echo "apps tests passed"
