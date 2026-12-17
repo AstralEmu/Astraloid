@@ -19,6 +19,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.os.UserManager;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Display;
@@ -187,21 +188,37 @@ public class ThorAssistantService extends Service {
      *  that delivers it to an app while another app holds the focused window.
      *  The service is added on the first start that can write secure settings,
      *  then a marker records it: the user removed it on purpose if it is absent
-     *  afterwards, and a boot-time repair would undo that choice. */
+     *  afterwards, and a boot-time repair would undo that choice. A list that
+     *  was already on before that start (an install upgraded from the old
+     *  module) records the same marker, so a later removal stays removed. */
     private void enableKeyService() {
         try {
+            // Secure settings live in credential-encrypted storage. Before the
+            // user unlocks the read comes back empty, so a write would replace
+            // the whole list with this one service and the marker would record
+            // an enable that never reached the store. The BOOT_COMPLETED start
+            // after the direct-boot one comes back here once it is readable.
+            if (!getSystemService(UserManager.class).isUserUnlocked()) return;
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            if (prefs.getBoolean(PREF_KEY_ENABLED, false)) return;
             String flat = new ComponentName(this, ThorKeyService.class).flattenToString();
             String enabled = Settings.Secure.getString(
                 getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             if (enabled == null) enabled = "";
+            boolean present = false;
             for (String item : enabled.split(":")) {
-                if (flat.equals(item)) return;
+                if (flat.equals(item)) {
+                    present = true;
+                    break;
+                }
             }
-            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-            if (prefs.getBoolean(PREF_KEY_ENABLED, false)) return;
-            String next = enabled.isEmpty() ? flat : enabled + ":" + flat;
-            Settings.Secure.putString(getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next);
+            if (!present) {
+                String next = enabled.isEmpty() ? flat : enabled + ":" + flat;
+                Settings.Secure.putString(getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next);
+            }
+            // On now, by this write or already before this start: an absent
+            // entry from here on is the user's choice, never a boot repair.
             prefs.edit().putBoolean(PREF_KEY_ENABLED, true).apply();
         } catch (Exception e) {
             Log.w("ThorAssistantService", "cannot enable the AYN key service", e);
