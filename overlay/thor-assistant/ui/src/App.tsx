@@ -2061,13 +2061,15 @@ function MainApp() {
               <div className="grid grid-cols-3 gap-2">
                 {displayModes.map((m) => (
                   // Settings marks a chosen tile with a tonal fill, not with a ring.
+                  // A Display Mode tile is a control: 48 dp like every other
+                  // one. Sized by its own padding alone it measured 44 dp on the
+                  // console (156ea02), the only control under the minimum.
                   <Card
                     key={m.id}
                     size="sm"
                     className={
-                      display === m.id
-                        ? 'cursor-pointer bg-secondary-container text-secondary-foreground transition-colors'
-                        : 'cursor-pointer transition-colors'
+                      'h-12 cursor-pointer transition-colors' +
+                      (display === m.id ? ' bg-secondary-container text-secondary-foreground' : '')
                     }
                     onClick={() => handleDisplayChange(m.id)}
                     onTouchEnd={(e) => {
@@ -2075,7 +2077,7 @@ function MainApp() {
                       handleDisplayChange(m.id)
                     }}
                   >
-                    <CardContent className="flex flex-row items-center justify-center gap-2 py-0">
+                    <CardContent className="flex h-full flex-row items-center justify-center gap-2 py-0">
                       <div className="flex flex-col items-center">
                         <div
                           className={`h-3 w-7 rounded border border-border ${m.top ? 'bg-primary' : 'bg-muted'}`}

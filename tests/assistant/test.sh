@@ -523,6 +523,10 @@ has "$app/ui/src/components/ui/toggle.tsx" "'h-12 min-w-12 px-4 has-data" 'toggl
 has "$app/ui/src/components/ui/tabs.tsx" 'group-data-horizontal/tabs:h-12' 'tabs.tsx (48 dp tab)'
 has "$app/ui/src/components/ui/tabs.tsx" 'after:h-[3px]' 'tabs.tsx (Material 3 indicator)'
 has "$ui" 'className="h-12 p-0 gap-1 w-full justify-start bg-transparent"' 'App.tsx (48 dp tab bar)'
+# The Display Mode tiles are controls too: three Cards sized by their own
+# padding measured 88 px = 44 dp on the console (156ea02), the only control
+# under 48 dp. They carry the shared h-12 like every other control.
+has "$ui" "'h-12 cursor-pointer transition-colors'" 'App.tsx (48 dp Display Mode tile)'
 # Typography: Settings draws with the platform face (Roboto, reached through
 # system-ui); the bundled Outfit and Geist Mono made every screen read as a web
 # page next to Settings (owner, console 156ea02). The three families resolve to
