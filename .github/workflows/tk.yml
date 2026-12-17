@@ -31,7 +31,9 @@
 # ~/.claude/tk/APP_SETUP.md (hosts[<host>] app_id / installation_id /
 # private_key_path in the tk config), never the owner's personal account.
 #
-# The runner gets the tk CLI from the repository itself (.tk/, TK_BIN below). Branches that
+# The gate jobs get the tk CLI from the repository itself (.tk/, TK_BIN below); the writing
+# auto-merge job runs the base branch's .tk (git archive of the base ref), so a branch cannot
+# choose the tool that holds the writing token. Branches that
 # get ticket moves and auto-merge: feature/ fix/ chore/ refactor/ docs/ infra/
 # (the ticket id is parsed from the branch name by tk).
 name: tk
@@ -300,12 +302,20 @@ jobs:
           TK_SHA: ${{ github.sha }}
           TK_FORGE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -eu
-          TK="${TK_BIN:-${GITHUB_WORKSPACE:-.}/.tk/bin/tk}"
-          if ! command -v "$TK" >/dev/null 2>&1; then
-            echo "::error::tk not on PATH (set TK_BIN): cannot open and merge the pull request"
-            exit 1
-          fi
+          set -euo pipefail
+          # This job holds contents:write, so it runs the tk CLI of the base branch (flow),
+          # never the copy the pushed branch carries: a branch can edit .tk/bin/tk, the base
+          # branch it merges into cannot. TK_BIN is ignored here for the same reason.
+          base=flow
+          trusted="${RUNNER_TEMP:?}/tk-trusted"
+          rm -rf "$trusted"
+          mkdir -p "$trusted"
+          git fetch --no-tags --depth 1 origin "+refs/heads/$base:refs/remotes/origin/$base" \
+            || { echo "::error::cannot fetch the base branch $base: no trusted tk to run"; exit 1; }
+          git archive "origin/$base" .tk | tar -x -C "$trusted" \
+            || { echo "::error::$base carries no .tk: run tk align --fix tk on it"; exit 1; }
+          TK="$trusted/.tk/bin/tk"
+          [ -x "$TK" ] || { echo "::error::$base has no .tk/bin/tk: run tk align --fix tk on it"; exit 1; }
           "$TK" ci "$TK_REF" merge --sha "$TK_SHA"
       - name: Merge the pull request once every gate is green
         env:

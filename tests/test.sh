@@ -386,4 +386,7 @@ bash "$root/tests/module-parity/test.sh"
 # Cleanup of merged branches and worktrees (tk-61cbb6).
 bash "$root/tests/prune/test.sh"
 
+# The auto-merge job runs the base branch's tk, never the pushed branch's.
+bash "$root/tests/ci/test.sh"
+
 echo "tests passed"

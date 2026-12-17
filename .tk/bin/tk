@@ -1985,6 +1985,9 @@ def align_fix_tk(ctx):
                 fh.write(src)
             fixed.append(rel)
         os.chmod(target, 0o755 if exe else 0o644)
+        # The manifest records what was installed, the binary included: a branch that edits
+        # .tk/bin/tk without running this fixer leaves a hash that no longer matches.
+        record_installed(ctx, rel, src)
     return {"fixed": fixed, "conflicts": []}
 
 
