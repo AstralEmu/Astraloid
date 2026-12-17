@@ -26,10 +26,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- In-process only: the boot receiver starts it, nothing outside binds it. -->
         <service
             android:name=".EqService"
             android:enabled="true"
-            android:exported="true"
+            android:exported="false"
             android:stopWithTask="false" />
 
     </application>

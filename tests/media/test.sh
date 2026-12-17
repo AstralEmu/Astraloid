@@ -115,8 +115,11 @@ assert acts == {
     'android.intent.action.BOOT_COMPLETED',
     'android.intent.action.LOCKED_BOOT_COMPLETED',
 }, 'eq boot actions'
+assert recv.get(A + 'exported') == 'true', 'BOOT_COMPLETED must still reach the receiver'
 svc = app.find('service')
 assert svc.get(A + 'name') == '.EqService', 'eq service name'
+# F16: nothing outside the app binds the equalizer; BOOT_COMPLETED needs no export.
+assert svc.get(A + 'exported') == 'false', 'eq service must not be exported'
 assert svc.get(A + 'stopWithTask') == 'false', 'eq service must outlive the task'
 PY
 

@@ -123,6 +123,19 @@ has "$svc" 'ActivityTaskManager.getInstance().registerTaskStackListener' 'ThorAs
 has "$svc" 'onTaskMovedToFront' 'ThorAssistantService'
 has "$svc" 'taskInfo.topActivity' 'ThorAssistantService'
 has "$svc" 'Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES' 'ThorAssistantService'
+# F18: the key service is added once, then a marker records that this app did
+# it. An absent entry after that means the user removed it on purpose, so the
+# boot-time repair must not re-add it and undo their choice.
+has "$svc" 'getSharedPreferences(' 'ThorAssistantService (key service marker)'
+has "$svc" 'key_service_enabled_by_app' 'ThorAssistantService (key service marker)'
+python3 - "$svc" <<'PY'
+import sys
+src = open(sys.argv[1]).read()
+gate = src.index('getBoolean(')
+write = src.index('Settings.Secure.putString(')
+record = src.index('putBoolean(')
+assert gate < write < record, 'the marker must gate the accessibility write and record it'
+PY
 lacks "$svc" 'action.tcc.button.key.event' 'ThorAssistantService'
 lacks "$svc" 'FOREGROUND_PACKAGE_CHANGED' 'ThorAssistantService'
 lacks "$svc" 'registerReceiver(tccReceiver' 'ThorAssistantService'
