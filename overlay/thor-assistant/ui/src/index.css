@@ -87,12 +87,28 @@
   --md-scrim: var(--sys-scrim-dark, CanvasText);
 }
 
+/* A selected controller tile wears its maker's colour mixed into the tile surface,
+   the way the TDP control tints its own selected button, so the pad is recognised
+   by its colour before its label is read. */
+[data-controller='nintendo'][aria-pressed='true'] {
+  background: color-mix(in oklab, var(--glyph-nintendo) 22%, var(--md-surface-container-high));
+}
+[data-controller='xbox'][aria-pressed='true'] {
+  background: color-mix(in oklab, var(--glyph-xbox) 22%, var(--md-surface-container-high));
+}
+
 /* shadcn tokens and the Thor Assistant drawing tokens, all from the roles.
    Like Material 3 and Settings: the window is the surface role, a list card or
    a menu is surface_container, a pressed row surface_container_high, a
    separator outline_variant, a section title and the selected tab primary. */
 :root,
 .dark {
+  /* Controller brand colours (owner order 3, 2026-12-16: Nintendo tints red, Xbox
+     green, like the TDP control). A pad is identified by its maker's colour, which
+     the wallpaper palette cannot supply, so these two are the only literals of the
+     app; tests/assistant/test.sh names them and refuses any other one. */
+  --glyph-nintendo: #e60012;
+  --glyph-xbox: #107c10;
   --background: var(--md-surface-container);
   --foreground: var(--md-on-surface);
   --card: var(--md-surface-bright);
@@ -143,9 +159,6 @@
   --kb-key-armed-border: var(--md-primary);
   --kb-shell: var(--md-surface-container);
   --kb-text: var(--md-on-surface);
-  /* Pad identity of the controller glyphs, on the same roles as the pad drawing. */
-  --glyph-nintendo: var(--md-primary);
-  --glyph-xbox: var(--md-tertiary);
   /* Rings of the Hardware tab. */
   --chart-cpu: var(--md-primary);
   --chart-gpu: var(--md-secondary);
@@ -177,6 +190,13 @@
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
+  /* The Material 3 role names the screens use, registered as classes: the
+     secondary container fills a selected Display Mode tile, like a Material 3
+     segmented button. An unregistered name is dropped when the classes are
+     merged and the control then draws no colour (console 156ea02,
+     2026-12-17: the selected tile showed the page background). */
+  --color-secondary-container: var(--secondary);
+  --color-on-secondary-container: var(--secondary-foreground);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);

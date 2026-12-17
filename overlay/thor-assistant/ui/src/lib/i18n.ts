@@ -6,6 +6,7 @@ const en = {
   'pack.tab': 'Packs',
   'pack.title': 'Configurations Pack',
   'pack.empty': 'No pack',
+  'pack.none': 'No compatible app on this device',
   'pack.auto': 'Auto',
   'pack.refresh': 'Refresh',
   'pack.download': 'Download',

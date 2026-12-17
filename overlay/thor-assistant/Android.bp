@@ -2,6 +2,16 @@
 // Thor Assistant as a platform-signed privileged system_ext app, built by Soong
 // from the sources in this overlay (no prebuilt APK is shipped).
 
+// Path checks and atomic file replacement, shared with the pack writer.
+filegroup {
+    name: "thor-pack-storage-srcs",
+    srcs: [
+        "src/com/thor/assistant/Json.java",
+        "src/com/thor/assistant/PackManifest.java",
+        "src/com/thor/assistant/PackStore.java",
+    ],
+}
+
 android_app {
     name: "ThorAssistant",
     srcs: ["src/**/*.java"],
@@ -24,6 +34,7 @@ android_app {
         "privapp-permissions-thor-assistant",
         "default-permissions-thor-assistant",
         "astraloid-hardware-gid",
+        "ThorPackWriter",
     ],
 }
 

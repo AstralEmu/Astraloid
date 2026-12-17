@@ -186,6 +186,8 @@ export default function ConfigPacksView() {
 
   const checking = list.some((p) => p.state === 'checking')
   const ordered = [...list].sort((a, b) => Number(b.linked) - Number(a.linked))
+  // A row without an id is a source that answered nothing: alone, it is no result.
+  const compatible = list.some((p) => p.id)
 
   const tap = (pack: PackStatus) => {
     if (!pack.id || pack.state === 'checking') return
@@ -237,65 +239,68 @@ export default function ConfigPacksView() {
       </div>
       {/* Settings groups its rows in one rounded card, 2 dp of the window between them. */}
       <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
-        {list.length === 0 && (
-          <p className="px-3 py-4 text-base text-muted-foreground">{t('pack.empty')}</p>
+        {!compatible && !checking && (
+          <p className="flex flex-1 items-center justify-center px-3 text-center text-base text-muted-foreground">
+            {t('pack.none')}
+          </p>
         )}
-        {ordered.map((pack) => {
-          const busy = pack.state === 'checking'
-          const label = pack.label || pack.id
-          return (
-            <button
-              key={pack.id || pack.error}
-              type="button"
-              disabled={busy || !pack.id}
-              onClick={() => tap(pack)}
-              aria-label={
-                pack.id
-                  ? `${label}: ${pack.linked ? t('pack.unlink') : t('pack.download')}`
-                  : undefined
-              }
-              className={
-                'flex h-14 w-full shrink-0 items-center gap-3 px-3 text-left text-base first:rounded-t-[var(--radius)] last:rounded-b-[var(--radius)] transition-colors active:brightness-90 disabled:opacity-60 ' +
-                (pack.linked
-                  ? 'bg-secondary text-secondary-foreground'
-                  : 'bg-card text-card-foreground')
-              }
-            >
-              {label &&
-                (pack.icon ? (
-                  <img
-                    src={`data:image/png;base64,${pack.icon}`}
-                    alt=""
-                    className="size-8 shrink-0 rounded-lg"
-                  />
-                ) : (
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-base font-semibold text-primary-foreground">
-                    {label.slice(0, 1).toUpperCase()}
+        {compatible &&
+          ordered.map((pack) => {
+            const busy = pack.state === 'checking'
+            const label = pack.label || pack.id
+            return (
+              <button
+                key={pack.id || pack.error}
+                type="button"
+                disabled={busy || !pack.id}
+                onClick={() => tap(pack)}
+                aria-label={
+                  pack.id
+                    ? `${label}: ${pack.linked ? t('pack.unlink') : t('pack.download')}`
+                    : undefined
+                }
+                className={
+                  'flex h-14 w-full shrink-0 items-center gap-3 px-3 text-left text-base first:rounded-t-[var(--radius)] last:rounded-b-[var(--radius)] transition-colors active:brightness-90 disabled:opacity-60 ' +
+                  (pack.linked
+                    ? 'bg-secondary text-secondary-foreground'
+                    : 'bg-card text-card-foreground')
+                }
+              >
+                {label &&
+                  (pack.icon ? (
+                    <img
+                      src={`data:image/png;base64,${pack.icon}`}
+                      alt=""
+                      className="size-8 shrink-0 rounded-lg"
+                    />
+                  ) : (
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-base font-semibold text-primary-foreground">
+                      {label.slice(0, 1).toUpperCase()}
+                    </span>
+                  ))}
+                <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+                {pack.error && (
+                  <span className="max-w-[40%] truncate text-base text-destructive" role="alert">
+                    {pack.error}
                   </span>
-                ))}
-              <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-              {pack.error && (
-                <span className="max-w-[40%] truncate text-base text-destructive" role="alert">
-                  {pack.error}
-                </span>
-              )}
-              {pack.state === 'pending' && (
-                <span className="rounded-full bg-primary px-3 py-1 text-sm text-primary-foreground">
-                  {t('pack.review')}
-                </span>
-              )}
-              {pack.id && (
-                <span className={pack.linked ? 'text-primary' : 'text-muted-foreground'}>
-                  <HugeiconsIcon
-                    icon={pack.linked ? UnlinkIcon : Download01Icon}
-                    size={20}
-                    color="currentColor"
-                  />
-                </span>
-              )}
-            </button>
-          )
-        })}
+                )}
+                {pack.state === 'pending' && (
+                  <span className="rounded-full bg-primary px-3 py-1 text-sm text-primary-foreground">
+                    {t('pack.review')}
+                  </span>
+                )}
+                {pack.id && (
+                  <span className={pack.linked ? 'text-primary' : 'text-muted-foreground'}>
+                    <HugeiconsIcon
+                      icon={pack.linked ? UnlinkIcon : Download01Icon}
+                      size={20}
+                      color="currentColor"
+                    />
+                  </span>
+                )}
+              </button>
+            )
+          })}
       </div>
     </div>
   )

@@ -8,7 +8,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
@@ -80,6 +79,7 @@ final class ConfigPacks {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final PackStore store;
+    private final PackFiles files;
     private final Map<String, Pack> packs = new LinkedHashMap<>();
     private final List<PackSources.Source> sources = new ArrayList<>();
     private final Map<String, String> mirrorErrors = new LinkedHashMap<>();
@@ -116,9 +116,10 @@ final class ConfigPacks {
 
     ConfigPacks(Context context) {
         this.context = context;
-        File root = Environment.getExternalStorageDirectory();
         File state = new File(context.getFilesDir(), "config-packs");
-        this.store = new PackStore(root, state);
+        // Destinations go through the pack writer: this store only holds the state.
+        this.store = new PackStore(state, state);
+        this.files = new PackFiles(context);
         loadSources();
     }
 
@@ -324,10 +325,8 @@ final class ConfigPacks {
         Map<String, PackStore.Applied> applied = store.applied(id);
         Set<String> declared = new HashSet<>();
         Map<String, PackApply.Result> planned = new LinkedHashMap<>();
-        Map<String, File> targets = new LinkedHashMap<>();
         for (PackManifest.Entry entry : pack.manifest.files) {
-            File target = store.resolve(entry.dest);
-            byte[] ours = store.read(target);
+            byte[] ours = this.files.read(pack.id, entry.dest);
             if (ours != null && !PackDiff.isText(ours)) {
                 throw new PackStore.Invalid("the current " + entry.dest + " is not a text file");
             }
@@ -335,16 +334,13 @@ final class ConfigPacks {
             byte[] wanted = files.get(entry.source);
             declared.add(entry.dest);
             planned.put(entry.dest, PackApply.plan(snapshot, ours, wanted));
-            targets.put(entry.dest, target);
         }
         List<String> dropped = new ArrayList<>();
         for (String dest : applied.keySet()) {
             if (declared.contains(dest)) continue;
-            File target = store.resolve(dest);
-            byte[] ours = store.read(target);
+            byte[] ours = this.files.read(pack.id, dest);
             byte[] snapshot = baseOf(applied, id, dest);
             planned.put(dest, new PackApply.Result(PackApply.removal(snapshot, ours), null, 0, 0, 0, null));
-            targets.put(dest, target);
             dropped.add(dest);
         }
         pack.report.clear();
@@ -356,7 +352,7 @@ final class ConfigPacks {
             if (PackApply.SKIP.equals(result.status) || PackApply.KEEP.equals(result.status)
                     || PackApply.LARGE.equals(result.status)) continue;
             if (PackApply.CREATE.equals(result.status) || PackApply.UPDATE.equals(result.status)) {
-                store.write(targets.get(entry.dest), result.bytes);
+                this.files.write(id, entry.dest, result.bytes);
             }
             // result.base holds the previous base with only the pack changes
             // that were applied: a deferred region stays open to a later pack.
@@ -367,7 +363,7 @@ final class ConfigPacks {
         for (String dest : dropped) {
             String status = planned.get(dest).status;
             if (PackApply.DELETE.equals(status)) {
-                Files.deleteIfExists(targets.get(dest).toPath());
+                this.files.delete(id, dest);
             }
             if (PackApply.DELETE.equals(status) || PackApply.GONE.equals(status)) {
                 store.deleteBase(id, dest);
