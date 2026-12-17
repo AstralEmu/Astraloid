@@ -603,13 +603,18 @@ def test_main_list_filters_are_independent(
     assert capsys.readouterr().out.splitlines() == ["Assistant"]
 
 
-def test_main_with_ui(
+def test_main_with_ui_needs_the_ui_package(
     script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    # A module carries a UI when its directory holds ui/package.json: an empty ui
+    # directory is not enough, and a module that has one is listed.
     module = script("module-info.py")
     repo = build_repo(tmp_path)
+    write_file(repo / "overlay/plain/Android.bp", 'android_app { name: "Plain" }\n')
+    (repo / "overlay/plain/ui").mkdir(parents=True)
+    (repo / "overlay/plain/ui/package.json").write_text("{}\n", encoding="utf-8")
     assert module.main(["module-info.py", str(repo), "--with-ui"]) == 0
-    assert capsys.readouterr().out.splitlines() == ["Assistant"]
+    assert capsys.readouterr().out.splitlines() == ["Assistant", "Plain"]
 
 
 def test_entry_point(scripts_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
