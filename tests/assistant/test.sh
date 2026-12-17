@@ -123,6 +123,28 @@ has "$svc" 'ActivityTaskManager.getInstance().registerTaskStackListener' 'ThorAs
 has "$svc" 'onTaskMovedToFront' 'ThorAssistantService'
 has "$svc" 'taskInfo.topActivity' 'ThorAssistantService'
 has "$svc" 'Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES' 'ThorAssistantService'
+# F18: the key service is added once, then a marker records that this app did
+# it. An absent entry after that means the user removed it on purpose, so the
+# boot-time repair must not re-add it and undo their choice. The marker is
+# recorded for a list that was already on too (an install upgraded from the old
+# module), and the whole repair waits for the unlocked store: before unlock the
+# secure list reads empty, so a write would drop the other services and record
+# an enable that never happened.
+has "$svc" 'getSharedPreferences(' 'ThorAssistantService (key service marker)'
+has "$svc" 'key_service_enabled_by_app' 'ThorAssistantService (key service marker)'
+has "$svc" 'isUserUnlocked()' 'ThorAssistantService (key service before unlock)'
+python3 - "$svc" <<'PY'
+import sys
+src = open(sys.argv[1]).read()
+gate = src.index('getBoolean(')
+write = src.index('Settings.Secure.putString(')
+record = src.index('putBoolean(')
+assert gate < write < record, 'the marker must gate the accessibility write and record it'
+start = src.index('if (!present) {')
+span = src[start:record]
+assert span.count('{') == span.count('}'), \
+    'the marker must also be recorded when the service was already enabled'
+PY
 lacks "$svc" 'action.tcc.button.key.event' 'ThorAssistantService'
 lacks "$svc" 'FOREGROUND_PACKAGE_CHANGED' 'ThorAssistantService'
 lacks "$svc" 'registerReceiver(tccReceiver' 'ThorAssistantService'
@@ -175,6 +197,30 @@ has "$top" 'e.getAxisValue(MotionEvent.AXIS_RX)' 'ThorTopOverlay'
 has "$top" 'e.getAxisValue(MotionEvent.AXIS_RY)' 'ThorTopOverlay'
 lacks "$top" 'MotionEvent.AXIS_Z)' 'ThorTopOverlay'
 lacks "$top" 'MotionEvent.AXIS_RZ)' 'ThorTopOverlay'
+
+# Development hooks follow the build: the DevTools socket and the ADB debug
+# receiver are off in a release build (tk-a1ba70, audit F4/F17). WebView.java
+# states that remote debugging "allows the state of any WebView in the app to
+# be inspected and modified by the user via adb ... a security liability and
+# should not be enabled in production builds"; the receiver is a second path
+# into the same bridge. DebugMode turns them on for a debuggable app (the eng
+# and userdebug builds set the flag) or on a deliberate ro.thor.assistant.debug.
+dbg=$app/src/com/thor/assistant/DebugMode.java
+[ -f "$dbg" ] || die 'DebugMode.java is missing'
+has "$dbg" 'ApplicationInfo.FLAG_DEBUGGABLE' 'DebugMode'
+has "$dbg" '"ro.thor.assistant.debug"' 'DebugMode'
+has "$dbg" 'SystemProperties.getBoolean(PROPERTY, false)' 'DebugMode'
+lacks "$top" 'setWebContentsDebuggingEnabled(true)' 'ThorTopOverlay (remote debugging is unconditional)'
+has "$top" 'WebView.setWebContentsDebuggingEnabled(DebugMode.enabled(context))' 'ThorTopOverlay (remote debugging follows DebugMode)'
+python3 - "$svc" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r'if \(DebugMode\.enabled\(this\)\) \{[^{}]*'
+              r'dbgReceiver = new DebugReceiver[^{}]*'
+              r'registerReceiver\(dbgReceiver, new IntentFilter\(ACTION_DEBUG\),[^{}]*'
+              r'Context\.RECEIVER_EXPORTED\);', src, re.S)
+assert m, 'the debug receiver is not registered inside the DebugMode guard'
+PY
 has "$app/ui/src/App.tsx" "type: 3, code:  4,  mode: 'n'" 'App.tsx'
 has "$app/ui/src/App.tsx" "type: 3, code:  4,  mode: 'p'" 'App.tsx'
 has "$app/ui/src/App.tsx" "type: 3, code:  3,  mode: 'n'" 'App.tsx'

@@ -96,8 +96,10 @@ public class ThorTopOverlay {
         params.setFitInsetsSides(0);
 
         /* Remote debugging so the page can be inspected from a host over the
-           DevTools protocol. Harmless in production (localhost only). */
-        WebView.setWebContentsDebuggingEnabled(true);
+           DevTools protocol. The static flag covers every WebView of the
+           process, this one included, so it is a development hook: off unless
+           the app is debuggable (DebugMode). */
+        WebView.setWebContentsDebuggingEnabled(DebugMode.enabled(context));
 
         windowManager.addView(webView, params);
         webView.requestFocus();

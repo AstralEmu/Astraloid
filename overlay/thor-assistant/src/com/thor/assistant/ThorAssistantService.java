@@ -12,12 +12,14 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.os.UserManager;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Display;
@@ -28,6 +30,10 @@ public class ThorAssistantService extends Service {
     private static final int    NOTIF_ID          = 1;
     /** Sent by ThorKeyService when the AYN button is pressed. */
     public static final String ACTION_AYN_BUTTON = "com.thor.assistant.AYN_BUTTON";
+
+    private static final String PREFS_NAME            = "thor_assistant";
+    /** Set once this app has added the key service to the accessibility list. */
+    private static final String PREF_KEY_ENABLED      = "key_service_enabled_by_app";
 
     private static final String ACTION_DEBUG =
         "com.thor.assistant.DEBUG_CMD";
@@ -77,14 +83,20 @@ public class ThorAssistantService extends Service {
             Log.w("ThorAssistantService", "cannot observe the task stack", e);
         }
 
-        dbgReceiver = new DebugReceiver(mappingEngine, overlay.getBridge());
-        // The debug receiver evaluates JavaScript and drives the overlays: restrict it
-        // to ADB shell (DUMP) so no third-party app can reach it. The app targets the
-        // current SDK, so the export state is mandatory for a non-system action
-        // (BroadcastController.registerReceiverWithFeatureTraced); EXPORTED keeps the
-        // shell reachable, the DUMP permission is the access control.
-        registerReceiver(dbgReceiver, new IntentFilter(ACTION_DEBUG),
-            android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
+        // The debug receiver evaluates JavaScript and drives the overlays, a
+        // second path into the bridge, so it is a development hook registered
+        // only when DebugMode is on (never in a release build).
+        if (DebugMode.enabled(this)) {
+            dbgReceiver = new DebugReceiver(mappingEngine, overlay.getBridge());
+            // Restrict it to ADB shell (DUMP) so no third-party app can reach
+            // it. The app targets the current SDK, so the export state is
+            // mandatory for a non-system action
+            // (BroadcastController.registerReceiverWithFeatureTraced); EXPORTED
+            // keeps the shell reachable, the DUMP permission is the access
+            // control.
+            registerReceiver(dbgReceiver, new IntentFilter(ACTION_DEBUG),
+                android.Manifest.permission.DUMP, null, Context.RECEIVER_EXPORTED);
+        }
 
         // Hide overlays while the screensaver is active so they don't occlude it.
         dreamReceiver = new DreamReceiver(overlay, topOverlay);
@@ -176,23 +188,44 @@ public class ThorAssistantService extends Service {
         }
     }
 
-    /** Enables the accessibility service that owns the AYN key. The button is a
-     *  regular key event (gpio-keys KEY_F24 mapped by Generic.kl); the
-     *  accessibility key filter is the only framework path that delivers it to an
-     *  app while another app holds the focused window. The list is rewritten at
-     *  boot so a user toggle cannot silently disable the hardware button. */
+    /** Adds the accessibility service that owns the AYN key when the user has no
+     *  say in it yet. The button is a regular key event (gpio-keys KEY_F24 mapped
+     *  by Generic.kl); the accessibility key filter is the only framework path
+     *  that delivers it to an app while another app holds the focused window.
+     *  The service is added on the first start that can write secure settings,
+     *  then a marker records it: the user removed it on purpose if it is absent
+     *  afterwards, and a boot-time repair would undo that choice. A list that
+     *  was already on before that start (an install upgraded from the old
+     *  module) records the same marker, so a later removal stays removed. */
     private void enableKeyService() {
         try {
+            // Secure settings live in credential-encrypted storage. Before the
+            // user unlocks the read comes back empty, so a write would replace
+            // the whole list with this one service and the marker would record
+            // an enable that never reached the store. The BOOT_COMPLETED start
+            // after the direct-boot one comes back here once it is readable.
+            if (!getSystemService(UserManager.class).isUserUnlocked()) return;
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            if (prefs.getBoolean(PREF_KEY_ENABLED, false)) return;
             String flat = new ComponentName(this, ThorKeyService.class).flattenToString();
             String enabled = Settings.Secure.getString(
                 getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             if (enabled == null) enabled = "";
+            boolean present = false;
             for (String item : enabled.split(":")) {
-                if (flat.equals(item)) return;
+                if (flat.equals(item)) {
+                    present = true;
+                    break;
+                }
             }
-            String next = enabled.isEmpty() ? flat : enabled + ":" + flat;
-            Settings.Secure.putString(getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next);
+            if (!present) {
+                String next = enabled.isEmpty() ? flat : enabled + ":" + flat;
+                Settings.Secure.putString(getContentResolver(),
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, next);
+            }
+            // On now, by this write or already before this start: an absent
+            // entry from here on is the user's choice, never a boot repair.
+            prefs.edit().putBoolean(PREF_KEY_ENABLED, true).apply();
         } catch (Exception e) {
             Log.w("ThorAssistantService", "cannot enable the AYN key service", e);
         }
