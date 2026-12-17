@@ -197,6 +197,30 @@ has "$top" 'e.getAxisValue(MotionEvent.AXIS_RX)' 'ThorTopOverlay'
 has "$top" 'e.getAxisValue(MotionEvent.AXIS_RY)' 'ThorTopOverlay'
 lacks "$top" 'MotionEvent.AXIS_Z)' 'ThorTopOverlay'
 lacks "$top" 'MotionEvent.AXIS_RZ)' 'ThorTopOverlay'
+
+# Development hooks follow the build: the DevTools socket and the ADB debug
+# receiver are off in a release build (tk-a1ba70, audit F4/F17). WebView.java
+# states that remote debugging "allows the state of any WebView in the app to
+# be inspected and modified by the user via adb ... a security liability and
+# should not be enabled in production builds"; the receiver is a second path
+# into the same bridge. DebugMode turns them on for a debuggable app (the eng
+# and userdebug builds set the flag) or on a deliberate ro.thor.assistant.debug.
+dbg=$app/src/com/thor/assistant/DebugMode.java
+[ -f "$dbg" ] || die 'DebugMode.java is missing'
+has "$dbg" 'ApplicationInfo.FLAG_DEBUGGABLE' 'DebugMode'
+has "$dbg" '"ro.thor.assistant.debug"' 'DebugMode'
+has "$dbg" 'SystemProperties.getBoolean(PROPERTY, false)' 'DebugMode'
+lacks "$top" 'setWebContentsDebuggingEnabled(true)' 'ThorTopOverlay (remote debugging is unconditional)'
+has "$top" 'WebView.setWebContentsDebuggingEnabled(DebugMode.enabled(context))' 'ThorTopOverlay (remote debugging follows DebugMode)'
+python3 - "$svc" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r'if \(DebugMode\.enabled\(this\)\) \{[^{}]*'
+              r'dbgReceiver = new DebugReceiver[^{}]*'
+              r'registerReceiver\(dbgReceiver, new IntentFilter\(ACTION_DEBUG\),[^{}]*'
+              r'Context\.RECEIVER_EXPORTED\);', src, re.S)
+assert m, 'the debug receiver is not registered inside the DebugMode guard'
+PY
 has "$app/ui/src/App.tsx" "type: 3, code:  4,  mode: 'n'" 'App.tsx'
 has "$app/ui/src/App.tsx" "type: 3, code:  4,  mode: 'p'" 'App.tsx'
 has "$app/ui/src/App.tsx" "type: 3, code:  3,  mode: 'n'" 'App.tsx'
