@@ -63,4 +63,16 @@ expect_failure "release on test key" "release build" \
     verify_signing release build/make/target/product/security/testkey
 expect_failure "test on private keys" "test build" verify_signing test vendor/lineage-priv/keys/testkey
 
+# The fingerprint makes the key set an input of the build (refresh_signing_stamp): the same
+# keys give the same value, a changed key changes it, and a test build never depends on it.
+[ "$(signing_fingerprint test "$tmp/absent")" = test ] || fail "a test build must not read the keys"
+make_keys "$tmp/fp1"
+cp -a "$tmp/fp1" "$tmp/fp2"
+[ "$(signing_fingerprint release "$tmp/fp1")" = "$(signing_fingerprint release "$tmp/fp1")" ] \
+    || fail "the fingerprint of the same keys changed"
+printf 'other private key\n' > "$tmp/fp2/releasekey.pk8"
+[ "$(signing_fingerprint release "$tmp/fp1")" != "$(signing_fingerprint release "$tmp/fp2")" ] \
+    || fail "the fingerprint ignores the key material"
+expect_failure "no keys directory" "no signing keys directory" signing_fingerprint release "$tmp/absent"
+
 echo "signing tests passed"

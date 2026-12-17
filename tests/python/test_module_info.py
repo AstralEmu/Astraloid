@@ -562,6 +562,19 @@ def test_main_disabled_module_installs_nothing(
     assert "INSTALL" not in out and "REQUIRED" not in out
 
 
+def test_main_signed(
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    module = script("module-info.py")
+    repo = build_repo(tmp_path)
+    write_file(
+        repo / "overlay/plain/Android.bp",
+        'android_app { name: "Plain" }\nandroid_app { name: "Signed", certificate: "platform" }\n',
+    )
+    assert module.main(["module-info.py", str(repo), "--signed"]) == 0
+    assert set(capsys.readouterr().out.splitlines()) == {"Signed"}
+
+
 def test_main_with_ui(
     script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -569,6 +582,37 @@ def test_main_with_ui(
     repo = build_repo(tmp_path)
     assert module.main(["module-info.py", str(repo), "--with-ui"]) == 0
     assert capsys.readouterr().out.splitlines() == ["Assistant"]
+
+
+def test_main_list_filters_are_independent(
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The two list filters select on different properties and must not hide each other:
+    # the fixture has a signed app and an app with a UI.
+    module = script("module-info.py")
+    repo = build_repo(tmp_path)
+    write_file(
+        repo / "overlay/plain/Android.bp",
+        'android_app { name: "Plain" }\nandroid_app { name: "Signed", certificate: "platform" }\n',
+    )
+    assert module.main(["module-info.py", str(repo), "--signed"]) == 0
+    assert set(capsys.readouterr().out.splitlines()) == {"Signed"}
+    assert module.main(["module-info.py", str(repo), "--with-ui"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["Assistant"]
+
+
+def test_main_with_ui_needs_the_ui_package(
+    script: Callable[[str], Any], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A module carries a UI when its directory holds ui/package.json: an empty ui
+    # directory is not enough, and a module that has one is listed.
+    module = script("module-info.py")
+    repo = build_repo(tmp_path)
+    write_file(repo / "overlay/plain/Android.bp", 'android_app { name: "Plain" }\n')
+    (repo / "overlay/plain/ui").mkdir(parents=True)
+    (repo / "overlay/plain/ui/package.json").write_text("{}\n", encoding="utf-8")
+    assert module.main(["module-info.py", str(repo), "--with-ui"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["Assistant", "Plain"]
 
 
 def test_entry_point(scripts_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

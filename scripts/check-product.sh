@@ -28,6 +28,37 @@ for module in $modules; do
 done
 (( checked > 0 )) || die "the overlay installs no file: nothing to check"
 
+# Signing: an overlay APK that Soong signs with a certificate of the build must carry the
+# certificate of the framework. A build tree reused with another key set installs the APK it
+# already had, and every signature-only permission of that app is denied at boot (Thor
+# Assistant, console 156ea02, 2026-12-17: "Access denied, requires:
+# android.permission.CONTROL_DISPLAY_BRIGHTNESS", crash loop at every start).
+apksigner=${APKSIGNER:-$out/../../../host/linux-x86/bin/apksigner}
+[ -x "$apksigner" ] || die "apksigner not found at $apksigner: set APKSIGNER"
+certificate_of() { # <apk>: SHA-256 of its signing certificate
+    "$apksigner" verify --print-certs "$1" 2>/dev/null \
+        | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u
+}
+framework_apk=$out/system/framework/framework-res.apk
+[ -f "$framework_apk" ] || die "the build produced no system/framework/framework-res.apk"
+framework_certificate=$(certificate_of "$framework_apk")
+[ -n "$framework_certificate" ] \
+    || die "cannot read the signing certificate of system/framework/framework-res.apk"
+signed_apks=0
+for module in $(python3 "$info" "$repo_dir" --signed); do
+    found=0
+    while IFS=$'\t' read -r key _ path; do
+        [ "$key" = INSTALL ] || continue
+        case $path in *.apk) ;; *) continue ;; esac
+        found=$((found + 1))
+        got=$(certificate_of "$out$path")
+        [ "$got" = "$framework_certificate" ] \
+            || die "$module: $path is signed with ${got:-no certificate}, not with the framework certificate $framework_certificate (a build tree reused with another key set keeps the old APK: drop out/soong/.intermediates/vendor/extra and rebuild)"
+        signed_apks=$((signed_apks + 1))
+    done <<< "$(python3 "$info" "$repo_dir" "$module")"
+    (( found > 0 )) || die "$module carries a certificate of the build but installs no APK"
+done
+
 # Branding: the installed animation is a copy of the artwork, not the upstream one.
 source_zip=$repo_dir/overlay/branding/bootanimation.zip
 built_zip=$out/product/media/bootanimation.zip
@@ -89,3 +120,4 @@ grep -q 'ro\.astraloid\.version' "$out/product/etc/build.prop" \
     || die "ro.astraloid.version is missing from product/etc/build.prop: the overlay product fragment was not inherited"
 
 printf 'image: %d overlay files present, Astraloid boot animation and recovery in place\n' "$checked"
+printf 'image: %d overlay APKs carry the framework certificate\n' "$signed_apks"
