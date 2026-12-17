@@ -132,24 +132,42 @@ if command -v systemd-inhibit >/dev/null && systemd-inhibit --what=sleep:idle tr
     awake=(systemd-inhibit --what=sleep:idle --who=astraloid "--why=ROM ${step} running")
 fi
 
-exec "${awake[@]}" "$engine" run --rm --init --name "$container" "${user_args[@]}" "${proxy_args[@]}" \
-    --security-opt label=disable \
-    --cpus "$cpus" --cpu-shares 256 "${memory_args[@]}" \
-    -v "$repo_dir:/astraloid:ro" \
-    "${docs_args[@]}" "${pin_args[@]}" "${token_args[@]}" "${signing[@]}" \
-    -v "$ASTRALOID_HOME/tree:/tree" \
-    -v "$ASTRALOID_HOME/home:/home/build" \
-    -e HOME=/home/build -e USER=build \
-    -e ASTRALOID_VERSION="$version" \
-    -e ASTRALOID_RELEASE_VERSION="${ASTRALOID_RELEASE_VERSION:-}" \
-    -e ASTRALOID_BRANCH="${ASTRALOID_BRANCH:-lineage-24.0}" \
-    -e ASTRALOID_DEVICE="$(default_device)" \
-    -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}" \
-    -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-4}" \
-    -v "$ccache_host:/ccache" -e CCACHE_DIR=/ccache \
-    -e ASTRALOID_CCACHE_GIB="$ccache_gib" \
-    -e ASTRALOID_SYNC_ATTEMPTS="${ASTRALOID_SYNC_ATTEMPTS:-8}" \
-    -e ASTRALOID_SYNC_RETRY_DELAY="${ASTRALOID_SYNC_RETRY_DELAY:-60}" \
-    -e ASTRALOID_JOBS="${ASTRALOID_JOBS:-}" \
-    -e ASTRALOID_CPUS="$cpus" \
-    "$image" /astraloid/scripts/in-container.sh "$step" "${extra[@]}"
+# The dependency build (npm ci, vite and its plugins) runs in a prepare container
+# that mounts neither the signing keys nor a writable ccache. The compile container
+# then runs m with both. This split removes the keys and the writable cache from the
+# container that runs dependency code (tk-65d43f).
+common_args=(--rm --init --name "$container" "${user_args[@]}" "${proxy_args[@]}"
+    --security-opt label=disable
+    --cpus "$cpus" --cpu-shares 256 "${memory_args[@]}"
+    -v "$repo_dir:/astraloid:ro"
+    "${docs_args[@]}"
+    -v "$ASTRALOID_HOME/tree:/tree"
+    -v "$ASTRALOID_HOME/home:/home/build"
+    -e HOME=/home/build -e USER=build
+    -e ASTRALOID_VERSION="$version"
+    -e ASTRALOID_RELEASE_VERSION="${ASTRALOID_RELEASE_VERSION:-}"
+    -e ASTRALOID_BRANCH="${ASTRALOID_BRANCH:-lineage-24.0}"
+    -e ASTRALOID_DEVICE="$(default_device)"
+    -e ASTRALOID_VARIANT="${ASTRALOID_VARIANT:-userdebug}"
+    -e ASTRALOID_SYNC_JOBS="${ASTRALOID_SYNC_JOBS:-4}"
+    -e ASTRALOID_SYNC_ATTEMPTS="${ASTRALOID_SYNC_ATTEMPTS:-8}"
+    -e ASTRALOID_SYNC_RETRY_DELAY="${ASTRALOID_SYNC_RETRY_DELAY:-60}"
+    -e ASTRALOID_JOBS="${ASTRALOID_JOBS:-}"
+    -e ASTRALOID_CPUS="$cpus")
+# The app resolver runs with m (it needs the target ABI after breakfast): its pin and
+# GitHub token only reach the compile container, never the npm one.
+compile_args=("${signing[@]}" "${pin_args[@]}" "${token_args[@]}"
+    -v "$ccache_host:/ccache" -e CCACHE_DIR=/ccache
+    -e ASTRALOID_CCACHE_GIB="$ccache_gib")
+
+run_phase() { # <phase: prepare|compile>
+    local -a phase_args=()
+    [ "$1" = compile ] && phase_args=("${compile_args[@]}")
+    "${awake[@]}" "$engine" run "${common_args[@]}" "${phase_args[@]}" \
+        "$image" /astraloid/scripts/in-container.sh "$1" "$step" "${extra[@]}"
+}
+
+run_phase prepare
+if [ "$step" != sync ]; then
+    run_phase compile
+fi
