@@ -174,5 +174,26 @@ grep -q '^image: 1 overlay APKs carry the framework certificate' <<< "$("$check"
     || die "the check does not verify the certificate of a signed overlay APK"
 printf 'signed with another key set\n' > "$built/system/app/Signed/Signed.apk"
 expect_failure "foreign signing key" "not with the framework certificate" "$check" "$built" "$fixture"
+cp "$built/system/framework/framework-res.apk" "$built/system/app/Signed/Signed.apk"
+
+# apksigner is a script that runs `java` from PATH, and the check runs on the runner, outside the
+# build container: the JDK of the tree must be the one it finds.
+deep=$tmp/synced/out/target/product/device
+jdk=$tmp/synced/prebuilts/jdk/jdk21/linux-x86/bin
+mkdir -p "${deep%/*}" "$jdk"
+cp -R "$built" "$deep"
+printf '#!/bin/sh\n' > "$jdk/java"
+chmod +x "$jdk/java"
+cat > "$tmp/apksigner-java" <<'SH'
+#!/bin/sh
+case $(command -v java) in
+    */prebuilts/jdk/*) ;;
+    *) echo 'java: not the JDK of the tree' >&2; exit 127 ;;
+esac
+printf 'V3.0 Signer: certificate SHA-256 digest: %s\n' "$(sha256sum "$3" | cut -d' ' -f1)"
+SH
+chmod +x "$tmp/apksigner-java"
+APKSIGNER=$tmp/apksigner-java "$check" "$deep" "$fixture" >/dev/null \
+    || die "the certificate check does not run apksigner with the JDK of the tree"
 
 echo "image tests passed"
