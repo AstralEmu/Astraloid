@@ -60,6 +60,19 @@ cmp "$dev/sda" "$tmp/out/gpt/sda.img"
 [ ! -e "$tmp/out/partitions/sda.img" ] || die "a whole disk was copied"
 (cd "$tmp/out" && sha256sum --check --strict --quiet SHA256SUMS)
 
+# The copy holds serial numbers and calibrations: nothing is readable by others, whatever the caller's umask.
+(
+    umask 022
+    "$backup" "$tmp/priv/nested/out" > /dev/null
+)
+for path in "$tmp/priv/nested/out" "$tmp/priv/nested/out/partitions" "$tmp/priv/nested/out/gpt"; do
+    [ "$(stat -c %a "$path")" = 700 ] || die "$path is not mode 700"
+done
+for path in "$tmp/priv/nested/out/getprop.txt" "$tmp/priv/nested/out/SHA256SUMS" \
+    "$tmp/priv/nested/out/partitions/persist.img" "$tmp/priv/nested/out/gpt/sda.img"; do
+    [ "$(stat -c %a "$path")" = 600 ] || die "$path is not mode 600"
+done
+
 expect_failure "non-empty output" "is not empty" "$backup" "$tmp/out"
 expect_failure "no device" "no adb device" env FAKE_STATE=offline "$backup" "$tmp/o2"
 expect_failure "not root" "adb is not root" env FAKE_UID=2000 "$backup" "$tmp/o3"
