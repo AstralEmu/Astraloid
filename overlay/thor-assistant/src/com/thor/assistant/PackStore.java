@@ -36,6 +36,8 @@ final class PackStore {
     private static final String APPLIED = "applied.tsv";
     private static final String SEEN = "seen.tsv";
     private static final String BASE = "base";
+    /** Size limit of one pack entry; here because the pack writer compiles this class alone. */
+    static final long MAX_ENTRY = 4L << 20;
 
     static final class Invalid extends Exception {
         private static final long serialVersionUID = 1L;
@@ -87,7 +89,7 @@ final class PackStore {
      * resolve() canonicalises the parent, but the last component could still be
      * a symlink naming a file outside the shared storage, so a symlink is
      * refused instead of followed. The size is bounded like a pack entry: the
-     * archive reader never hands the store more than PackArchive.MAX_ENTRY, so
+     * archive reader never hands the store more than MAX_ENTRY, so
      * a file past it grew behind the store and is refused instead of loaded
      * whole into memory (tk-3c6cea).
      */
@@ -102,9 +104,9 @@ final class PackStore {
         if (attributes.isSymbolicLink()) {
             throw new IOException("refusing to follow a symlink: " + target);
         }
-        if (attributes.size() > PackArchive.MAX_ENTRY) {
+        if (attributes.size() > MAX_ENTRY) {
             throw new IOException("refusing to read " + target + ": " + attributes.size()
-                + " bytes, more than a pack entry (" + PackArchive.MAX_ENTRY + ")");
+                + " bytes, more than a pack entry (" + MAX_ENTRY + ")");
         }
         // NOFOLLOW on the open itself closes the race with the check above: the
         // descriptor read is the one that was checked, not a replaced path.
@@ -114,7 +116,7 @@ final class PackStore {
             int n;
             while ((n = in.read(buffer)) != -1) {
                 out.write(buffer, 0, n);
-                if (out.size() > PackArchive.MAX_ENTRY) {
+                if (out.size() > MAX_ENTRY) {
                     throw new IOException("refusing to read " + target + ": it grew past a pack entry");
                 }
             }
