@@ -258,11 +258,9 @@ grep -q 'no open pull request for' "$tk_workflow" || die "a missing pull request
 grep -q 'merge of #' "$tk_workflow" || die "a refused merge would pass silently"
 grep -q 'git/refs/heads/' "$tk_workflow" || die "the merged branch is never deleted (token pushes start no cleanup run)"
 
-# No checkout may leave the token in .git/config (tk-24b128).
-# cleanup.yml is the one exception: it runs on pushes to flow only (trusted code) and
-# needs the persisted credential for "git push --delete".
+# No checkout may leave the token in .git/config, where the tests of a branch could read it
+# (tk-24b128); cleanup.yml authenticates its deletions with an environment header instead.
 for wf in "$root"/.github/workflows/*.yml; do
-    [[ $wf == */cleanup.yml ]] && continue
     awk -v f="$wf" '
         function end_step() { if (inco && !ok) { print f ": checkout at line " ln " lacks persist-credentials: false"; bad=1 } inco=0 }
         /^[[:space:]]*- / { end_step() }
