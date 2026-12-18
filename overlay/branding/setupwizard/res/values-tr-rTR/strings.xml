@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="setup_services">Astraloid \u00f6zellikleri</string>
+    <string name="update_recovery_title">Astraloid kurtarma modunu g\u00fcncelle</string>
+    <string name="update_recovery_description">Her g\u00fcncellemeden sonraki ilk a\u00e7\u0131l\u0131\u015fta Astraloid kurtarma modunu g\u00fcnceller.</string>
+    <string name="update_recovery_setting">Astraloid kurtarma modunu i\u015fletim sistemiyle birlikte g\u00fcncelle</string>
+    <string name="services_pp_explanation">Bu hizmetler, cihaz\u0131n\u0131z\u0131n yeteneklerini geni\u015fletmek i\u00e7in sizin ad\u0131n\u0131za \u00e7al\u0131\u015f\u0131r. Veriler LineageOS gizlilik politikas\u0131na uygun olarak kullan\u0131l\u0131r.</string>
+    <string name="services_help_improve_cm">LineageOS\'u iyile\u015ftirmeye yard\u0131mc\u0131 olun</string>
+    <string name="services_metrics_label">LineageOS\'a te\u015fhis ve kullan\u0131m verilerini otomatik olarak g\u00f6ndererek %1$s. Bu bilgiler kimli\u011finizi belirlemek i\u00e7in kullan\u0131lamaz; pil \u00f6mr\u00fc, uygulama performans\u0131 ve yeni LineageOS \u00f6zellikleri gibi konularda \u00e7al\u0131\u015fan ekiplere yard\u0131mc\u0131 olur.</string>
+</resources>

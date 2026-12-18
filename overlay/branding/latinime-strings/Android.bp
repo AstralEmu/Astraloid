@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: MPL-2.0
+// Static overlay carrying the translations of the strings a build-time patch adds to
+// com.android.inputmethod.latin: the patch holds the English source only.
+
+runtime_resource_overlay {
+    name: "AstraloidLatinImeStringsOverlay",
+    product_specific: true,
+}

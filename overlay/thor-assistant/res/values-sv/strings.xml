@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="thor_key_service_description">Tar emot AYN-knappen och skickar den vidare till Thor Assistant. Inga andra tangenter observeras.</string>
+    <string name="waiting_ayn_button">V\u00e4ntar p\u00e5 AYN-knappen\u2026</string>
+    <string name="input_control_label">Indatastyrning f\u00f6r Thor Assistant</string>
+    <string name="hardware_nodes_label">Astraloid-maskinvarunoder</string>
+</resources>

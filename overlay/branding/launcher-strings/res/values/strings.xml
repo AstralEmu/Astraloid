@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <string name="move_to_top_screen">Move to top screen</string>
+    <string name="move_to_bottom_screen">Move to bottom screen</string>
+    <string name="launch_on_top_screen">Top screen</string>
+    <string name="launch_on_bottom_screen">Bottom screen</string>
+</resources>

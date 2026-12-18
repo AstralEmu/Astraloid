@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="setup_services">Funzionalit\u00e2ts di Astraloid</string>
+    <string name="update_recovery_title">Inzorne il recovery di Astraloid</string>
+    <string name="update_recovery_description">Al inzorne il recovery di Astraloid al prin inviament dopo ogni inzornament.</string>
+    <string name="update_recovery_setting">Inzorne il recovery di Astraloid insieme cul sisteme</string>
+    <string name="services_pp_explanation">Chescj servizis a lavorin par te par slargj\u00e2 lis capacit\u00e2ts dal to disposit\u00eef. I d\u00e2ts a vignaran dopr\u00e2ts da\u00fbr de politiche di riservatece di LineageOS.</string>
+    <string name="services_help_improve_cm">Jude a mior\u00e2 LineageOS</string>
+    <string name="services_metrics_label">%1$s inviant in automatic a LineageOS d\u00e2ts di diagnostiche e di \u00fbs. Chestis informazions no puedin jessi dopradis par identific\u00e2ti e a judin i grups che a lavorin su robis come la durade de batarie, lis prestazions des aplicazions e lis gnovis funzions di LineageOS.</string>
+</resources>

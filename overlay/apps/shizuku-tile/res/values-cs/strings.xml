@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="tile_summary">Ud\u011blit aplikac\u00edm p\u0159\u00edstup na \u00farovni ADB</string>
+    <string name="manager_missing">Aplikace Shizuku nen\u00ed nainstalov\u00e1na.</string>
+</resources>

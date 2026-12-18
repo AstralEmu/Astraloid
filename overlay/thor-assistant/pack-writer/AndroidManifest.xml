@@ -11,7 +11,7 @@
         android:name="com.astraloid.permission.PACK_WRITE"
         android:protectionLevel="signature" />
 
-    <application android:label="Astraloid pack writer" android:allowBackup="false">
+    <application android:label="@string/pack_writer_label" android:allowBackup="false">
         <provider
             android:name="com.thor.assistant.PackWriterProvider"
             android:authorities="com.astraloid.packwriter"

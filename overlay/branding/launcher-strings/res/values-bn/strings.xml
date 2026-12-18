@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="move_to_top_screen">\u0989\u09aa\u09b0\u09c7\u09b0 \u09b8\u09cd\u0995\u09cd\u09b0\u09bf\u09a8\u09c7 \u09b8\u09b0\u09be\u09a8</string>
+    <string name="move_to_bottom_screen">\u09a8\u09bf\u099a\u09c7\u09b0 \u09b8\u09cd\u0995\u09cd\u09b0\u09bf\u09a8\u09c7 \u09b8\u09b0\u09be\u09a8</string>
+    <string name="launch_on_top_screen">\u0989\u09aa\u09b0\u09c7\u09b0 \u09b8\u09cd\u0995\u09cd\u09b0\u09bf\u09a8</string>
+    <string name="launch_on_bottom_screen">\u09a8\u09bf\u099a\u09c7\u09b0 \u09b8\u09cd\u0995\u09cd\u09b0\u09bf\u09a8</string>
+</resources>

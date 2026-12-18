@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="thor_key_service_description">Recebe o bot\u00e3o AYN e o encaminha ao Thor Assistant. Nenhuma outra tecla \u00e9 observada.</string>
+    <string name="waiting_ayn_button">A aguardar o bot\u00e3o AYN\u2026</string>
+    <string name="input_control_label">Controlo de entrada do Thor Assistant</string>
+    <string name="hardware_nodes_label">N\u00f3s de hardware do Astraloid</string>
+</resources>

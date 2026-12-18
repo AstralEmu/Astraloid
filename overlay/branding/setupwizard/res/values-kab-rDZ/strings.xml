@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="setup_services">Timahilin n Astraloid</string>
+    <string name="update_recovery_title">Leqqem askar n tririt n Astraloid</string>
+    <string name="update_recovery_description">Ad ileqqem askar n tririt n Astraloid deg usenker amezwaru seld yal aleqqem.</string>
+    <string name="update_recovery_setting">Leqqem askar n tririt n Astraloid akked unagraw</string>
+    <string name="services_pp_explanation">Ime\u1e93la-a xeddmen fell-ak akken ad snernin tizemmar n yibenk-ik. Isefka ad ttwasqedcen almend n tsertit n tba\u1e0dnit n LineageOS.</string>
+    <string name="services_help_improve_cm">\u0190iwen deg usnerni n LineageOS</string>
+    <string name="services_metrics_label">%1$s s tuzna tawurmant n yisefka n u\u025beyyen d useqdec \u0263er LineageOS. Tal\u0263ut-a ur tezmir ara ad tettwaseqdec akken ad k-id-te\u025bqel, tett\u025bawan agraw ixeddmen \u0263ef tudert n u\u1e93edday, tamellit n yisnasen d tmahilin timaynutin n LineageOS.</string>
+</resources>

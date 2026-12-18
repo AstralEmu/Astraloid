@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="lineageos_system_label">H\u1ec7 th\u1ed1ng Astraloid</string>
+    <string name="lineage_api_level">C\u1ea5p API Astraloid</string>
+    <string name="lineage_updates">B\u1ea3n c\u1eadp nh\u1eadt Astraloid</string>
+    <string name="lineage_version">Phi\u00ean b\u1ea3n Astraloid</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="setup_services">Astraloid funkcie</string>
+    <string name="update_recovery_title">Aktualizova\u0165 re\u017eim obnovenia Astraloid</string>
+    <string name="update_recovery_description">Aktualizuje re\u017eim obnovenia Astraloid pri prvom spusten\u00ed po ka\u017edej aktualiz\u00e1cii.</string>
+    <string name="update_recovery_setting">Aktualizova\u0165 re\u017eim obnovenia Astraloid spolu s opera\u010dn\u00fdm syst\u00e9mom</string>
+    <string name="services_pp_explanation">Tieto slu\u017eby pracuj\u00fa pre v\u00e1s a roz\u0161iruj\u00fa mo\u017enosti v\u00e1\u0161ho zariadenia. \u00dadaje sa bud\u00fa pou\u017e\u00edva\u0165 v s\u00falade s pravidlami ochrany s\u00fakromia LineageOS.</string>
+    <string name="services_help_improve_cm">Pom\u00f4\u017ete zlep\u0161ova\u0165 LineageOS</string>
+    <string name="services_metrics_label">%1$s automatick\u00fdm odosielan\u00edm diagnostick\u00fdch \u00fadajov a \u00fadajov o pou\u017e\u00edvan\u00ed do LineageOS. Tieto inform\u00e1cie nemo\u017eno pou\u017ei\u0165 na va\u0161u identifik\u00e1ciu a pom\u00e1haj\u00fa t\u00edmom, ktor\u00e9 pracuj\u00fa napr\u00edklad na v\u00fddr\u017ei bat\u00e9rie, v\u00fdkone aplik\u00e1ci\u00ed a nov\u00fdch funkci\u00e1ch LineageOS.</string>
+</resources>

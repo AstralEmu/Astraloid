@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="thor_key_service_description">Merr butonin AYN dhe ia p\u00ebrcjell Thor Assistant. Asnj\u00eb tast tjet\u00ebr nuk v\u00ebzhgohet.</string>
+    <string name="waiting_ayn_button">N\u00eb pritje t\u00eb butonit AYN\u2026</string>
+    <string name="input_control_label">Kontrolli i hyrjes p\u00ebr Thor Assistant</string>
+    <string name="hardware_nodes_label">Nyjet e harduerit t\u00eb Astraloid</string>
+</resources>

@@ -322,8 +322,8 @@ lacks "$app/ui/src/App.tsx" 'setActiveLayout(pkg, slot)' 'App.tsx (picking a pro
 has "$app/ui/src/App.tsx" 'bridge()?.getActiveLayout(pkg)' 'App.tsx (the editor opens on the validated profile)'
 has "$app/ui/src/App.tsx" 'bridge()?.renameProfile(pkg, currentSlot' 'App.tsx (rename)'
 has "$app/ui/src/App.tsx" 'bridge()?.deleteProfile(pkg, currentSlot)' 'App.tsx (delete)'
-has "$app/ui/src/App.tsx" 'aria-label="Rename profile"' 'App.tsx (icon-only rename)'
-has "$app/ui/src/App.tsx" "'Confirm delete' : 'Delete profile'" 'App.tsx (icon-only delete)'
+has "$app/ui/src/App.tsx" "aria-label={t('ui.renameProfile')}" 'App.tsx (icon-only rename)'
+has "$app/ui/src/App.tsx" "aria-label={deleteArmed ? t('ui.confirmDelete') : t('ui.deleteProfile')}" 'App.tsx (icon-only delete)'
 has "$js" 'public boolean setActiveLayout(String pkg, String slot)' 'ThorJsBridge'
 has "$js" 'public String getActiveLayout(String pkg)' 'ThorJsBridge'
 has "$js" 'public boolean renameProfile(String pkg, String from, String to)' 'ThorJsBridge'
@@ -370,12 +370,16 @@ done
 # the app implements.
 ui=$app/ui/src/App.tsx
 src=$app/src/com/thor/assistant
-for title in 'Controller Style' 'Trigger Mode' 'FPS' 'Display Mode' 'Volume' \
-    'Brightness' 'Focus Lock' 'Ambient Light' 'Button Mode' 'Theme'; do
-    grep -Eq ">$title<|^ *$title$" "$ui" || die "module UI section is missing: $title"
+# Every visible title and slider label is a translated string (tk-fe6926): the
+# English text lives in i18n.ts only, and acronyms such as FPS or GPU read the
+# same in every language, so they stay literals.
+for key in ui.controllerStyle ui.triggerMode ui.displayMode ui.volume \
+    ui.brightness ui.focusLock ui.ambientLight ui.buttonMode ui.theme; do
+    has "$ui" "t('$key')" 'App.tsx (module UI)'
 done
-for label in 'label="Both" value={vBoth}' 'label="Top" value={vTop}' \
-    'label="Bottom" value={vBot}' "label: 'GPU'"; do
+has "$ui" '<SectionTitle>FPS</SectionTitle>' 'App.tsx (module UI)'
+for label in "label={t('ui.both')} value={vBoth}" "label={t('ui.top')} value={vTop}" \
+    "label={t('ui.bottom')} value={vBot}" "label: 'GPU'"; do
     has "$ui" "$label" 'App.tsx (module UI)'
 done
 lacks "$ui" 'setFanMode' 'App.tsx (the module UI has no fan control)'
@@ -644,8 +648,10 @@ has "$app/ui/src/index.css" '--color-pack-add: var(--pack-add);' 'index.css (the
 has "$app/ui/src/index.css" '--color-pack-del: var(--pack-del);' 'index.css (theme token)'
 has "$i18n" "'pack.applyAll':" 'i18n (English key)'
 has "$i18n" "'pack.file.large':" 'i18n (too-large outcome)'
-# The packs UI is English only: no French dictionary, no language switch, no
-# accented character and no French word in a string of the packs UI.
+# The English source stays plain English: the translations are generated data in
+# ui/src/lib/locales/<tag>.json, one file per Android locale, checked by
+# tests/i18n/test.sh. No language switch, no accented character, no French word
+# in the source.
 lacks "$i18n" 'french' 'i18n (no French dictionary)'
 lacks "$i18n" 'getLanguage' 'i18n (no language switch)'
 lacks "$js" 'getLanguage' 'ThorJsBridge (no language switch)'
@@ -735,7 +741,7 @@ has "$js" 'gpu_busy_percentage' 'ThorJsBridge (L14)'
 has "$js" 'gpuclk' 'ThorJsBridge (L14)'
 has "$js" 'public int getFanMode()' 'ThorJsBridge (L14)'
 lacks "$js" 'setFanMode' 'ThorJsBridge (L14)'
-has "$app/ui/src/App.tsx" "label: 'Fan'" 'App.tsx (L14)'
+has "$app/ui/src/App.tsx" "label: t('ui.fan')" 'App.tsx (L14)'
 
 # SELinux: a dedicated app domain, canonical-path labels for backlight and fan,
 # and the one-shot helper that hands the root-owned pwm1 attribute to system.
@@ -1029,6 +1035,9 @@ import { createServer } from 'vite'
 
 // usePalette reads the theme class and the bridge at render time.
 globalThis.document = { documentElement: { classList: { contains: () => true } } }
+// i18n.ts picks the dictionary from navigator.language at load time: pin the
+// English source so these assertions do not depend on the language of the host.
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' }, configurable: true })
 const packs = [
   { id: '', repo: '', version: '', tag: '', state: 'error', linked: false, label: '', icon: '', error: 'mirror not found', files: 0, changes: 0 },
   { id: 'com.example.app', repo: '', version: '1', tag: 'v1', state: 'idle', linked: false, label: 'Example', icon: '', error: '', files: 1, changes: 0 },
@@ -1045,14 +1054,18 @@ const server = await createServer({ server: { middlewareMode: true, ws: false },
 try {
   const { default: ConfigPacksView } = await server.ssrLoadModule('/src/components/config-packs.tsx')
   const html = renderToStaticMarkup(createElement(ConfigPacksView))
+  // The message is translated (tk-fe6926): compare with the dictionary, never an English literal.
+  const { t } = await server.ssrLoadModule('/src/lib/i18n.ts')
+  const empty = '>' + t('pack.none') + '<'
   assert.match(html, /mirror not found/, 'the error is shown on its own row')
   const tiles = html.match(/class="flex size-\d+ /g) ?? []
   assert.equal(tiles.length, 1, 'only a row that names an app gets an icon tile')
-  assert.doesNotMatch(html, /No compatible app/, 'the empty message is shown beside a compatible app')
+  assert.ok(!html.includes(empty), 'the empty message is shown beside a compatible app')
   // No compatible app (owner, 2026-12-16): a centred message and no row at all.
   packs.splice(1)
   const none = renderToStaticMarkup(createElement(ConfigPacksView))
-  assert.match(none, /items-center justify-center[^"]*">No compatible app on this device</)
+  assert.ok(none.includes('items-center justify-center') && none.includes(empty),
+    'the empty state does not show the translated message')
   assert.doesNotMatch(none, /mirror not found/, 'an app-less row is drawn on the empty tab')
 } finally {
   await server.close()

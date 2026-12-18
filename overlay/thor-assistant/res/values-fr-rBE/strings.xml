@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="thor_key_service_description">Re\u00e7oit le bouton AYN et le transmet \u00e0 Thor Assistant. Aucune autre touche n\'est observ\u00e9e.</string>
+    <string name="waiting_ayn_button">En attente du bouton AYN\u2026</string>
+    <string name="input_control_label">Contr\u00f4le des entr\u00e9es Thor Assistant</string>
+    <string name="hardware_nodes_label">N\u0153uds mat\u00e9riels Astraloid</string>
+</resources>

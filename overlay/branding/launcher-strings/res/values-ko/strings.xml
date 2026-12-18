@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="move_to_top_screen">\uc704 \ud654\uba74\uc73c\ub85c \uc774\ub3d9</string>
+    <string name="move_to_bottom_screen">\uc544\ub798 \ud654\uba74\uc73c\ub85c \uc774\ub3d9</string>
+    <string name="launch_on_top_screen">\uc704 \ud654\uba74</string>
+    <string name="launch_on_bottom_screen">\uc544\ub798 \ud654\uba74</string>
+</resources>

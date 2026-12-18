@@ -10,4 +10,6 @@ PRODUCT_PACKAGES += \
     AstraloidPartsOverlay \
     AstraloidSetupWizardOverlay \
     AstraloidWallpaperOverlay \
-    AstraloidUpdaterOverlay
+    AstraloidUpdaterOverlay \
+    AstraloidLauncherStringsOverlay \
+    AstraloidLatinImeStringsOverlay

@@ -42,13 +42,13 @@ public class EqService extends Service {
     private void startForegroundMinimal() {
         NotificationManager nm = getSystemService(NotificationManager.class);
         NotificationChannel ch = new NotificationChannel(
-                CHANNEL_ID, "EQ", NotificationManager.IMPORTANCE_MIN);
+                CHANNEL_ID, getString(R.string.notif_title), NotificationManager.IMPORTANCE_MIN);
         ch.setShowBadge(false);
         ch.setSound(null, null);
         nm.createNotificationChannel(ch);
         Notification n = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_media_play)
-                .setContentTitle("EQ")
+                .setContentTitle(getString(R.string.notif_title))
                 .setOngoing(false)
                 .build();
         startForeground(1, n);
