@@ -218,4 +218,26 @@ chmod +x "$tmp/apksigner-broken"
 expect_failure "apksigner reports its failure" "apksigner cannot read" \
     env APKSIGNER="$tmp/apksigner-broken" "$check" "$built" "$fixture"
 
+# The check runs in the build container: the runner host has no usable java (run 50193126592:
+# "libjli.so: cannot open shared object file"). No signing key is mounted and nothing is built.
+cat > "$tmp/engine" <<'SH'
+#!/bin/sh
+case $1 in
+    --version) echo 'podman version 0' ;;
+    run) printf '%s\n' "$*" >> "$ENGINE_LOG" ;;
+esac
+SH
+chmod +x "$tmp/engine"
+mkdir -p "$tmp/nokeys"
+HOME="$tmp/nokeys" ENGINE_LOG="$tmp/engine.log" CONTAINER_ENGINE="$tmp/engine" \
+    ASTRALOID_HOME="$tmp/check-home" ASTRALOID_MIN_DISK_GIB=0 "$root/astraloid" check >/dev/null \
+    || die "./astraloid check failed without signing keys"
+[ "$(wc -l < "$tmp/engine.log")" = 1 ] || die "check must run exactly one container"
+grep -q '/astraloid/scripts/in-container.sh check check$' "$tmp/engine.log" \
+    || die "check does not run the check phase in the container"
+if grep -Eq 'lineage-priv|CCACHE_DIR' "$tmp/engine.log"; then die "check mounts the keys or the cache"; fi
+grep -Fq 'check:check) do_check ;;' "$root/scripts/in-container.sh" || die "in-container.sh has no check phase"
+grep -Fq './astraloid check' "$root/.github/workflows/build.yml" \
+    || die "the workflow checks the image outside the build container"
+
 echo "image tests passed"
