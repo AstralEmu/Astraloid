@@ -284,8 +284,12 @@ export default function ConfigPacksView() {
                   ))}
                 <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
                 {pack.error && (
-                  <span className="max-w-[40%] truncate text-base text-destructive" role="alert">
-                    {pack.error}
+                  <span
+                    className="shrink-0 text-base text-destructive"
+                    role="alert"
+                    title={pack.error}
+                  >
+                    {t('pack.error')}
                   </span>
                 )}
                 {pack.state === 'pending' && (

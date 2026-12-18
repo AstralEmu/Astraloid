@@ -1203,7 +1203,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                       selectSlot(name)
                     }}
                   >
-                    + new slot
+                    + {t('ui.newSlot')}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1285,7 +1285,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   <label
                     htmlFor={activeTab === 'remap' ? 'norm-dpad-remap' : 'norm-dpad'}
                     className="text-sm text-muted-foreground cursor-pointer select-none shrink-0"
-                    title={t('ui.diagonalTitle')}
                   >
                     {t('ui.diagonalNorm')}
                   </label>
@@ -1573,7 +1572,7 @@ function SliderRow({
 }) {
   return (
     <div className="flex items-center gap-1">
-      <span className="text-sm font-mono text-foreground w-16 shrink-0">{label}</span>
+      <span className="text-sm font-mono text-foreground w-20 shrink-0">{label}</span>
       <Slider
         value={value}
         onValueChange={(v) => onChange(Array.isArray(v) ? [...v] : [v])}

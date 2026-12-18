@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">AYN \ubc84\ud2bc\uc744 \ubc1b\uc544 Thor Assistant\ub85c \uc804\ub2ec\ud569\ub2c8\ub2e4. \ub2e4\ub978 \ud0a4\ub294 \uac10\uc2dc\ud558\uc9c0 \uc54a\uc2b5\ub2c8\ub2e4.</string>
-    <string name="waiting_ayn_button">AYN \ubc84\ud2bc \ub300\uae30 \uc911\u2026</string>
-    <string name="input_control_label">Thor Assistant \uc785\ub825 \uc81c\uc5b4</string>
-    <string name="hardware_nodes_label">Astraloid \ud558\ub4dc\uc6e8\uc5b4 \ub178\ub4dc</string>
+    <string name="thor_key_service_description">AYN \ubc84\ud2bc \uc911\uacc4</string>
+    <string name="waiting_ayn_button">AYN \ubc84\ud2bc\u2026</string>
+    <string name="input_control_label">Thor \uc785\ub825</string>
+    <string name="hardware_nodes_label">Thor \ud558\ub4dc\uc6e8\uc5b4</string>
 </resources>

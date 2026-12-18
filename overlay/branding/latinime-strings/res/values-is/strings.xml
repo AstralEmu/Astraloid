@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Festa lyklabor\u00f0 \u00e1 ne\u00f0ri skj\u00e1</string>
-    <string name="spoken_description_unpin_keyboard">Losa lyklabor\u00f0 af ne\u00f0ri skj\u00e1</string>
+    <string name="spoken_description_pin_keyboard">Festa \u00e1 ne\u00f0ri skj\u00e1</string>
+    <string name="spoken_description_unpin_keyboard">Losa af ne\u00f0ri skj\u00e1</string>
 </resources>

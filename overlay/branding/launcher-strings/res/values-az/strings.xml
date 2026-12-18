@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Yuxar\u0131 ekrana k\u00f6\u00e7\u00fcr</string>
-    <string name="move_to_bottom_screen">A\u015fa\u011f\u0131 ekrana k\u00f6\u00e7\u00fcr</string>
-    <string name="launch_on_top_screen">Yuxar\u0131 ekran</string>
-    <string name="launch_on_bottom_screen">A\u015fa\u011f\u0131 ekran</string>
+    <string name="move_to_top_screen">\u00dcst ekrana</string>
+    <string name="move_to_bottom_screen">Alt ekrana</string>
+    <string name="launch_on_top_screen">\u00dcst ekran</string>
+    <string name="launch_on_bottom_screen">Alt ekran</string>
 </resources>

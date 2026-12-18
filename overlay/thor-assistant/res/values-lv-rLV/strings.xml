@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Sa\u0146em AYN pogu un p\u0101rs\u016bta to Thor Assistant. Neviens cits tausti\u0146\u0161 netiek nov\u0113rots.</string>
-    <string name="waiting_ayn_button">Gaida AYN pogu\u2026</string>
-    <string name="input_control_label">Thor Assistant ievades vad\u012bba</string>
-    <string name="hardware_nodes_label">Astraloid aparat\u016bras mezgli</string>
+    <string name="thor_key_service_description">AYN pogas relejs</string>
+    <string name="waiting_ayn_button">AYN poga\u2026</string>
+    <string name="input_control_label">Thor ievade</string>
+    <string name="hardware_nodes_label">Thor aparat\u016bra</string>
 </resources>

@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">AYN tugmasini qabul qilib, Thor Assistant ilovasiga uzatadi. Boshqa hech bir tugma kuzatilmaydi.</string>
-    <string name="waiting_ayn_button">AYN tugmasi kutilmoqda\u2026</string>
-    <string name="input_control_label">Thor Assistant kiritish boshqaruvi</string>
-    <string name="hardware_nodes_label">Astraloid qurilma tugunlari</string>
+    <string name="thor_key_service_description">AYN tugma relesi</string>
+    <string name="waiting_ayn_button">AYN tugmasi\u2026</string>
+    <string name="input_control_label">Thor kiritish</string>
+    <string name="hardware_nodes_label">Thor apparati</string>
 </resources>

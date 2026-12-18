@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Hamishia skrini ya juu</string>
-    <string name="move_to_bottom_screen">Hamishia skrini ya chini</string>
+    <string name="move_to_top_screen">Skrini ya juu</string>
+    <string name="move_to_bottom_screen">Skrini ya chini</string>
     <string name="launch_on_top_screen">Skrini ya juu</string>
     <string name="launch_on_bottom_screen">Skrini ya chini</string>
 </resources>

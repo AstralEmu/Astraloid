@@ -75,8 +75,8 @@ index 73f9a0a..97ca163 100644
  
      <!-- Spoken description of the suggestion strip key that detaches the keyboard into a floating window -->
      <string name="spoken_description_float_keyboard">Float keyboard</string>
-+    <string name="spoken_description_pin_keyboard">Pin keyboard to the bottom screen</string>
-+    <string name="spoken_description_unpin_keyboard">Unpin keyboard from the bottom screen</string>
++    <string name="spoken_description_pin_keyboard">Pin to bottom screen</string>
++    <string name="spoken_description_unpin_keyboard">Unpin from bottom screen</string>
      <!-- Spoken description of the suggestion strip key that docks the floating keyboard back to the bottom -->
      <string name="spoken_description_dock_keyboard">Dock keyboard</string>
      <!-- Content description of the handle used to move the floating keyboard -->

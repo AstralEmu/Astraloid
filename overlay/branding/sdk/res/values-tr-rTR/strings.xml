@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="lineageos_system_label">Astraloid Sistemi</string>
+    <string name="lineageos_system_label">Astraloid sistemi</string>
     <string name="lineage_api_level">Astraloid API d\u00fczeyi</string>
     <string name="lineage_updates">Astraloid g\u00fcncellemeleri</string>
     <string name="lineage_version">Astraloid s\u00fcr\u00fcm\u00fc</string>

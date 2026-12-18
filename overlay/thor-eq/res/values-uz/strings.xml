@@ -2,5 +2,5 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="notif_title">Audio ekvalayzer</string>
+    <string name="notif_title">Audio EQ</string>
 </resources>

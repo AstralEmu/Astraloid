@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">\uc544\ub798 \ud654\uba74\uc5d0 \ud0a4\ubcf4\ub4dc \uace0\uc815</string>
-    <string name="spoken_description_unpin_keyboard">\uc544\ub798 \ud654\uba74\uc5d0\uc11c \ud0a4\ubcf4\ub4dc \uace0\uc815 \ud574\uc81c</string>
+    <string name="spoken_description_pin_keyboard">\ud558\ub2e8 \ud654\uba74\uc5d0 \uace0\uc815</string>
+    <string name="spoken_description_unpin_keyboard">\ud558\ub2e8 \ud654\uba74\uc5d0\uc11c \uace0\uc815 \ud574\uc81c</string>
 </resources>

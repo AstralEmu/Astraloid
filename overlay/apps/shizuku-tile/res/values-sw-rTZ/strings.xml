@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Zipe programu ufikiaji wa kiwango cha ADB</string>
-    <string name="manager_missing">Programu ya Shizuku haijasakinishwa.</string>
+    <string name="tile_summary">Ufikiaji wa ADB</string>
+    <string name="manager_missing">Shizuku haipo</string>
 </resources>

@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Caracter\u00edsticas de Astraloid</string>
-    <string name="update_recovery_title">Actualizar la recuperaci\u00f3n de Astraloid</string>
-    <string name="update_recovery_description">Actualiza la recuperaci\u00f3n de Astraloid en el primer inicio despu\u00e9s de cada actualizaci\u00f3n.</string>
-    <string name="update_recovery_setting">Actualizar la recuperaci\u00f3n de Astraloid junto con el SO</string>
-    <string name="services_pp_explanation">Estos servicios trabajan para ti y ampl\u00edan las funciones de tu dispositivo. Los datos se usar\u00e1n de acuerdo con la pol\u00edtica de privacidad de LineageOS.</string>
-    <string name="services_help_improve_cm">Ayudar a mejorar LineageOS</string>
-    <string name="services_metrics_label">%1$s enviando autom\u00e1ticamente datos de diagn\u00f3stico y uso a LineageOS. Esta informaci\u00f3n no permite identificarte y ayuda a los equipos que trabajan en aspectos como la duraci\u00f3n de la bater\u00eda, el rendimiento de las apps y las nuevas funciones de LineageOS.</string>
+    <string name="update_recovery_title">Act. de recuperaci\u00f3n</string>
+    <string name="update_recovery_description">Act. de recuperaci\u00f3n al 1.er inicio</string>
+    <string name="update_recovery_setting">Act. de recuperaci\u00f3n con el SO</string>
+    <string name="services_pp_explanation">Datos: pol\u00edtica de privacidad LineageOS</string>
+    <string name="services_help_improve_cm">Mejora de LineageOS</string>
+    <string name="services_metrics_label">%1$s: datos de uso enviados a LineageOS</string>
 </resources>

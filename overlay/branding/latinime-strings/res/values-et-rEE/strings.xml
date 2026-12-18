@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Kinnita klaviatuur alumisele ekraanile</string>
-    <string name="spoken_description_unpin_keyboard">Vabasta klaviatuur alumiselt ekraanilt</string>
+    <string name="spoken_description_pin_keyboard">Kinnita alumisele ekraanile</string>
+    <string name="spoken_description_unpin_keyboard">Vabasta alumiselt ekraanilt</string>
 </resources>

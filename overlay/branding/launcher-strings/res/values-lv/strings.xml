@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">P\u0101rvietot uz aug\u0161\u0113jo ekr\u0101nu</string>
-    <string name="move_to_bottom_screen">P\u0101rvietot uz apak\u0161\u0113jo ekr\u0101nu</string>
+    <string name="move_to_top_screen">Uz aug\u0161\u0113jo ekr\u0101nu</string>
+    <string name="move_to_bottom_screen">Uz apak\u0161\u0113jo ekr\u0101nu</string>
     <string name="launch_on_top_screen">Aug\u0161\u0113jais ekr\u0101ns</string>
     <string name="launch_on_bottom_screen">Apak\u0161\u0113jais ekr\u0101ns</string>
 </resources>

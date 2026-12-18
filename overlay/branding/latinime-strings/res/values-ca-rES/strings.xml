@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Fixa el teclat a la pantalla inferior</string>
-    <string name="spoken_description_unpin_keyboard">Deixa de fixar el teclat a la pantalla inferior</string>
+    <string name="spoken_description_pin_keyboard">Fixa a la pantalla inferior</string>
+    <string name="spoken_description_unpin_keyboard">Deixa de fixar a la inferior</string>
 </resources>

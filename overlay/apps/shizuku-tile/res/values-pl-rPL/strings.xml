@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Przyznawaj aplikacjom dost\u0119p na poziomie ADB</string>
-    <string name="manager_missing">Aplikacja Shizuku nie jest zainstalowana.</string>
+    <string name="tile_summary">Dost\u0119p ADB</string>
+    <string name="manager_missing">Brak Shizuku</string>
 </resources>

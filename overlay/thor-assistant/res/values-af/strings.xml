@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Ontvang die AYN-knoppie en stuur dit aan na Thor Assistant. Geen ander sleutel word waargeneem nie.</string>
-    <string name="waiting_ayn_button">Wag tans vir AYN-knoppie\u2026</string>
-    <string name="input_control_label">Thor Assistant-invoerbeheer</string>
-    <string name="hardware_nodes_label">Astraloid-hardewarenodusse</string>
+    <string name="thor_key_service_description">AYN-knoppie-aflos</string>
+    <string name="waiting_ayn_button">AYN-knoppie\u2026</string>
+    <string name="input_control_label">Thor-invoer</string>
+    <string name="hardware_nodes_label">Thor-hardeware</string>
 </resources>

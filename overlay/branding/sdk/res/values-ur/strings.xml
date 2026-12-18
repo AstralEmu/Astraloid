@@ -4,6 +4,6 @@
 <resources>
     <string name="lineageos_system_label">Astraloid \u0633\u0633\u0679\u0645</string>
     <string name="lineage_api_level">Astraloid API \u0644\u06cc\u0648\u0644</string>
-    <string name="lineage_updates">Astraloid \u0627\u067e \u0688\u06cc\u0679\u0633</string>
+    <string name="lineage_updates">Astraloid \u0627\u067e\u0688\u06cc\u0679\u0633</string>
     <string name="lineage_version">Astraloid \u0648\u0631\u0698\u0646</string>
 </resources>

@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Funksjes fan Astraloid</string>
-    <string name="update_recovery_title">Astraloid-recovery bywurkje</string>
-    <string name="update_recovery_description">Wurket de Astraloid-recovery by by de earste start nei elke fernijing.</string>
-    <string name="update_recovery_setting">De Astraloid-recovery tagelyk mei it bestjoeringssysteem bywurkje</string>
-    <string name="services_pp_explanation">Dizze tsjinsten wurkje foar jo om de mooglikheden fan jo apparaat \u00fat te wreidzjen. Gegevens wurde br\u00fbkt neffens it privacybelied fan LineageOS.</string>
-    <string name="services_help_improve_cm">Help LineageOS te ferbetterjen</string>
-    <string name="services_metrics_label">%1$s troch automatysk diagnostyske en gebr\u00fbksgegevens nei LineageOS te stjoeren. Dizze ynformaasje kin net br\u00fbkt wurde om jo te identifisearjen en helpt teams dy\'t wurkje oan saken lykas batterijdoer, apprestaasjes en nije funksjes fan LineageOS.</string>
+    <string name="update_recovery_title">Recovery-fernijing</string>
+    <string name="update_recovery_description">Recovery by earste start</string>
+    <string name="update_recovery_setting">Recovery mei systeem</string>
+    <string name="services_pp_explanation">Gegevens: privacy LineageOS</string>
+    <string name="services_help_improve_cm">LineageOS-ferbettering</string>
+    <string name="services_metrics_label">%1$s: br\u00fbksgegevens nei LineageOS</string>
 </resources>

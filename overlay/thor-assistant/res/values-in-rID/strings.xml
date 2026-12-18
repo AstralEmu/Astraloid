@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Menerima tombol AYN dan meneruskannya ke Thor Assistant. Tidak ada tombol lain yang dipantau.</string>
-    <string name="waiting_ayn_button">Menunggu tombol AYN\u2026</string>
-    <string name="input_control_label">Kontrol input Thor Assistant</string>
-    <string name="hardware_nodes_label">Node hardware Astraloid</string>
+    <string name="thor_key_service_description">Penerus tombol AYN</string>
+    <string name="waiting_ayn_button">Tombol AYN\u2026</string>
+    <string name="input_control_label">Input Thor</string>
+    <string name="hardware_nodes_label">Hardware Thor</string>
 </resources>

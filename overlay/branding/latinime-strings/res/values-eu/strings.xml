@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Ainguratu teklatua beheko pantailan</string>
-    <string name="spoken_description_unpin_keyboard">Desainguratu teklatua beheko pantailatik</string>
+    <string name="spoken_description_pin_keyboard">Ainguratu beheko pantailan</string>
+    <string name="spoken_description_unpin_keyboard">Kendu beheko pantailatik</string>
 </resources>

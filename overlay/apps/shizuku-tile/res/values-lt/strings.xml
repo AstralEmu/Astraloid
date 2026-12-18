@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Suteikti programoms ADB lygio prieig\u0105</string>
-    <string name="manager_missing">Programa \u201eShizuku\u201c ne\u012fdiegta.</string>
+    <string name="tile_summary">ADB prieiga</string>
+    <string name="manager_missing">Tr\u016bksta Shizuku</string>
 </resources>

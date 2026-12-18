@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Fixar la tastatura sin il visur sut</string>
-    <string name="spoken_description_unpin_keyboard">Schliar la tastatura dal visur sut</string>
+    <string name="spoken_description_pin_keyboard">Fixar al visur sut</string>
+    <string name="spoken_description_unpin_keyboard">Distatgar dal visur sut</string>
 </resources>

@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Aplikacijam dodelite dostop na ravni ADB</string>
-    <string name="manager_missing">Aplikacija Shizuku ni name\u0161\u010dena.</string>
+    <string name="tile_summary">Dostop ADB</string>
+    <string name="manager_missing">Manjka Shizuku</string>
 </resources>

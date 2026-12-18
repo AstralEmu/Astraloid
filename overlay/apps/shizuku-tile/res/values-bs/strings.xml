@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Odobrite aplikacijama pristup na nivou ADB</string>
-    <string name="manager_missing">Aplikacija Shizuku nije instalirana.</string>
+    <string name="tile_summary">ADB pristup</string>
+    <string name="manager_missing">Nema Shizukua</string>
 </resources>

@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Pin keyboard to the bottom screen</string>
-    <string name="spoken_description_unpin_keyboard">Unpin keyboard from the bottom screen</string>
+    <string name="spoken_description_pin_keyboard">Pin to bottom screen</string>
+    <string name="spoken_description_unpin_keyboard">Unpin from bottom screen</string>
 </resources>

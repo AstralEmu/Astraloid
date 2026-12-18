@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">F\u00e6ra \u00e1 efri skj\u00e1</string>
-    <string name="move_to_bottom_screen">F\u00e6ra \u00e1 ne\u00f0ri skj\u00e1</string>
+    <string name="move_to_top_screen">\u00c1 efri skj\u00e1</string>
+    <string name="move_to_bottom_screen">\u00c1 ne\u00f0ri skj\u00e1</string>
     <string name="launch_on_top_screen">Efri skj\u00e1r</string>
     <string name="launch_on_bottom_screen">Ne\u00f0ri skj\u00e1r</string>
 </resources>

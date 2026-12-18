@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">\uc704 \ud654\uba74\uc73c\ub85c \uc774\ub3d9</string>
-    <string name="move_to_bottom_screen">\uc544\ub798 \ud654\uba74\uc73c\ub85c \uc774\ub3d9</string>
-    <string name="launch_on_top_screen">\uc704 \ud654\uba74</string>
-    <string name="launch_on_bottom_screen">\uc544\ub798 \ud654\uba74</string>
+    <string name="move_to_top_screen">\uc0c1\ub2e8 \ud654\uba74\uc73c\ub85c</string>
+    <string name="move_to_bottom_screen">\ud558\ub2e8 \ud654\uba74\uc73c\ub85c</string>
+    <string name="launch_on_top_screen">\uc0c1\ub2e8 \ud654\uba74</string>
+    <string name="launch_on_bottom_screen">\ud558\ub2e8 \ud654\uba74</string>
 </resources>

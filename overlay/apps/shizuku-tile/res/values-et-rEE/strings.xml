@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Andke rakendustele ADB-taseme juurdep\u00e4\u00e4s</string>
-    <string name="manager_missing">Rakendus Shizuku pole installitud.</string>
+    <string name="tile_summary">ADB-juurdep\u00e4\u00e4s</string>
+    <string name="manager_missing">Shizuku puudub</string>
 </resources>

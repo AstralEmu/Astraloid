@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Funcziuns Astraloid</string>
-    <string name="update_recovery_title">Actualisar il recovery Astraloid</string>
-    <string name="update_recovery_description">Actualisescha il recovery Astraloid tar l\'emprim start suenter mintga actualisaziun.</string>
-    <string name="update_recovery_setting">Actualisar il recovery Astraloid ensemen cun il sistem operativ</string>
-    <string name="services_pp_explanation">Quests servetschs lavuran per Vus per extender las capacitads da Voss apparat. Las datas vegnan duvradas tenor las directivas da protecziun da datas da LineageOS.</string>
-    <string name="services_help_improve_cm">Gidar a meglierar LineageOS</string>
-    <string name="services_metrics_label">%1$s cun trametter automaticamain datas da diagnosa e d\'utilisaziun a LineageOS. Questas infurmaziuns na pon betg vegnir duvradas per Vus identifitgar e gidan ils teams che lavuran p.ex. vi da la durada da l\'accumulatur, la prestaziun da las apps e novas funcziuns da LineageOS.</string>
+    <string name="update_recovery_title">Actualisaziun recovery</string>
+    <string name="update_recovery_description">Actualisaziun recovery al 1. start</string>
+    <string name="update_recovery_setting">Actualisaziun recovery cun il OS</string>
+    <string name="services_pp_explanation">Datas: protecziun da datas LineageOS</string>
+    <string name="services_help_improve_cm">Meglieraziun da LineageOS</string>
+    <string name="services_metrics_label">%1$s: datas d\'utilisaziun a LineageOS</string>
 </resources>

@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Concedeix a les aplicacions acc\u00e9s de nivell ADB</string>
-    <string name="manager_missing">L\'aplicaci\u00f3 Shizuku no est\u00e0 instal\u00b7lada.</string>
+    <string name="tile_summary">Acc\u00e9s ADB</string>
+    <string name="manager_missing">Falta Shizuku</string>
 </resources>

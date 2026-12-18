@@ -4,6 +4,6 @@
 <resources>
     <string name="lineageos_system_label">Sistem Astraloid</string>
     <string name="lineage_api_level">Tahap API Astraloid</string>
-    <string name="lineage_updates">Kemaskinian Astraloid</string>
+    <string name="lineage_updates">Kemas kini Astraloid</string>
     <string name="lineage_version">Versi Astraloid</string>
 </resources>

@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Gleusan Astraloid</string>
-    <string name="update_recovery_title">\u00d9raich ath-shl\u00e0nachadh Astraloid</string>
-    <string name="update_recovery_description">\u00d9raichidh seo ath-shl\u00e0nachadh Astraloid aig a\' chiad t\u00f2iseachadh an d\u00e8idh gach \u00f9rachaidh.</string>
-    <string name="update_recovery_setting">\u00d9raich ath-shl\u00e0nachadh Astraloid c\u00f2mhla ris an t-siostam</string>
-    <string name="services_pp_explanation">Bidh na seirbheisean seo ag obair dhut gus comasan an uidheim agad a leudachadh. Th\u00e8id an d\u00e0ta a chleachdadh a-r\u00e8ir poileasaidh pr\u00ecobhaideachd LineageOS.</string>
-    <string name="services_help_improve_cm">Cuidich le leasachadh LineageOS</string>
-    <string name="services_metrics_label">%1$s le bhith a\' cur d\u00e0ta breithneachaidh is cleachdaidh gu LineageOS gu f\u00e8in-obrachail. Cha ghabh am fiosrachadh seo a chleachdadh gus d\' aithneachadh agus tha e a\' cuideachadh sgiobaidhean a tha ag obair air rudan mar beatha a\' bhataraidh, d\u00e8anadas aplacaidean agus feartan \u00f9ra LineageOS.</string>
+    <string name="update_recovery_title">\u00d9rachadh aiseig</string>
+    <string name="update_recovery_description">Aiseag aig a\' chiad t\u00f2iseachadh</string>
+    <string name="update_recovery_setting">Aiseag leis an t-siostam</string>
+    <string name="services_pp_explanation">D\u00e0ta: pr\u00ecobhaideachd LineageOS</string>
+    <string name="services_help_improve_cm">Leasachadh LineageOS</string>
+    <string name="services_metrics_label">%1$s: d\u00e0ta cleachdaidh gu LineageOS</string>
 </resources>

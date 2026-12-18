@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Sematkan keyboard ke layar bawah</string>
-    <string name="spoken_description_unpin_keyboard">Lepas sematan keyboard dari layar bawah</string>
+    <string name="spoken_description_pin_keyboard">Sematkan ke layar bawah</string>
+    <string name="spoken_description_unpin_keyboard">Lepas sematan dari layar bawah</string>
 </resources>

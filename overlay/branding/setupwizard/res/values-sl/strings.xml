@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Astraloid funkcije</string>
-    <string name="update_recovery_title">Posodobi obnovitev Astraloid</string>
-    <string name="update_recovery_description">Posodobi obnovitev Astraloid ob prvem zagonu po vsaki posodobitvi.</string>
-    <string name="update_recovery_setting">Posodobi obnovitev Astraloid skupaj z operacijskim sistemom</string>
-    <string name="services_pp_explanation">Te storitve delujejo za vas in raz\u0161irjajo zmo\u017enosti naprave. Podatki bodo uporabljeni v skladu s pravilnikom o zasebnosti LineageOS.</string>
-    <string name="services_help_improve_cm">Pomagajte izbolj\u0161ati LineageOS</string>
-    <string name="services_metrics_label">%1$s s samodejnim po\u0161iljanjem diagnosti\u010dnih podatkov in podatkov o uporabi v LineageOS. Teh podatkov ni mogo\u010de uporabiti za va\u0161o identifikacijo, pomagajo pa skupinam, ki se ukvarjajo na primer z \u017eivljenjsko dobo baterije, delovanjem aplikacij in novimi funkcijami LineageOS.</string>
+    <string name="update_recovery_title">Posodobitev recovery</string>
+    <string name="update_recovery_description">Posodobitev recovery ob 1. zagonu</string>
+    <string name="update_recovery_setting">Posodobitev recovery z OS</string>
+    <string name="services_pp_explanation">Podatki: zasebnost LineageOS</string>
+    <string name="services_help_improve_cm">Izbolj\u0161ave LineageOS</string>
+    <string name="services_metrics_label">%1$s: podatki o uporabi gredo v LineageOS</string>
 </resources>

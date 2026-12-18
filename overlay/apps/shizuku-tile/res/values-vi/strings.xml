@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">C\u1ea5p quy\u1ec1n truy c\u1eadp c\u1ea5p ADB cho \u1ee9ng d\u1ee5ng</string>
-    <string name="manager_missing">Ch\u01b0a c\u00e0i \u0111\u1eb7t \u1ee9ng d\u1ee5ng Shizuku.</string>
+    <string name="tile_summary">Quy\u1ec1n ADB</string>
+    <string name="manager_missing">Thi\u1ebfu Shizuku</string>
 </resources>

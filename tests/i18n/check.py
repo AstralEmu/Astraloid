@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -121,8 +122,8 @@ def check_patches(declared: set[str]) -> None:
 def check_ui() -> None:
     source_text = (UI / "i18n.ts").read_text()
     block = source_text.split("const en = {", 1)[1].split("} as const", 1)[0]
-    pairs = re.findall(r"^\s*'([\w.]+)':\s*'((?:[^'\\]|\\.)*)',$", block, re.M)
-    source = {key: value.replace("\\'", "'") for key, value in pairs}
+    pairs = re.findall(r"""^\s*'([\w.]+)':\s*(?:'([^'\n]*)'|"([^"\n]*)"),$""", block, re.M)
+    source = {key: single or double for key, single, double in pairs}
     if not source:
         errors.append("i18n.ts: no English source string found")
     for tag in sorted({t for t in map(ui_tag, AOSP) if t}):
@@ -144,6 +145,50 @@ def check_literals() -> None:
         for text in re.findall(r'android:(?:label|description)="([^@"][^"]*)"', path.read_text()):
             if text not in BRANDS:
                 errors.append(f"{path.relative_to(ROOT)}: literal label: {text!r}")
+
+
+def width(text: str) -> int:
+    """Columns a label takes: East Asian wide characters count twice, combining marks not
+    at all; placeholders are filled at run time and are not counted."""
+    total = 0
+    for char in PLACEHOLDER.sub("", text):
+        if unicodedata.category(char) not in ("Mn", "Me", "Cf"):
+            total += 2 if unicodedata.east_asian_width(char) in ("W", "F") else 1
+    return total
+
+
+def shown(value: str) -> str:
+    """A resource value as Android displays it: \\uXXXX, \\' and \\" resolved."""
+    value = re.sub(r"\\u([0-9a-fA-F]{4})", lambda m: chr(int(m[1], 16)), value)
+    value = re.sub(r"\\(.)", r"\1", value)
+    return value.encode("utf-16", "surrogatepass").decode("utf-16")
+
+
+def check_lengths() -> None:
+    """Every label stays a short one: within its budget, without a sentence period."""
+    budgets = json.loads((ROOT / "tests/i18n/budgets.json").read_text())
+    labels = []
+    for path in sorted(OVERLAY.rglob("res/values*/*strings*.xml")):
+        for key, value in strings(path).items():
+            # A string built of xliff parts is a version or a date, not a label.
+            if "<xliff:g" not in path.read_text() or key in budgets:
+                labels.append((str(path.relative_to(ROOT)), key, shown(value)))
+    source_text = (UI / "i18n.ts").read_text()
+    block = source_text.split("const en = {", 1)[1].split("} as const", 1)[0]
+    for key, single, double in re.findall(
+        r"""^\s*'([\w.]+)':\s*(?:'([^'\n]*)'|"([^"\n]*)"),$""", block, re.M
+    ):
+        labels.append(("i18n.ts", key, single or double))
+    for path in sorted((UI / "locales").glob("*.json")):
+        for key, value in json.loads(path.read_text()).items():
+            labels.append((str(path.relative_to(ROOT)), key, value))
+    for where, key, value in labels:
+        if key not in budgets:
+            errors.append(f"{where}: {key}: no length budget in tests/i18n/budgets.json")
+        elif width(value) > budgets[key]:
+            errors.append(f"{where}: {key}: {width(value)} columns, budget {budgets[key]}: {value}")
+        if value.rstrip().endswith((".", "\u3002", "\u0589", "\u0964")):
+            errors.append(f"{where}: {key}: a label has no period: {value}")
 
 
 def check_tree() -> None:
@@ -171,6 +216,7 @@ def check_tree() -> None:
 
 check_patches(check_resources())
 check_ui()
+check_lengths()
 check_literals()
 check_tree()
 if errors:

@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Prejme gumb AYN in ga posreduje aplikaciji Thor Assistant. Nobena druga tipka se ne opazuje.</string>
-    <string name="waiting_ayn_button">\u010cakanje na gumb AYN \u2026</string>
-    <string name="input_control_label">Nadzor vnosa Thor Assistant</string>
-    <string name="hardware_nodes_label">Strojna vozli\u0161\u010da Astraloid</string>
+    <string name="thor_key_service_description">Rele gumba AYN</string>
+    <string name="waiting_ayn_button">Gumb AYN\u2026</string>
+    <string name="input_control_label">Vnos Thor</string>
+    <string name="hardware_nodes_label">Strojna oprema Thor</string>
 </resources>

@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Funksionet e Astraloid</string>
-    <string name="update_recovery_title">P\u00ebrdit\u00ebso rikuperimin e Astraloid</string>
-    <string name="update_recovery_description">P\u00ebrdit\u00ebson rikuperimin e Astraloid n\u00eb nisjen e par\u00eb pas \u00e7do p\u00ebrdit\u00ebsimi.</string>
-    <string name="update_recovery_setting">P\u00ebrdit\u00ebso rikuperimin e Astraloid bashk\u00eb me sistemin operativ</string>
-    <string name="services_pp_explanation">K\u00ebto sh\u00ebrbime punojn\u00eb p\u00ebr ty p\u00ebr t\u00eb zgjeruar aft\u00ebsit\u00eb e pajisjes. T\u00eb dh\u00ebnat do t\u00eb p\u00ebrdoren n\u00eb p\u00ebrputhje me politik\u00ebn e privat\u00ebsis\u00eb s\u00eb LineageOS.</string>
-    <string name="services_help_improve_cm">Ndihmo n\u00eb p\u00ebrmir\u00ebsimin e LineageOS</string>
-    <string name="services_metrics_label">%1$s duke d\u00ebrguar automatikisht te LineageOS t\u00eb dh\u00ebna diagnostikuese dhe p\u00ebrdorimi. K\u00ebto informacione nuk mund t\u00eb p\u00ebrdoren p\u00ebr t\u00eb t\u00eb identifikuar dhe ndihmojn\u00eb ekipet q\u00eb punojn\u00eb p\u00ebr jet\u00ebgjat\u00ebsin\u00eb e bateris\u00eb, performanc\u00ebn e aplikacioneve dhe ve\u00e7orit\u00eb e reja t\u00eb LineageOS.</string>
+    <string name="update_recovery_title">P\u00ebrdit\u00ebsim i recovery</string>
+    <string name="update_recovery_description">P\u00ebrdit\u00ebsim recovery n\u00eb nisjen e 1-r\u00eb</string>
+    <string name="update_recovery_setting">P\u00ebrdit\u00ebsim recovery me OS</string>
+    <string name="services_pp_explanation">T\u00eb dh\u00ebnat: privat\u00ebsia e LineageOS</string>
+    <string name="services_help_improve_cm">P\u00ebrmir\u00ebsimi i LineageOS</string>
+    <string name="services_metrics_label">%1$s: t\u00eb dh\u00ebna p\u00ebrdorimi te LineageOS</string>
 </resources>

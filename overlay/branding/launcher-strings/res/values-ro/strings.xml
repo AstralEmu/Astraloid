@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Mut\u0103 pe ecranul de sus</string>
-    <string name="move_to_bottom_screen">Mut\u0103 pe ecranul de jos</string>
+    <string name="move_to_top_screen">Pe ecranul de sus</string>
+    <string name="move_to_bottom_screen">Pe ecranul de jos</string>
     <string name="launch_on_top_screen">Ecranul de sus</string>
     <string name="launch_on_bottom_screen">Ecranul de jos</string>
 </resources>

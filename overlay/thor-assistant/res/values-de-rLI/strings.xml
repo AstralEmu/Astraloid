@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Empf\u00e4ngt die AYN-Taste und leitet sie an Thor Assistant weiter. Keine andere Taste wird \u00fcberwacht.</string>
-    <string name="waiting_ayn_button">Warten auf AYN-Taste\u2026</string>
-    <string name="input_control_label">Thor Assistant Eingabesteuerung</string>
-    <string name="hardware_nodes_label">Astraloid Hardwareknoten</string>
+    <string name="thor_key_service_description">AYN-Tastenrelais</string>
+    <string name="waiting_ayn_button">AYN-Taste\u2026</string>
+    <string name="input_control_label">Thor-Eingabe</string>
+    <string name="hardware_nodes_label">Thor-Hardware</string>
 </resources>

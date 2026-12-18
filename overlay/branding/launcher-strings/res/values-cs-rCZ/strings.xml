@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">P\u0159esunout na horn\u00ed obrazovku</string>
-    <string name="move_to_bottom_screen">P\u0159esunout na doln\u00ed obrazovku</string>
-    <string name="launch_on_top_screen">Horn\u00ed obrazovka</string>
-    <string name="launch_on_bottom_screen">Doln\u00ed obrazovka</string>
+    <string name="move_to_top_screen">Na horn\u00ed displej</string>
+    <string name="move_to_bottom_screen">Na doln\u00ed displej</string>
+    <string name="launch_on_top_screen">Horn\u00ed displej</string>
+    <string name="launch_on_bottom_screen">Doln\u00ed displej</string>
 </resources>

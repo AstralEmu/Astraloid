@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">T\u0259tbiql\u0259r\u0259 ADB s\u0259viyy\u0259li giri\u015f verin</string>
-    <string name="manager_missing">Shizuku t\u0259tbiqi qura\u015fd\u0131r\u0131lmay\u0131b.</string>
+    <string name="tile_summary">ADB giri\u015fi</string>
+    <string name="manager_missing">Shizuku yoxdur</string>
 </resources>

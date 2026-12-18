@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="lineageos_system_label">\u201eAstraloid\u201c sistema</string>
-    <string name="lineage_api_level">\u201eAstraloid\u201c API lygis</string>
-    <string name="lineage_updates">\u201eAstraloid\u201c naujiniai</string>
-    <string name="lineage_version">\u201eAstraloid\u201c versija</string>
+    <string name="lineageos_system_label">Astraloid sistema</string>
+    <string name="lineage_api_level">Astraloid API lygis</string>
+    <string name="lineage_updates">Astraloid naujiniai</string>
+    <string name="lineage_version">Astraloid versija</string>
 </resources>

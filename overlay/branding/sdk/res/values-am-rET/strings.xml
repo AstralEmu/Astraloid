@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="lineageos_system_label">\u12e8Astraloid \u1225\u122d\u12d3\u1275</string>
-    <string name="lineage_api_level">\u12e8Astraloid API \u12f0\u1228\u1303</string>
-    <string name="lineage_updates">\u12e8Astraloid \u12dd\u121b\u1294\u12ce\u127d</string>
-    <string name="lineage_version">\u12e8Astraloid \u1225\u122a\u1275</string>
+    <string name="lineageos_system_label">Astraloid \u1225\u122d\u12d3\u1275</string>
+    <string name="lineage_api_level">Astraloid API \u12f0\u1228\u1303</string>
+    <string name="lineage_updates">Astraloid \u12dd\u121b\u1294\u12ce\u127d</string>
+    <string name="lineage_version">Astraloid \u1235\u122a\u1275</string>
 </resources>

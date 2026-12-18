@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">\u05de\u05e7\u05d1\u05dc \u05d0\u05ea \u05dc\u05d7\u05e6\u05df AYN \u05d5\u05de\u05e2\u05d1\u05d9\u05e8 \u05d0\u05d5\u05ea\u05d5 \u05d0\u05dc Thor Assistant. \u05d0\u05d9\u05df \u05de\u05e2\u05e7\u05d1 \u05d0\u05d7\u05e8 \u05e9\u05d5\u05dd \u05de\u05e7\u05e9 \u05d0\u05d7\u05e8.</string>
-    <string name="waiting_ayn_button">\u05d1\u05d4\u05de\u05ea\u05e0\u05d4 \u05dc\u05dc\u05d7\u05e6\u05df AYN\u2026</string>
-    <string name="input_control_label">\u05d1\u05e7\u05e8\u05ea \u05e7\u05dc\u05d8 \u05e9\u05dc Thor Assistant</string>
-    <string name="hardware_nodes_label">\u05e6\u05d5\u05de\u05ea\u05d9 \u05d4\u05d7\u05d5\u05de\u05e8\u05d4 \u05e9\u05dc Astraloid</string>
+    <string name="thor_key_service_description">\u05de\u05de\u05e1\u05e8 \u05dc\u05d7\u05e6\u05df AYN</string>
+    <string name="waiting_ayn_button">\u05dc\u05d7\u05e6\u05df AYN\u2026</string>
+    <string name="input_control_label">\u05e7\u05dc\u05d8 Thor</string>
+    <string name="hardware_nodes_label">\u05d7\u05d5\u05de\u05e8\u05ea Thor</string>
 </resources>

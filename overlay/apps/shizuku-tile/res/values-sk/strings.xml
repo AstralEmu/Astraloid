@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Udeli\u0165 aplik\u00e1ci\u00e1m pr\u00edstup na \u00farovni ADB</string>
-    <string name="manager_missing">Aplik\u00e1cia Shizuku nie je nain\u0161talovan\u00e1.</string>
+    <string name="tile_summary">Pr\u00edstup ADB</string>
+    <string name="manager_missing">Ch\u00fdba Shizuku</string>
 </resources>

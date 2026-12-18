@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Fastg\u00f8r tastaturet til nederste sk\u00e6rm</string>
-    <string name="spoken_description_unpin_keyboard">Frig\u00f8r tastaturet fra nederste sk\u00e6rm</string>
+    <string name="spoken_description_pin_keyboard">Fastg\u00f8r til nederste sk\u00e6rm</string>
+    <string name="spoken_description_unpin_keyboard">Frig\u00f8r fra nederste sk\u00e6rm</string>
 </resources>

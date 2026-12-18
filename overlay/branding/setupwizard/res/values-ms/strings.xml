@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Ciri Astraloid</string>
-    <string name="update_recovery_title">Kemas kini pemulihan Astraloid</string>
-    <string name="update_recovery_description">Mengemas kini pemulihan Astraloid pada but pertama selepas setiap kemaskinian.</string>
-    <string name="update_recovery_setting">Kemas kini pemulihan Astraloid bersama OS</string>
-    <string name="services_pp_explanation">Perkhidmatan ini berfungsi untuk anda bagi meluaskan keupayaan peranti. Data akan digunakan mengikut dasar privasi LineageOS.</string>
-    <string name="services_help_improve_cm">Bantu tingkatkan LineageOS</string>
-    <string name="services_metrics_label">%1$s dengan menghantar data diagnostik dan penggunaan kepada LineageOS secara automatik. Maklumat ini tidak boleh digunakan untuk mengenal pasti anda dan membantu pasukan yang mengusahakan perkara seperti hayat bateri, prestasi apl dan ciri baharu LineageOS.</string>
+    <string name="update_recovery_title">Kemas kini pemulihan</string>
+    <string name="update_recovery_description">Kemas kini pemulihan but pertama</string>
+    <string name="update_recovery_setting">Kemas kini pemulihan bersama OS</string>
+    <string name="services_pp_explanation">Data: dasar privasi LineageOS</string>
+    <string name="services_help_improve_cm">Penambahbaikan LineageOS</string>
+    <string name="services_metrics_label">%1$s: data penggunaan dihantar ke LineageOS</string>
 </resources>

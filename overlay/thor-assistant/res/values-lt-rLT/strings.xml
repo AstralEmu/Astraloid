@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Priima AYN mygtuko paspaudim\u0105 ir perduoda j\u012f \u201eThor Assistant\u201c. Jokie kiti klavi\u0161ai nestebimi.</string>
-    <string name="waiting_ayn_button">Laukiama AYN mygtuko\u2026</string>
-    <string name="input_control_label">\u201eThor Assistant\u201c \u012fvesties valdymas</string>
-    <string name="hardware_nodes_label">\u201eAstraloid\u201c aparatin\u0117s \u012frangos mazgai</string>
+    <string name="thor_key_service_description">AYN mygtuko rel\u0117</string>
+    <string name="waiting_ayn_button">AYN mygtukas\u2026</string>
+    <string name="input_control_label">Thor \u012fvestis</string>
+    <string name="hardware_nodes_label">Thor aparat\u016bra</string>
 </resources>

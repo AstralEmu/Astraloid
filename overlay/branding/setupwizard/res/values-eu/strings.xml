@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Astraloid ezaugarriak</string>
-    <string name="update_recovery_title">Eguneratu Astraloid berreskurapena</string>
-    <string name="update_recovery_description">Astraloid berreskurapena eguneratzen du eguneratze bakoitzaren ondorengo lehen abioan.</string>
-    <string name="update_recovery_setting">Eguneratu Astraloid berreskurapena sistema eragilearekin batera</string>
-    <string name="services_pp_explanation">Zerbitzu hauek zuretzat lan egiten dute gailuaren gaitasunak zabaltzeko. Datuak LineageOS-en pribatutasun-gidalerroen arabera erabiliko dira.</string>
-    <string name="services_help_improve_cm">Lagundu LineageOS hobetzen</string>
-    <string name="services_metrics_label">%1$s diagnostiko- eta erabilera-datuak automatikoki LineageOS-era bidaliz. Informazio horrek ezin zaitu identifikatu, eta bateriaren iraupena, aplikazioen errendimendua eta LineageOS-en eginbide berriak lantzen dituzten taldeei laguntzen die.</string>
+    <string name="update_recovery_title">Recovery eguneratzea</string>
+    <string name="update_recovery_description">Recovery eguneratzea 1. abioan</string>
+    <string name="update_recovery_setting">Recovery eguneratzea SErekin</string>
+    <string name="services_pp_explanation">Datuak: LineageOS pribatutasun-politika</string>
+    <string name="services_help_improve_cm">LineageOS hobetzea</string>
+    <string name="services_metrics_label">%1$s: erabilera-datuak LineageOSera bidaltzen dira</string>
 </resources>

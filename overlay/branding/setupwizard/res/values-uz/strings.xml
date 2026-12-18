@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Astraloid funksiyalari</string>
-    <string name="update_recovery_title">Astraloid tiklash rejimini yangilash</string>
-    <string name="update_recovery_description">Har bir yangilanishdan keyingi birinchi yuklanishda Astraloid tiklash rejimini yangilaydi.</string>
-    <string name="update_recovery_setting">Astraloid tiklash rejimini OT bilan birga yangilash</string>
-    <string name="services_pp_explanation">Bu xizmatlar qurilmangiz imkoniyatlarini kengaytirish uchun ishlaydi. Ma\u02bclumotlar LineageOS maxfiylik siyosatiga muvofiq ishlatiladi.</string>
-    <string name="services_help_improve_cm">LineageOS yaxshilanishiga yordam bering</string>
-    <string name="services_metrics_label">LineageOS ga diagnostika va foydalanish ma\u02bclumotlarini avtomatik yuborib, %1$s. Bu ma\u02bclumot orqali shaxsingizni aniqlab bo\u02bblmaydi va u batareya quvvati, ilovalar unumdorligi hamda LineageOS yangi funksiyalari ustida ishlayotgan jamoalarga yordam beradi.</string>
+    <string name="update_recovery_title">Tiklash yangilanishi</string>
+    <string name="update_recovery_description">1-yuklashda tiklash yangilanishi</string>
+    <string name="update_recovery_setting">OT bilan tiklash yangilanishi</string>
+    <string name="services_pp_explanation">Data: LineageOS maxfiylik siyosati</string>
+    <string name="services_help_improve_cm">LineageOS yaxshilanishi</string>
+    <string name="services_metrics_label">%1$s: foydalanish datasi LineageOS\'ga</string>
 </resources>

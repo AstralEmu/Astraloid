@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <resources>
-    <string name="thor_key_service_description">Receives the AYN button and forwards it to Thor Assistant. No other key is observed.</string>
-    <string name="waiting_ayn_button">Waiting for AYN button\u2026</string>
-    <string name="input_control_label">Thor Assistant input control</string>
-    <string name="hardware_nodes_label">Astraloid hardware nodes</string>
+    <string name="thor_key_service_description">AYN button relay</string>
+    <string name="waiting_ayn_button">AYN button\u2026</string>
+    <string name="input_control_label">Thor input</string>
+    <string name="hardware_nodes_label">Thor hardware</string>
 </resources>

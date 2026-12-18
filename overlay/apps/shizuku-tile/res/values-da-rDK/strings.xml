@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Giv apps adgang p\u00e5 ADB-niveau</string>
-    <string name="manager_missing">Appen Shizuku er ikke installeret.</string>
+    <string name="tile_summary">ADB-adgang</string>
+    <string name="manager_missing">Shizuku mangler</string>
 </resources>

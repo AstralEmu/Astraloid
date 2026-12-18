@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Bigyan ang mga app ng access na antas-ADB</string>
-    <string name="manager_missing">Hindi naka-install ang Shizuku app.</string>
+    <string name="tile_summary">Access sa ADB</string>
+    <string name="manager_missing">Walang Shizuku</string>
 </resources>

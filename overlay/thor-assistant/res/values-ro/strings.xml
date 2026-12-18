@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Prime\u0219te butonul AYN \u0219i \u00eel trimite la Thor Assistant. Nicio alt\u0103 tast\u0103 nu este observat\u0103.</string>
-    <string name="waiting_ayn_button">Se a\u0219teapt\u0103 butonul AYN\u2026</string>
-    <string name="input_control_label">Controlul intr\u0103rii Thor Assistant</string>
-    <string name="hardware_nodes_label">Noduri hardware Astraloid</string>
+    <string name="thor_key_service_description">Releu buton AYN</string>
+    <string name="waiting_ayn_button">Buton AYN\u2026</string>
+    <string name="input_control_label">Intrare Thor</string>
+    <string name="hardware_nodes_label">Hardware Thor</string>
 </resources>

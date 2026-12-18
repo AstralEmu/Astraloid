@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Astraloid kenmerke</string>
-    <string name="update_recovery_title">Dateer Astraloid-herstel op</string>
-    <string name="update_recovery_description">Dateer die Astraloid-herstel op tydens die eerste selflaai n\u00e1 elke opdatering.</string>
-    <string name="update_recovery_setting">Dateer die Astraloid-herstel saam met die bedryfstelsel op</string>
-    <string name="services_pp_explanation">Hierdie dienste werk vir jou om jou toestel se vermo\u00ebns uit te brei. Data sal volgens die LineageOS-privaatheidsbeleid gebruik word.</string>
-    <string name="services_help_improve_cm">Help om LineageOS te verbeter</string>
-    <string name="services_metrics_label">%1$s deur outomaties diagnostiese en gebruiksdata na LineageOS te stuur. Hierdie inligting kan nie gebruik word om jou te identifiseer nie en help spanne wat aan dinge soos batterylewe, programwerkverrigting en nuwe LineageOS-kenmerke werk.</string>
+    <string name="update_recovery_title">Herwinopdatering</string>
+    <string name="update_recovery_description">Herwinopdatering by eerste selflaai</string>
+    <string name="update_recovery_setting">Herwinopdatering saam met OS</string>
+    <string name="services_pp_explanation">Datagebruik: LineageOS-privaatheidsbeleid</string>
+    <string name="services_help_improve_cm">LineageOS-verbetering</string>
+    <string name="services_metrics_label">%1$s: gebruiksdata na LineageOS gestuur</string>
 </resources>
