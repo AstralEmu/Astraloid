@@ -279,7 +279,12 @@ do_module() {
     done <<< "$records"
 }
 
+do_check() {
+    /astraloid/scripts/check-product.sh "/tree/out/target/product/${ASTRALOID_DEVICE:?}" /astraloid
+}
+
 case $phase:$step in
+    check:check) do_check ;;
     prepare:sync) do_sync ;;
     prepare:build) do_prepare_build ;;
     prepare:all) do_sync; do_prepare_build ;;
