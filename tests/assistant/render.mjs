@@ -3,6 +3,7 @@
 // of the panel it lives on, and fails when a text leaves its box, wraps or is clipped
 // (tk-f289bb). Panels: 1240x1080 (bottom) and 1920x1080 (top) at density 320, scale 2.
 // usage: node render.mjs <built index.html> [report.json]
+// exit: 0 all texts fit, 3 some do not, anything else: the test itself could not run.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -165,6 +166,8 @@ const mapping = [
 ]
 
 const profile = mkdtempSync(join(tmpdir(), 'render-'))
+// Its own process group: the helpers of the browser outlive the main process and
+// keep writing into the profile, so the whole group is stopped before removing it.
 const child = spawn(browser, [
   '--headless=new',
   '--remote-debugging-port=0',
@@ -176,7 +179,33 @@ const child = spawn(browser, [
   '--no-sandbox',
   '--hide-scrollbars',
   '--allow-file-access-from-files',
-])
+], { detached: true })
+
+const signalGroup = (signal) => {
+  try {
+    process.kill(-child.pid, signal)
+    return true
+  } catch (error) {
+    if (error.code === 'ESRCH') return false
+    throw error
+  }
+}
+const stopBrowser = async () => {
+  for (const signal of ['SIGTERM', 'SIGKILL']) {
+    if (!signalGroup(signal)) return
+    for (const end = Date.now() + 10000; Date.now() < end; ) {
+      await new Promise((done) => setTimeout(done, 50))
+      if (!signalGroup(0)) return
+    }
+  }
+  throw new Error('the browser processes did not exit')
+}
+// A detached group does not receive the signals of the terminal or of the runner.
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.once(signal, () => {
+    signalGroup('SIGKILL')
+    process.kill(process.pid, signal)
+  })
 const failures = []
 try {
   const endpoint = await new Promise((done, failed) => {
@@ -242,9 +271,12 @@ try {
     })
     const load = async (extra) => {
       await tab.call('Page.navigate', { url: page + '?lang=' + locale + query + extra })
+      // A page that never draws is a broken run: fail instead of waiting for ever.
       await tab.evaluate(
-        'new Promise((done) => { const wait = () => document.readyState === "complete" && ' +
+        'new Promise((done, failed) => { const end = Date.now() + 60000; ' +
+          'const wait = () => document.readyState === "complete" && ' +
           'location.search.includes("lang=") && document.querySelector("#root > *") ? done() ' +
+          ': Date.now() > end ? failed(new Error("the page did not load")) ' +
           ': setTimeout(wait, 20); wait() })',
       )
       await tab.evaluate('window.dispatchEvent(new Event("mappingEdit"))')
@@ -284,18 +316,14 @@ try {
   )
   socket.close()
 } finally {
-  child.kill()
-  // A browser killed by a signal keeps exitCode null and never emits 'exit' again.
-  if (child.exitCode === null && child.signalCode === null)
-    await new Promise((done) => child.on('exit', done))
-  // Helper processes of the browser may still write here for a moment.
-  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  await stopBrowser()
+  rmSync(profile, { recursive: true, force: true })
 }
 failures.sort((a, b) => a.where.localeCompare(b.where))
 if (report) writeFileSync(report, JSON.stringify(failures, null, 1))
 if (failures.length) {
   for (const f of failures.slice(0, 40)) console.error(f.where + ': ' + f.problem)
   console.error('error: ' + failures.length + ' text(s) do not fit')
-  process.exit(1)
+  process.exit(3)
 }
 console.log('render: every screen fits in ' + locales.length + ' locales')

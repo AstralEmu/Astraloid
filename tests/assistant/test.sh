@@ -993,8 +993,13 @@ assert all(b < 128 for b in data), 'the UI bundle contains non-ASCII bytes'
 PY
 
 # Every screen in every locale at the panel viewport: no text overflows, wraps or is clipped.
-node "$root/tests/assistant/render.mjs" "$tmp/ui/dist/index.html" \
-    || die 'a label of the UI does not fit its panel'
+render=0
+node "$root/tests/assistant/render.mjs" "$tmp/ui/dist/index.html" || render=$?
+case $render in
+    0) ;;
+    3) die 'a label of the UI does not fit its panel' ;;
+    *) die "the render test could not run (exit $render): see the error above" ;;
+esac
 
 # Every colour class a screen writes exists in the built stylesheet: a role the
 # theme does not register is silently dropped when the classes are merged, and
