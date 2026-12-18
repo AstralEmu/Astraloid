@@ -167,10 +167,12 @@ verified on device.
 - About phone and Settings entry name, plus the version logo (`AstraloidSdkOverlay`, `AstraloidPartsOverlay`).
 - Default wallpaper (`overlay/branding/wallpaper`), boot animation (`overlay/branding/bootanimation.zip`, 1920 x 1080,
   225 frames) and branded recovery with a blue LED (`overlay/branding/recovery`).
-- Names are overridden in the default locale only; translated locales still show the upstream wording
-  (`docs/branding.md`). Status: the wizard colours, the first-boot palette seed and the wallpaper were
-  seen on the console (`docs/branding.md`); the boot animation, the recovery and the translated-locale
-  names are built, not yet verified on device. `scripts/check-product.sh` checks the built tree.
+- Names are overridden in every Android locale since 2026-12-18 (tk-fe6926): every string Astraloid adds
+  or rebrands ships in the 149 locales of the framework plus the 13 LineageOS-only ones, and the
+  translations are machine written, not native reviewed (`docs/branding.md`). Status: the wizard colours,
+  the first-boot palette seed and the wallpaper were seen on the console (`docs/branding.md`); the boot
+  animation, the recovery and the translations are built, not yet verified on device.
+  `scripts/check-product.sh` checks the built tree.
 
 ### Defaults and module parity
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="tile_summary">ADB-szint\u0171 hozz\u00e1f\u00e9r\u00e9s ad\u00e1sa alkalmaz\u00e1soknak</string>
+    <string name="manager_missing">A Shizuku alkalmaz\u00e1s nincs telep\u00edtve.</string>
+</resources>

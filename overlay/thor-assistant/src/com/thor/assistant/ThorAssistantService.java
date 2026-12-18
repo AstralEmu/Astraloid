@@ -294,7 +294,7 @@ public class ThorAssistantService extends Service {
     private Notification buildNotification() {
         return new Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Thor Assistant")
-            .setContentText("Waiting for AYN button…")
+            .setContentText(getString(R.string.waiting_ayn_button))
             .setSmallIcon(android.R.drawable.ic_menu_manage)
             .build();
     }

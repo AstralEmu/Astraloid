@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="tile_summary">Accorder aux applis un acc\u00e8s de niveau ADB</string>
+    <string name="manager_missing">L\'appli Shizuku n\'est pas install\u00e9e.</string>
+</resources>

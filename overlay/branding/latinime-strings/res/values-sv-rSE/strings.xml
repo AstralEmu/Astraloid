@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="spoken_description_pin_keyboard">F\u00e4st tangentbordet p\u00e5 nedre sk\u00e4rmen</string>
+    <string name="spoken_description_unpin_keyboard">Lossa tangentbordet fr\u00e5n nedre sk\u00e4rmen</string>
+</resources>

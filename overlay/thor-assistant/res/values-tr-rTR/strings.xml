@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="thor_key_service_description">AYN d\u00fc\u011fmesini al\u0131p Thor Assistant\'a iletir. Ba\u015fka hi\u00e7bir tu\u015f izlenmez.</string>
+    <string name="waiting_ayn_button">AYN d\u00fc\u011fmesi bekleniyor\u2026</string>
+    <string name="input_control_label">Thor Assistant giri\u015f kontrol\u00fc</string>
+    <string name="hardware_nodes_label">Astraloid donan\u0131m d\u00fc\u011f\u00fcmleri</string>
+</resources>

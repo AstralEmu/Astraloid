@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="move_to_top_screen">Teisalda \u00fclemisele ekraanile</string>
+    <string name="move_to_bottom_screen">Teisalda alumisele ekraanile</string>
+    <string name="launch_on_top_screen">\u00dclemine ekraan</string>
+    <string name="launch_on_bottom_screen">Alumine ekraan</string>
+</resources>

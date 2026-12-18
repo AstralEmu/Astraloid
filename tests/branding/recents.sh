@@ -29,19 +29,33 @@ has 'options.setLaunchDisplayId(displayId)' 'the move would not target the other
 has 'startActivityFromRecents(' 'the move would restart the app instead of moving its task'
 # A card of the other panel, listed in the top recents, opens on its own panel.
 has 'launchDisplayId = this@TaskView.displayId' 'a card would open on the panel that lists it'
-for values in values values-fr; do
-    for id in move_to_top_screen move_to_bottom_screen; do
-        # A label appended at the end of the file lands after the closing root: aapt2 then
-        # drops it and the panel keeps the English wording. A line is inside the root only
-        # when the hunk shows context after it, so an append with no trailing context is out.
-        awk -v file="+++ b/quickstep/res/$values/strings.xml" -v id="name=\"$id\"" \
-            '/^\+\+\+ / { here = ($0 == file); next }
-             here && /^\+/ && index($0, id) && !added { added = NR }
-             here && /^ / && added && !after { after = NR }
-             END { exit !(added && after) }' "$patch" \
-            || die "$id in $values is appended after the closing root"
-    done
+# A label appended at the end of the file lands after the closing root: aapt2 then
+# drops it and the panel keeps the English wording. A line is inside the root only
+# when the hunk shows context after it, so an append with no trailing context is out.
+for id in move_to_top_screen move_to_bottom_screen; do
+    awk -v file="+++ b/quickstep/res/values/strings.xml" -v id="name=\"$id\"" \
+        '/^\+\+\+ / { here = ($0 == file); next }
+         here && /^\+/ && index($0, id) && !added { added = NR }
+         here && /^ / && added && !after { after = NR }
+         END { exit !(added && after) }' "$patch" \
+        || die "$id in values is appended after the closing root"
 done
+# Translations never travel inside the patch: the English source stays there and a
+# static overlay carries every locale (tk-fe6926), because a values-<locale> hunk of
+# a patched app would have to be rewritten for each of them.
+if grep -q '/res/values-' <<<"$(sed -n 's|^+++ b/||p' "$patch")"; then
+    die 'the patch carries translated resources: translations belong to a static overlay'
+fi
+rro=$root/overlay/branding/launcher-strings
+[ -f "$rro/res/values/strings.xml" ] || die 'the launcher strings overlay is missing'
+for id in move_to_top_screen move_to_bottom_screen launch_on_top_screen launch_on_bottom_screen; do
+    grep -Fq "name=\"$id\"" "$rro/res/values/strings.xml" \
+        || die "the launcher strings overlay does not translate $id"
+done
+grep -Fq 'android:targetPackage="com.android.launcher3"' "$rro/AndroidManifest.xml" \
+    || die 'the launcher strings overlay does not target the launcher'
+grep -Fq 'AstraloidLauncherStringsOverlay' "$root/overlay/branding/product.mk" \
+    || die 'the launcher strings overlay is not installed'
 if grep -qE '^\+.*([Dd]isplayId(\(\))?) *[=!]= *[0-9]' "$patch"; then
     die 'no display id may be written in the patch'
 fi
@@ -65,12 +79,11 @@ import sys
 import xml.etree.ElementTree as ET
 
 head = sys.argv[1]
-for values in ("values", "values-fr"):
-    path = f"{head}/quickstep/res/{values}/strings.xml"
-    names = [entry.get("name") for entry in ET.parse(path).getroot()]
-    for name in ("move_to_top_screen", "move_to_bottom_screen"):
-        if names.count(name) != 1:
-            raise SystemExit(f"recents: {values}/strings.xml: {name} is not a resource")
+path = f"{head}/quickstep/res/values/strings.xml"
+names = [entry.get("name") for entry in ET.parse(path).getroot()]
+for name in ("move_to_top_screen", "move_to_bottom_screen"):
+    if names.count(name) != 1:
+        raise SystemExit(f"recents: values/strings.xml: {name} is not a resource")
 PY
 fi
 # A card of the other panel is black without a fresh snapshot (tk-f6a3bf): the app open there is

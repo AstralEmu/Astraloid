@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="setup_services">Caracter\u00edstiques de Astraloid</string>
+    <string name="update_recovery_title">Actualitza la recuperaci\u00f3 d\'Astraloid</string>
+    <string name="update_recovery_description">Actualitza la recuperaci\u00f3 d\'Astraloid en la primera arrencada despr\u00e9s de cada actualitzaci\u00f3.</string>
+    <string name="update_recovery_setting">Actualitza la recuperaci\u00f3 d\'Astraloid juntament amb el SO</string>
+    <string name="services_pp_explanation">Aquests serveis funcionen per ampliar les capacitats del vostre dispositiu. Les dades s\'utilitzaran d\'acord amb la pol\u00edtica de privadesa de &lt;xliff:g id=\"name\" example=\"LineageOS\"&gt;.</string>
+    <string name="services_help_improve_cm">Ajuda a millorar LineageOS</string>
+    <string name="services_metrics_label">%1$s enviant autom\u00e0ticament dades de diagn\u00f2stic i d\'\u00fas a LineageOS. Aquesta informaci\u00f3 no permet identificar-te i ajuda els equips que treballen en aspectes com la durada de la bateria, el rendiment de les aplicacions i les funcions noves de LineageOS.</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="move_to_top_screen">Hambisa esikrinini esingaphezulu</string>
+    <string name="move_to_bottom_screen">Hambisa esikrinini esingaphansi</string>
+    <string name="launch_on_top_screen">Isikrini esingaphezulu</string>
+    <string name="launch_on_bottom_screen">Isikrini esingaphansi</string>
+</resources>

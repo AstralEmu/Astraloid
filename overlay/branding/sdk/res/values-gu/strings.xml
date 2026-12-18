@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="lineageos_system_label">Astraloid \u0ab8\u0abf\u0ab8\u0acd\u0a9f\u0aae</string>
+    <string name="lineage_api_level">Astraloid API \u0ab2\u0ac7\u0ab5\u0ab2</string>
+    <string name="lineage_updates">Astraloid \u0a85\u0aaa\u0aa1\u0ac7\u0a9f</string>
+    <string name="lineage_version">Astraloid \u0ab5\u0ab0\u0acd\u0a9d\u0aa8</string>
+</resources>

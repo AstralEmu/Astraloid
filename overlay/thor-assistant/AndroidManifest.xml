@@ -50,7 +50,7 @@
     <permission
         android:name="com.thor.assistant.permission.CONTROL_INPUT"
         android:protectionLevel="signature"
-        android:label="Thor Assistant input control" />
+        android:label="@string/input_control_label" />
 
     <uses-permission android:name="com.thor.assistant.permission.CONTROL_INPUT" />
 
@@ -60,7 +60,7 @@
     <permission
         android:name="com.astraloid.permission.HARDWARE"
         android:protectionLevel="signature"
-        android:label="Astraloid hardware nodes" />
+        android:label="@string/hardware_nodes_label" />
 
     <uses-permission android:name="com.astraloid.permission.HARDWARE" />
 

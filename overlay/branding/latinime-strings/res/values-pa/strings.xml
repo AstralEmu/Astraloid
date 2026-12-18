@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="spoken_description_pin_keyboard">\u0a15\u0a40-\u0a2c\u0a4b\u0a30\u0a21 \u0a28\u0a42\u0a70 \u0a39\u0a47\u0a20\u0a32\u0a40 \u0a38\u0a15\u0a4d\u0a30\u0a40\u0a28 \'\u0a24\u0a47 \u0a2a\u0a3f\u0a70\u0a28 \u0a15\u0a30\u0a4b</string>
+    <string name="spoken_description_unpin_keyboard">\u0a15\u0a40-\u0a2c\u0a4b\u0a30\u0a21 \u0a28\u0a42\u0a70 \u0a39\u0a47\u0a20\u0a32\u0a40 \u0a38\u0a15\u0a4d\u0a30\u0a40\u0a28 \u0a24\u0a4b\u0a02 \u0a05\u0a23\u0a2a\u0a3f\u0a70\u0a28 \u0a15\u0a30\u0a4b</string>
+</resources>

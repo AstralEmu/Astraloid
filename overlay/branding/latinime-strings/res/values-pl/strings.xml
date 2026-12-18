@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="spoken_description_pin_keyboard">Przypnij klawiatur\u0119 do dolnego ekranu</string>
+    <string name="spoken_description_unpin_keyboard">Odepnij klawiatur\u0119 od dolnego ekranu</string>
+</resources>

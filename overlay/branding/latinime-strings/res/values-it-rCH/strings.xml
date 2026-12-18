@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="spoken_description_pin_keyboard">Blocca la tastiera sullo schermo inferiore</string>
+    <string name="spoken_description_unpin_keyboard">Sblocca la tastiera dallo schermo inferiore</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="tile_summary">Veittu forritum a\u00f0gang \u00e1 ADB-stigi</string>
+    <string name="manager_missing">Shizuku-forriti\u00f0 er ekki uppsett.</string>
+</resources>

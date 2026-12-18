@@ -804,8 +804,8 @@ function MappingCanvas({ pkg }: { pkg: string }) {
   const bindSourceLabel = (b: KeyBind) => sourceLabel(b.srcType, b.srcCode, bindDir(b))
 
   const bindTargetLabel = (b: KeyBind) => {
-    if (b.kind === 'key') return KBD_LABEL[b.key] ?? `key ${b.key}`
-    if (b.kind === 'click') return MOUSE_BTN_LABEL[b.btn] ?? `mouse ${b.btn}`
+    if (b.kind === 'key') return KBD_LABEL[b.key] ?? t('key.fallback', { n: b.key })
+    if (b.kind === 'click') return MOUSE_BTN_LABEL[b.btn] ?? t('mouse.fallback', { n: b.btn })
     return (
       MOUSE_AXES.find((a) => a.id === b.axisId)?.label ?? MOUSE_AXIS_LABEL[b.rel] ?? `rel ${b.rel}`
     )
@@ -827,11 +827,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
     defId: string
     label: string
     color: string
-    mode: string
+    mode: 'place' | 'remap' | 'bind'
     remove: () => void
   }
   const padUses: PadUse[] = [
-    ...placed.map((p) => {
+    ...placed.map((p): PadUse => {
       const d = BUTTON_DEFS.find((x) => x.id === p.defId)
       return {
         key: `place:${p.defId}`,
@@ -842,7 +842,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
         remove: () => setPlaced((prev) => prev.filter((q) => q.defId !== p.defId)),
       }
     }),
-    ...remaps.map((r) => {
+    ...remaps.map((r): PadUse => {
       const src = BUTTON_DEFS.find((d) => d.id === r.srcId)
       const dst = BUTTON_DEFS.find((d) => d.id === r.dstId)
       return {
@@ -854,7 +854,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
         remove: () => removeRemap(r.srcId),
       }
     }),
-    ...binds.map((b, i) => {
+    ...binds.map((b, i): PadUse => {
       const d = defOfSource(b.srcType, b.srcCode, bindDir(b))
       return {
         key: `bind:${i}`,
@@ -1112,7 +1112,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           }}
         >
           <input
-            aria-label="Profile name"
+            aria-label={t('ui.profileName')}
             autoFocus
             maxLength={24}
             value={renameTo}
@@ -1121,7 +1121,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           />
           <button
             type="button"
-            aria-label="Cancel rename"
+            aria-label={t('ui.cancelRename')}
             className="size-12 shrink-0 rounded-full border border-border text-sm text-muted-foreground"
             onClick={() => setRenameTo(null)}
           >
@@ -1129,7 +1129,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
           </button>
           <button
             type="submit"
-            aria-label="Apply name"
+            aria-label={t('ui.applyName')}
             className="size-12 shrink-0 rounded-full bg-primary text-sm font-semibold text-primary-foreground"
           >
             ✓
@@ -1207,7 +1207,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 </DropdownMenuContent>
               </DropdownMenu>
               <button
-                aria-label="Rename profile"
+                aria-label={t('ui.renameProfile')}
                 className="size-12 shrink-0 rounded-full border border-border flex items-center justify-center text-muted-foreground disabled:opacity-40"
                 disabled={currentSlot === 'default'}
                 onClick={() => {
@@ -1218,7 +1218,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                 <HugeiconsIcon icon={PencilEdit02Icon} size={24} />
               </button>
               <button
-                aria-label={deleteArmed ? 'Confirm delete' : 'Delete profile'}
+                aria-label={deleteArmed ? t('ui.confirmDelete') : t('ui.deleteProfile')}
                 className={
                   deleteArmed
                     ? 'size-12 shrink-0 rounded-full border border-destructive bg-destructive text-destructive-foreground flex items-center justify-center'
@@ -1245,12 +1245,12 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   }}
                 >
                   {tab === 'touch'
-                    ? 'Touch'
+                    ? t('ui.tabTouch')
                     : tab === 'remap'
-                      ? 'Remap'
+                      ? t('ui.tabRemap')
                       : tab === 'mouse'
-                        ? 'Mouse'
-                        : 'Keybind'}
+                        ? t('ui.mouse')
+                        : t('ui.tabKeybind')}
                 </button>
               ))}
               <div className="w-px h-6 shrink-0 bg-border" />
@@ -1284,9 +1284,9 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   <label
                     htmlFor={activeTab === 'remap' ? 'norm-dpad-remap' : 'norm-dpad'}
                     className="text-sm text-muted-foreground cursor-pointer select-none shrink-0"
-                    title="Diagonal normalization: turn it off for anti-cheat games"
+                    title={t('ui.diagonalTitle')}
                   >
-                    Diagonal norm
+                    {t('ui.diagonalNorm')}
                   </label>
                 </>
               )}
@@ -1297,11 +1297,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                       {u.label}
                     </span>
                     <span className="text-[10px] font-mono text-muted-foreground uppercase">
-                      {u.mode}
+                      {t(`mode.${u.mode}`)}
                     </span>
                     <button
                       className="flex size-12 shrink-0 items-center justify-center text-muted-foreground text-lg leading-none"
-                      aria-label={`Release ${u.label} (${u.mode})`}
+                      aria-label={t('ui.release', { label: u.label, mode: t(`mode.${u.mode}`) })}
                       onClick={u.remove}
                     >
                       ✕
@@ -1373,7 +1373,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     when the drawing is scaled down. */}
                     <div className="w-56 shrink-0 self-center flex flex-col justify-center gap-1">
                       <span className="text-sm font-mono text-muted-foreground text-center">
-                        Speed
+                        {t('ui.speed')}
                       </span>
                       <Slider
                         min={1}
@@ -1416,7 +1416,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     <button
                       key={def.id}
                       className="flex-shrink-0 h-12 min-w-12 px-3 rounded-full text-sm font-bold font-mono border-2"
-                      title={uses.length > 0 ? uses.map((u) => u.mode).join(', ') : undefined}
+                      title={uses.length > 0 ? uses.map((u) => t(`mode.${u.mode}`)).join(', ') : undefined}
                       style={{
                         background:
                           isActive && !isPlaced
@@ -1529,7 +1529,7 @@ const RINGS_STATIC: RingData[] = [
   { color: '--chart-cpu', label: 'CPU', value: '—', sub: '—', pct: 0 },
   { color: '--chart-gpu', label: 'GPU', value: '—', sub: '—', pct: 0 },
   { color: '--chart-ram', label: 'RAM', value: '—', sub: '—', pct: 0 },
-  { color: '--chart-power', label: 'Power', value: '—', sub: '—', pct: 0 },
+  { color: '--chart-power', label: t('ui.power'), value: '—', sub: '—', pct: 0 },
 ]
 
 function RingCard({ color, label, value, sub, pct }: RingData) {
@@ -1603,15 +1603,15 @@ function argbCss(argb: number) {
 }
 
 const LED_PRESETS = [
-  { label: 'White', argb: -1 },
-  { label: 'Red', argb: -65536 },
-  { label: 'Green', argb: -16711936 },
-  { label: 'Blue', argb: -16776961 },
-  { label: 'Cyan', argb: -16711681 },
-  { label: 'Yellow', argb: -256 },
-  { label: 'Magenta', argb: -65281 },
-  { label: 'Orange', argb: -23296 },
-  { label: 'Purple', argb: -7667457 },
+  { label: t('color.white'), argb: -1 },
+  { label: t('color.red'), argb: -65536 },
+  { label: t('color.green'), argb: -16711936 },
+  { label: t('color.blue'), argb: -16776961 },
+  { label: t('color.cyan'), argb: -16711681 },
+  { label: t('color.yellow'), argb: -256 },
+  { label: t('color.magenta'), argb: -65281 },
+  { label: t('color.orange'), argb: -23296 },
+  { label: t('color.purple'), argb: -7667457 },
 ] as const
 
 const DISPLAY_MODE_MAP: Record<number, string> = { 0: 'dual', 1: 'top', 2: 'bottom' }
@@ -1754,7 +1754,7 @@ function MainApp() {
         },
         {
           color: '--chart-power',
-          label: 'Power',
+          label: t('ui.power'),
           pct: Math.min(100, Math.round((powerW / 15) * 100)),
           value: `${powerW.toFixed(1)}W`,
           sub: 'TDP 15W',
@@ -1857,16 +1857,16 @@ function MainApp() {
     bridge()?.setBottomBrightness(v[0])
   }, [])
   const displayModes = [
-    { id: 'dual', label: 'Dual', top: true, bot: true },
-    { id: 'top', label: 'Top', top: true, bot: false },
-    { id: 'bottom', label: 'Bottom', top: false, bot: true },
+    { id: 'dual', label: t('ui.dual'), top: true, bot: true },
+    { id: 'top', label: t('ui.top'), top: true, bot: false },
+    { id: 'bottom', label: t('ui.bottom'), top: false, bot: true },
   ]
   const stats = [
     { label: 'FPS', value: measuredFps, unit: '', style: { color: 'var(--chart-cpu)' } },
-    { label: 'CPU Temp', value: String(cpuTemp), unit: '°C', style: { color: 'var(--chart-gpu)' } },
-    { label: 'Fan', value: `${fan}%`, unit: '', style: { color: 'var(--chart-ram)' } },
+    { label: t('ui.cpuTemp'), value: String(cpuTemp), unit: '°C', style: { color: 'var(--chart-gpu)' } },
+    { label: t('ui.fan'), value: `${fan}%`, unit: '', style: { color: 'var(--chart-ram)' } },
     {
-      label: 'Battery',
+      label: t('ui.battery'),
       value: String(battery.level),
       unit: '%',
       style: { color: 'var(--chart-power)' },
@@ -1899,11 +1899,11 @@ function MainApp() {
             <TabsList variant="line" className="h-12 p-0 gap-1 w-full justify-start bg-transparent">
               <TabsTrigger value="hw">
                 <HugeiconsIcon icon={CpuIcon} size={24} color="currentColor" />
-                Hardware &amp; Games
+                {t('ui.tabGames')}
               </TabsTrigger>
               <TabsTrigger value="ctrl">
                 <HugeiconsIcon icon={ChangeScreenModeIcon} size={24} color="currentColor" />
-                Screen &amp; Quick
+                {t('ui.tabScreen')}
               </TabsTrigger>
               <TabsTrigger value="packs">
                 <HugeiconsIcon icon={PackageIcon} size={24} color="currentColor" />
@@ -1921,7 +1921,7 @@ function MainApp() {
             className="flex-1 min-h-0 overflow-hidden p-4 pt-2 flex flex-col gap-1"
           >
             <div className="flex flex-col gap-1">
-              <SectionTitle>Hardware</SectionTitle>
+              <SectionTitle>{t('ui.hardware')}</SectionTitle>
               <div className="flex gap-2 w-full h-[130px] shrink-0">
                 {rings.map((r) => (
                   <RingCard key={r.label} {...r} />
@@ -1930,7 +1930,7 @@ function MainApp() {
             </div>
             <div className="h-2 shrink-0" />
             <div className="flex-1 flex flex-col gap-1">
-              <SectionTitle>Stats</SectionTitle>
+              <SectionTitle>{t('ui.stats')}</SectionTitle>
               <div className="flex justify-between">
                 {stats.map((s) => (
                   <div key={s.label}>
@@ -1946,7 +1946,7 @@ function MainApp() {
             <div className="h-2 shrink-0" />
             <div className="grid grid-cols-2 gap-2">
               <div className="flex flex-col gap-1">
-                <SectionTitle>Key Mapping</SectionTitle>
+                <SectionTitle>{t('ui.keyMapping')}</SectionTitle>
                 <Button
                   variant="outline"
                   className="w-full h-12 text-base"
@@ -1955,11 +1955,11 @@ function MainApp() {
                   }}
                   disabled={!foregroundPkg}
                 >
-                  {foregroundPkg ? 'Edit Mapping' : 'No app detected'}
+                  {foregroundPkg ? t('ui.editMapping') : t('ui.noApp')}
                 </Button>
               </div>
               <div className="flex flex-col gap-1">
-                <SectionTitle>Controller Style</SectionTitle>
+                <SectionTitle>{t('ui.controllerStyle')}</SectionTitle>
                 <ToggleGroup className="w-full" value={[ctrl]} onValueChange={handleCtrlChange}>
                   <ToggleGroupItem
                     value="nintendo"
@@ -1990,7 +1990,7 @@ function MainApp() {
                   <ToggleGroupItem
                     value="mouse"
                     className="flex-1 h-12 flex flex-col items-center justify-center gap-0 py-1"
-                    title="Mouse"
+                    title={t('ui.mouse')}
                   >
                     <svg viewBox="0 0 20 28" width="16" height="22">
                       <rect
@@ -2025,13 +2025,13 @@ function MainApp() {
                 </ToggleGroup>
               </div>
               <div className="flex-1 flex flex-col gap-1">
-                <SectionTitle>Trigger Mode</SectionTitle>
+                <SectionTitle>{t('ui.triggerMode')}</SectionTitle>
                 <ToggleGroup className="w-full" value={[trig]} onValueChange={handleTrigChange}>
                   <ToggleGroupItem value="normal" className="flex-1 text-sm h-12">
-                    Normal
+                    {t('ui.normal')}
                   </ToggleGroupItem>
                   <ToggleGroupItem value="arrow" className="flex-1 text-sm h-12">
-                    Arrow
+                    {t('ui.arrow')}
                   </ToggleGroupItem>
                 </ToggleGroup>
               </div>
@@ -2057,7 +2057,7 @@ function MainApp() {
             className="flex-1 min-h-0 overflow-hidden p-4 pt-2 flex flex-col gap-1"
           >
             <div className="flex-1 flex flex-col gap-1">
-              <SectionTitle>Display Mode</SectionTitle>
+              <SectionTitle>{t('ui.displayMode')}</SectionTitle>
               <div className="grid grid-cols-3 gap-2">
                 {displayModes.map((m) => (
                   // Settings marks a chosen tile with a tonal fill, not with a ring.
@@ -2096,42 +2096,42 @@ function MainApp() {
               {/* Three 48 dp slider rows with no gap of their own: the touch
                   targets stay 48 dp and the group keeps the height Settings gives it. */}
               <div className="flex flex-col">
-                <SectionTitle>Volume</SectionTitle>
-                <SliderRow label="Both" value={vBoth} onChange={handleVolBoth} />
-                <SliderRow label="Top" value={vTop} onChange={handleVolTop} />
-                <SliderRow label="Bottom" value={vBot} onChange={handleVolBot} />
+                <SectionTitle>{t('ui.volume')}</SectionTitle>
+                <SliderRow label={t('ui.both')} value={vBoth} onChange={handleVolBoth} />
+                <SliderRow label={t('ui.top')} value={vTop} onChange={handleVolTop} />
+                <SliderRow label={t('ui.bottom')} value={vBot} onChange={handleVolBot} />
               </div>
               <div className="flex flex-col">
-                <SectionTitle>Brightness</SectionTitle>
-                <SliderRow label="Both" value={bBoth} onChange={handleBriBoth} />
-                <SliderRow label="Top" value={bTop} onChange={handleBriTop} />
-                <SliderRow label="Bottom" value={bBot} onChange={handleBriBot} />
+                <SectionTitle>{t('ui.brightness')}</SectionTitle>
+                <SliderRow label={t('ui.both')} value={bBoth} onChange={handleBriBoth} />
+                <SliderRow label={t('ui.top')} value={bTop} onChange={handleBriTop} />
+                <SliderRow label={t('ui.bottom')} value={bBot} onChange={handleBriBot} />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-x-2 gap-y-1">
               <div className="flex flex-col">
-                <SectionTitle>Focus Lock</SectionTitle>
+                <SectionTitle>{t('ui.focusLock')}</SectionTitle>
                 <ToggleGroup className="w-full" value={[focus]} onValueChange={handleFocusChange}>
                   <ToggleGroupItem value="auto" className="flex-1 text-sm h-12">
-                    Auto
+                    {t('ui.auto')}
                   </ToggleGroupItem>
                   <ToggleGroupItem value="top" className="flex-1 text-sm h-12">
-                    Top
+                    {t('ui.top')}
                   </ToggleGroupItem>
                   <ToggleGroupItem value="bottom" className="flex-1 text-sm h-12">
-                    Bot
+                    {t('ui.bottomShort')}
                   </ToggleGroupItem>
                 </ToggleGroup>
               </div>
               <div className="flex flex-col gap-1">
-                <SectionTitle>Ambient Light</SectionTitle>
+                <SectionTitle>{t('ui.ambientLight')}</SectionTitle>
                 <Button variant="outline" className="w-full h-12 text-base" onClick={handleLedOpen}>
                   <HugeiconsIcon icon={BulbIcon} size={18} color="currentColor" />
-                  LED Settings
+                  {t('ui.ledSettings')}
                 </Button>
               </div>
               <div className="flex flex-col gap-1">
-                <SectionTitle>Button Mode</SectionTitle>
+                <SectionTitle>{t('ui.buttonMode')}</SectionTitle>
                 <ToggleGroup
                   className="w-full"
                   value={[buttons]}
@@ -2141,21 +2141,21 @@ function MainApp() {
                     Android
                   </ToggleGroupItem>
                   <ToggleGroupItem value="screens" className="flex-1 text-sm h-12">
-                    Per screen
+                    {t('ui.perScreen')}
                   </ToggleGroupItem>
                 </ToggleGroup>
               </div>
               <div className="flex flex-col gap-1">
-                <SectionTitle>Theme</SectionTitle>
+                <SectionTitle>{t('ui.theme')}</SectionTitle>
                 <ToggleGroup className="w-full" value={[theme]} onValueChange={handleThemeChange}>
                   <ToggleGroupItem value="dark" className="flex-1 text-sm h-12">
-                    Dark
+                    {t('ui.dark')}
                   </ToggleGroupItem>
                   <ToggleGroupItem value="light" className="flex-1 text-sm h-12">
-                    Light
+                    {t('ui.light')}
                   </ToggleGroupItem>
                   <ToggleGroupItem value="system" className="flex-1 text-sm h-12">
-                    Auto
+                    {t('ui.auto')}
                   </ToggleGroupItem>
                 </ToggleGroup>
               </div>
@@ -2183,11 +2183,11 @@ function MainApp() {
         >
           <div className="bg-background rounded-t-[28px] p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <SectionTitle>Ambient Light</SectionTitle>
+              <SectionTitle>{t('ui.ambientLight')}</SectionTitle>
               <button
                 className="flex size-12 items-center justify-center text-muted-foreground text-xl leading-none"
                 onClick={() => setLedOpen(false)}
-                aria-label="Close"
+                aria-label={t('ui.close')}
               >
                 &times;
               </button>
@@ -2198,14 +2198,14 @@ function MainApp() {
                 className="flex-1 h-12 text-base"
                 onClick={() => handleLedEnabled(true)}
               >
-                On
+                {t('ui.on')}
               </Button>
               <Button
                 variant={!ledEnabled ? 'default' : 'outline'}
                 className="flex-1 h-12 text-base"
                 onClick={() => handleLedEnabled(false)}
               >
-                Off
+                {t('ui.off')}
               </Button>
             </div>
             <div className="grid grid-cols-9 gap-2">

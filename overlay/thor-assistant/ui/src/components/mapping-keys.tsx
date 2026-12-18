@@ -1,4 +1,5 @@
 import type React from 'react'
+import { t } from '@/lib/i18n'
 
 // Keyboard / mouse mapping view for the Keys tab.
 //
@@ -164,22 +165,22 @@ export const KBD_LABEL: Record<number, string> = (() => {
     for (const row of rows) for (const k of row) if (k.l) m[k.c] = k.l
   }
   for (const k of TOP_KEYS) m[k.c] = k.l
-  m[57] = 'Space'
+  m[57] = t('key.space')
   return m
 })()
 
 export const MOUSE_BTN_LABEL: Record<number, string> = {
-  0x110: 'Mouse L',
-  0x111: 'Mouse R',
-  0x112: 'Mouse M',
-  0x116: 'Mouse Back',
-  0x115: 'Mouse Fwd',
+  0x110: t('mouse.left'),
+  0x111: t('mouse.right'),
+  0x112: t('mouse.middle'),
+  0x116: t('mouse.back'),
+  0x115: t('mouse.forward'),
 }
 
 export const MOUSE_AXIS_LABEL: Record<number, string> = {
-  0: 'Pointer ↔',
-  1: 'Pointer ↕',
-  8: 'Wheel',
+  0: `${t('mouse.pointer')} ↔`,
+  1: `${t('mouse.pointer')} ↕`,
+  8: t('mouse.wheel'),
 }
 
 // Physical sources for the keys tab. Buttons reuse the same codes the Touch and
@@ -197,12 +198,12 @@ export const AXIS_SOURCES: AxisSource[] = [
 // Mouse axis targets (mode 'd' — fixed REL step per 16 ms tick while pressed,
 // mode 'm' — analog axis mapped to REL scroll).
 export const MOUSE_AXES = [
-  { id: 'ml', label: 'Pointer ←', rel: 0, sens: -10, dead: 0, mode: 'd' },
-  { id: 'mr', label: 'Pointer →', rel: 0, sens: 10, dead: 0, mode: 'd' },
-  { id: 'mu', label: 'Pointer ↑', rel: 1, sens: -10, dead: 0, mode: 'd' },
-  { id: 'md', label: 'Pointer ↓', rel: 1, sens: 10, dead: 0, mode: 'd' },
-  { id: 'mwu', label: 'Wheel ↑', rel: 8, sens: 200, dead: 1, mode: 'm' },
-  { id: 'mwd', label: 'Wheel ↓', rel: 8, sens: -200, dead: 1, mode: 'm' },
+  { id: 'ml', label: `${t('mouse.pointer')} ←`, rel: 0, sens: -10, dead: 0, mode: 'd' },
+  { id: 'mr', label: `${t('mouse.pointer')} →`, rel: 0, sens: 10, dead: 0, mode: 'd' },
+  { id: 'mu', label: `${t('mouse.pointer')} ↑`, rel: 1, sens: -10, dead: 0, mode: 'd' },
+  { id: 'md', label: `${t('mouse.pointer')} ↓`, rel: 1, sens: 10, dead: 0, mode: 'd' },
+  { id: 'mwu', label: `${t('mouse.wheel')} ↑`, rel: 8, sens: 200, dead: 1, mode: 'm' },
+  { id: 'mwd', label: `${t('mouse.wheel')} ↓`, rel: 8, sens: -200, dead: 1, mode: 'm' },
 ]
 
 // Touch targets: a key is 48 dp TALL on both panels, the Material minimum, and
@@ -260,9 +261,9 @@ function Row({
                     ? 'var(--kb-key-armed-text)'
                     : 'var(--kb-key-text)',
               }}
-              title={src ? `Bound from ${src} — tap to unbind` : k.l || 'Space'}
+              title={src ? t('key.boundFrom', { source: src }) : k.l || t('key.space')}
             >
-              {k.l || 'Space'}
+              {k.l || t('key.space')}
             </button>
           </div>
         )
