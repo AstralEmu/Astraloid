@@ -35,19 +35,33 @@ done
 # android.permission.CONTROL_DISPLAY_BRIGHTNESS", crash loop at every start).
 apksigner=${APKSIGNER:-$out/../../../host/linux-x86/bin/apksigner}
 [ -x "$apksigner" ] || die "apksigner not found at $apksigner: set APKSIGNER"
-# apksigner runs `java` from PATH and this check runs outside the build container: use the JDK
-# the tree was built with, so that the runner needs none.
-tree_java=$(printf '%s\n' "$out"/../../../../prebuilts/jdk/jdk*/linux-x86/bin/java | sort -V | tail -n 1)
-if [ -x "$tree_java" ]; then
-    PATH=$(cd "$(dirname "$tree_java")" && pwd):$PATH
+# apksigner runs `java` from PATH and this check runs outside the build container: it needs a
+# JDK the runner may not have. The tree carries one, so use it; a missing JDK stops the check
+# loudly instead of reading "no certificate" (exit 127 with the message swallowed, run
+# 50168082972: the verify step failed six seconds in with no output at all).
+if [ -n "${APKSIGNER_JAVA:-}" ]; then
+    [ -x "$APKSIGNER_JAVA" ] || die "APKSIGNER_JAVA is not an executable: $APKSIGNER_JAVA"
+else
+    APKSIGNER_JAVA=$(printf '%s\n' "$out"/../../../../prebuilts/jdk/jdk*/linux-x86/bin/java \
+        | sort -V | tail -n 1)
+    if [ ! -x "$APKSIGNER_JAVA" ]; then
+        APKSIGNER_JAVA=$(command -v java) \
+            || die "apksigner needs a java: none on PATH and no prebuilts/jdk under $(cd "$out/../../../.." && pwd)"
+    fi
 fi
-certificate_of() { # <apk>: SHA-256 of its signing certificate
-    "$apksigner" verify --print-certs "$1" 2>/dev/null \
-        | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u
+PATH=$(cd "$(dirname "$APKSIGNER_JAVA")" && pwd):$PATH
+# Sets 'certificate' instead of printing it: a command substitution would swallow the failure
+# of the tool and leave the caller to read an empty string as "no certificate".
+certificate_of() { # <apk>
+    local text
+    text=$("$apksigner" verify --print-certs "$1" 2>&1) \
+        || die "apksigner cannot read $1: $text"
+    certificate=$(printf '%s\n' "$text" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
 }
 framework_apk=$out/system/framework/framework-res.apk
 [ -f "$framework_apk" ] || die "the build produced no system/framework/framework-res.apk"
-framework_certificate=$(certificate_of "$framework_apk")
+certificate_of "$framework_apk"
+framework_certificate=$certificate
 [ -n "$framework_certificate" ] \
     || die "cannot read the signing certificate of system/framework/framework-res.apk"
 signed_apks=0
@@ -57,7 +71,8 @@ for module in $(python3 "$info" "$repo_dir" --signed); do
         [ "$key" = INSTALL ] || continue
         case $path in *.apk) ;; *) continue ;; esac
         found=$((found + 1))
-        got=$(certificate_of "$out$path")
+        certificate_of "$out$path"
+        got=$certificate
         [ "$got" = "$framework_certificate" ] \
             || die "$module: $path is signed with ${got:-no certificate}, not with the framework certificate $framework_certificate (a build tree reused with another key set keeps the old APK: drop out/soong/.intermediates/vendor/extra and rebuild)"
         signed_apks=$((signed_apks + 1))
