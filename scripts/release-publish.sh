@@ -191,8 +191,8 @@ describe() { # <commit> <previous tag or ->
 plan() { # <commit> <build dir> <run number>
     local commit=$1 src=$2 run=$3 latest tag mode zip plan previous
     [[ $run =~ ^[0-9]+$ ]] || die "invalid run number: $run"
-    zip=$(find "$src" -maxdepth 1 -type f -name 'lineage-*.zip')
-    [[ ${zip##*/} =~ ^lineage-[^-]+-([0-9]{8})-(.+)$ ]] || die "one ROM zip is expected in $src"
+    zip=$(find "$src" -maxdepth 1 -type f -name 'astraloid-*.zip')
+    [[ ${zip##*/} =~ ^astraloid-[^-]+-([0-9]{8})-(.+)$ ]] || die "one ROM zip is expected in $src"
     local date=${BASH_REMATCH[1]} suffix=${BASH_REMATCH[2]}
 
     plan=$(choose "$commit") || exit 1

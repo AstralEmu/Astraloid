@@ -31,7 +31,7 @@ for s in "$stage" "$prune" "$publish"; do [ -x "$s" ] || die "$s is missing or n
 # Staging: the ROM zip under the Astraloid version and the five flash images, nothing else.
 make_build() { # <dir> <date> [zip bytes]
     mkdir -p "$1"
-    head -c "${3:-3000}" /dev/urandom > "$1/lineage-24.0-$2-UNOFFICIAL-odin2thor.zip"
+    head -c "${3:-3000}" /dev/urandom > "$1/astraloid-24.0-$2-UNOFFICIAL-odin2thor.zip"
     printf 'version=%s\n' "$2" > "$1/build-info.txt"
     printf '<manifest/>\n' > "$1/manifest-synced.xml"
     local image
@@ -44,14 +44,14 @@ make_build "$tmp/b1" 20261201
 want='astraloid-1.0-20261201-UNOFFICIAL-odin2thor.zip boot.img dtbo.img recovery.img vbmeta.img vendor_boot.img '
 got=$(cd "$tmp/s1" && printf '%s\n' * | sort | tr '\n' ' ')
 [ "$got" = "$want" ] || die "staged names: $got"
-cmp "$tmp/b1/lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip" "$tmp/s1/astraloid-1.0-20261201-UNOFFICIAL-odin2thor.zip"
+cmp "$tmp/b1/astraloid-24.0-20261201-UNOFFICIAL-odin2thor.zip" "$tmp/s1/astraloid-1.0-20261201-UNOFFICIAL-odin2thor.zip"
 for image in boot dtbo vbmeta vendor_boot recovery; do cmp "$tmp/b1/$image.img" "$tmp/s1/$image.img"; done
 expect_failure "non-empty stage" "not empty" "$stage" "$tmp/b1" "$tmp/s1" 1.0
 expect_failure "bad version" "<major>.<minor>" "$stage" "$tmp/b1" "$tmp/s-ver" 24
 printf 'x' >> "$tmp/b1/build-info.txt"
 expect_failure "bad source checksum" "source checksums do not match" "$stage" "$tmp/b1" "$tmp/s-bad" 1.0
 make_build "$tmp/b2" 20261201
-printf 'x' > "$tmp/b2/lineage-24.0-20261202-UNOFFICIAL-odin2thor.zip"
+printf 'x' > "$tmp/b2/astraloid-24.0-20261202-UNOFFICIAL-odin2thor.zip"
 resum "$tmp/b2"
 expect_failure "two zips" "several ROM zips" "$stage" "$tmp/b2" "$tmp/s-two" 1.0
 make_build "$tmp/b4" 20261201
@@ -60,7 +60,7 @@ resum "$tmp/b4"
 expect_failure "missing image" "has no vbmeta.img" "$stage" "$tmp/b4" "$tmp/s-img" 1.0
 # A zip of 2 GiB is refused, never split (a sparse file: no disk is used).
 make_build "$tmp/b3" 20261201
-truncate -s 2147483648 "$tmp/b3/lineage-24.0-20261201-UNOFFICIAL-odin2thor.zip"
+truncate -s 2147483648 "$tmp/b3/astraloid-24.0-20261201-UNOFFICIAL-odin2thor.zip"
 resum "$tmp/b3"
 expect_failure "2 GiB zip" "never split" "$stage" "$tmp/b3" "$tmp/s-big" 1.0
 
