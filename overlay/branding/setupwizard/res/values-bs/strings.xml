@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="setup_services">Astraloid funkcije</string>
+    <string name="update_recovery_title">A\u017euriraj Astraloid oporavak</string>
+    <string name="update_recovery_description">A\u017eurira Astraloid oporavak pri prvom pokretanju nakon svakog a\u017euriranja.</string>
+    <string name="update_recovery_setting">A\u017euriraj Astraloid oporavak zajedno s OS-om</string>
+    <string name="services_pp_explanation">Ove usluge rade za vas kako bi pro\u0161irile mogu\u0107nosti ure\u0111aja. Podaci se koriste u skladu s pravilima o privatnosti za LineageOS.</string>
+    <string name="services_help_improve_cm">Pomozite pobolj\u0161ati LineageOS</string>
+    <string name="services_metrics_label">%1$s tako \u0161to \u0107ete automatski slati dijagnosti\u010dke podatke i podatke o kori\u0161tenju za LineageOS. Ove informacije se ne mogu koristiti za va\u0161u identifikaciju i poma\u017eu timovima koji rade na trajanju baterije, performansama aplikacija i novim LineageOS funkcijama.</string>
+</resources>

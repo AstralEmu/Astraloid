@@ -167,6 +167,20 @@ remove_diagnostics() { # <repository> <tree>
         || die "the diagnostics default patch no longer applies: update overlay/branding/diagnostics/vendor-lineage.patch"
 }
 
+# The build names its package after the project. vendor/lineage hardcodes its own name in the
+# bacon target, so it is patched: same rules as the framework patches.
+restore_package_name() { # <repository> <tree>
+    restore_patched_files "$2/vendor/lineage" "$1"/overlay/branding/package-name/*.patch
+}
+
+patch_package_name() { # <repository> <tree>
+    local repository=$1 tree=$2 patch=$1/overlay/branding/package-name/vendor-lineage.patch
+    [ -e "$tree/vendor/lineage/.git" ] || die "vendor/lineage is missing from $tree: the sync did not complete"
+    restore_package_name "$repository" "$tree"
+    git -C "$tree/vendor/lineage" apply "$patch" \
+        || die "the package name patch no longer applies: update overlay/branding/package-name/vendor-lineage.patch"
+}
+
 # The files a unified diff writes, as paths inside the repository it applies to.
 patch_targets() { # <patch>
     sed -n 's|^+++ b/||p' "$1"

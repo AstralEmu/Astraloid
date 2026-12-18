@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="move_to_top_screen">Flytta till \u00f6vre sk\u00e4rmen</string>
+    <string name="move_to_bottom_screen">Flytta till nedre sk\u00e4rmen</string>
+    <string name="launch_on_top_screen">\u00d6vre sk\u00e4rmen</string>
+    <string name="launch_on_bottom_screen">Nedre sk\u00e4rmen</string>
+</resources>

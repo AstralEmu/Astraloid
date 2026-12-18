@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="tile_summary">My\u00f6nn\u00e4 sovelluksille ADB-tason k\u00e4ytt\u00f6oikeus</string>
+    <string name="manager_missing">Shizuku-sovellusta ei ole asennettu.</string>
+</resources>

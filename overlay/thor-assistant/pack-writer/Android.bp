@@ -8,6 +8,7 @@ android_app {
         ":thor-pack-storage-srcs",
     ],
     manifest: "AndroidManifest.xml",
+    resource_dirs: ["res"],
     certificate: "platform",
     platform_apis: true,
     system_ext_specific: true,

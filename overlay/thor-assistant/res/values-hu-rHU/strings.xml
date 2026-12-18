@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="thor_key_service_description">Fogadja az AYN gombot, \u00e9s tov\u00e1bb\u00edtja a Thor Assistantnak. M\u00e1s billenty\u0171t nem figyel.</string>
+    <string name="waiting_ayn_button">V\u00e1rakoz\u00e1s az AYN gombra\u2026</string>
+    <string name="input_control_label">Thor Assistant bevitelvez\u00e9rl\u00e9s</string>
+    <string name="hardware_nodes_label">Astraloid hardvercsom\u00f3pontok</string>
+</resources>

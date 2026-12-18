@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="lineageos_system_label">Syst\u00e8me Astraloid</string>
+    <string name="lineage_api_level">Niveau d\'API Astraloid</string>
+    <string name="lineage_updates">Mises \u00e0 jour Astraloid</string>
+    <string name="lineage_version">Version d\'Astraloid</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="setup_services">Astraloid-Funktiounen</string>
+    <string name="update_recovery_title">Astraloid-Recovery aktualis\u00e9ieren</string>
+    <string name="update_recovery_description">Aktualis\u00e9iert d\'Astraloid-Recovery beim \u00e9ischte Start no all Aktualis\u00e9ierung.</string>
+    <string name="update_recovery_setting">D\'Astraloid-Recovery zesumme mam System aktualis\u00e9ieren</string>
+    <string name="services_pp_explanation">D\u00ebs Servicer schaffe fir Iech, fir d\'M\u00e9iglechkeete vun \u00c4rem Apparat ze erweideren. D\'Date ginn no der Dateschutzrichtlinn vu LineageOS benotzt.</string>
+    <string name="services_help_improve_cm">H\u00eblleft LineageOS ze verbesseren</string>
+    <string name="services_metrics_label">%1$s, andeems Dir automatesch Diagnos- a Notzungsdaten u LineageOS sch\u00e9ckt. D\u00ebs Informatioun kann net benotzt ginn, fir Iech z\'identifiz\u00e9ieren, an h\u00eblleft den \u00c9quippen, d\u00e9i u Saache w\u00e9i der Batterielafz\u00e4it, der Leeschtung vun den Appen an neie Funktioune vu LineageOS schaffen.</string>
+</resources>

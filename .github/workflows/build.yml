@@ -175,7 +175,7 @@ jobs:
           # The product directory is persistent on the self-hosted runner, so earlier builds' zips
           # stay in it: only the one this run wrote is collected (run 49072041497 shipped three,
           # a 4.5 GB artifact, and release-stage.sh then refuses several zips).
-          zip=$(find "$out" -maxdepth 1 -name 'lineage-*.zip' -printf '%T@ %p\n' 2>/dev/null \
+          zip=$(find "$out" -maxdepth 1 -name 'astraloid-*.zip' -printf '%T@ %p\n' 2>/dev/null \
                     | sort -rn | head -n 1 | cut -d' ' -f2-)
           if [ -z "$zip" ]; then
               echo "::warning::no ROM zip in $out"

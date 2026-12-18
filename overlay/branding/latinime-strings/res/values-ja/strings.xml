@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="spoken_description_pin_keyboard">\u30ad\u30fc\u30dc\u30fc\u30c9\u3092\u4e0b\u306e\u753b\u9762\u306b\u56fa\u5b9a</string>
+    <string name="spoken_description_unpin_keyboard">\u4e0b\u306e\u753b\u9762\u3078\u306e\u30ad\u30fc\u30dc\u30fc\u30c9\u306e\u56fa\u5b9a\u3092\u89e3\u9664</string>
+</resources>

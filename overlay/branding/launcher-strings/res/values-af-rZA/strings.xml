@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="move_to_top_screen">Skuif na boonste skerm</string>
+    <string name="move_to_bottom_screen">Skuif na onderste skerm</string>
+    <string name="launch_on_top_screen">Boonste skerm</string>
+    <string name="launch_on_bottom_screen">Onderste skerm</string>
+</resources>

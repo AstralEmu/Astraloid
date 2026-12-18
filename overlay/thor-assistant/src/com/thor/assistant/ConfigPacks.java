@@ -8,6 +8,8 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserHandle;
@@ -78,13 +80,15 @@ final class ConfigPacks {
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final PackClient client;
     private final PackStore store;
     private final PackFiles files;
     private final Map<String, Pack> packs = new LinkedHashMap<>();
     private final List<PackSources.Source> sources = new ArrayList<>();
     private final Map<String, String> mirrorErrors = new LinkedHashMap<>();
     private String sourcesError = "";
-    private boolean loading;
+    private final PackRefresh pass = new PackRefresh();
+    private ConnectivityManager.NetworkCallback network;
     private String forcePackage;
     private LauncherApps.Callback callback;
 
@@ -115,21 +119,27 @@ final class ConfigPacks {
     }
 
     ConfigPacks(Context context) {
+        this(context, new File(SOURCES), new PackClient(API, new PackClient.HttpsTransport()));
+    }
+
+    /** Host tests point the mirror list and the network at their own. */
+    ConfigPacks(Context context, File sourceList, PackClient client) {
         this.context = context;
+        this.client = client;
         File state = new File(context.getFilesDir(), "config-packs");
         // Destinations go through the pack writer: this store only holds the state.
         this.store = new PackStore(state, state);
         this.files = new PackFiles(context);
-        loadSources();
+        loadSources(sourceList);
     }
 
     /** Reads the mirror list once; a broken file fails loudly instead of guessing. */
-    private synchronized void loadSources() {
+    private synchronized void loadSources(File list) {
         try {
-            List<String> lines = Files.readAllLines(new File(SOURCES).toPath(), StandardCharsets.UTF_8);
+            List<String> lines = Files.readAllLines(list.toPath(), StandardCharsets.UTF_8);
             sources.addAll(PackSources.parse(lines));
         } catch (IOException | PackSources.Invalid e) {
-            sourcesError = SOURCES + ": " + e.getMessage();
+            sourcesError = list + ": " + e.getMessage();
             Log.w(TAG, sourcesError);
         }
     }
@@ -162,12 +172,28 @@ final class ConfigPacks {
             launcher.registerCallback(callback);
         }
         refresh(null);
+        // The first pass may run before the console is online.
+        ConnectivityManager connectivity = context.getSystemService(ConnectivityManager.class);
+        if (connectivity != null) {
+            network = new ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(Network available) {
+                    if (pass.networkAvailable()) refresh();
+                }
+            };
+            connectivity.registerDefaultNetworkCallback(network);
+        }
     }
 
     void stop() {
         LauncherApps launcher = context.getSystemService(LauncherApps.class);
         if (launcher != null && callback != null) launcher.unregisterCallback(callback);
         callback = null;
+        ConnectivityManager connectivity = context.getSystemService(ConnectivityManager.class);
+        if (connectivity != null && network != null) {
+            connectivity.unregisterNetworkCallback(network);
+        }
+        network = null;
         worker.shutdownNow();
     }
 
@@ -201,9 +227,9 @@ final class ConfigPacks {
 
     /** Re-checks after an install: a pack targeting the package is adopted even at a seen tag. */
     private synchronized boolean refresh(String installed) {
-        if (loading) return false;
-        if (sources.isEmpty()) return false;
-        loading = true;
+        // A check that ends after stop() must not queue its retry on the stopped loader.
+        if (sources.isEmpty() || worker.isShutdown()) return false;
+        if (!pass.start()) return false;
         forcePackage = installed;
         for (Pack pack : packs.values()) if (isLinked(pack.id)) pack.state = "checking";
         worker.execute(this::runLoad);
@@ -221,76 +247,112 @@ final class ConfigPacks {
 
     /** The loader thread never dies: whatever goes wrong is logged and the check ends. */
     private void runLoad() {
+        boolean failed = true;
         try {
-            loadAll();
+            failed = !loadAll();
         } catch (RuntimeException e) {
             Log.e(TAG, "pack check failed", e);
         } finally {
+            final boolean failure = failed;
             main.post(() -> {
-                synchronized (ConfigPacks.this) { loading = false; }
+                if (pass.finish(failure)) refresh();
             });
         }
     }
 
-    private void loadAll() {
+    /** One pass; false when a mirror or a pack could not be fetched. The network
+     *  is never used under the monitor: the page reads statusJson() meanwhile. */
+    private boolean loadAll() {
         String installed;
         synchronized (this) { installed = forcePackage; }
-        PackClient client = new PackClient(API, new PackClient.HttpsTransport());
-        synchronized (this) {
-            Map<String, Pack> next = new LinkedHashMap<>();
-            mirrorErrors.clear();
-            for (PackSources.Source source : sources) {
-                List<PackClient.Entry> offered;
-                try {
-                    offered = client.catalog(source).available(this::installed);
-                } catch (IOException | PackClient.Invalid | RuntimeException e) {
-                    mirrorErrors.put(source.repo, String.valueOf(e.getMessage()));
-                    Log.w(TAG, source.repo + ": " + e.getMessage());
-                    continue;
-                }
-                for (PackClient.Entry entry : offered) {
+        Map<String, PackClient.Entry> offers = new LinkedHashMap<>();
+        Map<String, PackSources.Source> from = new LinkedHashMap<>();
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (PackSources.Source source : sources) {
+            try {
+                for (PackClient.Entry entry : client.catalog(source).available(this::installed)) {
                     // The first mirror listed that holds a package provides it.
-                    if (next.containsKey(entry.pkg)) continue;
-                    Pack pack = packs.get(entry.pkg);
-                    if (pack == null) pack = new Pack(entry.pkg, source);
-                    pack.entry = entry;
-                    next.put(entry.pkg, pack);
-                    load(client, pack, entry, installed);
+                    if (offers.putIfAbsent(entry.pkg, entry) == null) from.put(entry.pkg, source);
                 }
+            } catch (IOException | PackClient.Invalid | RuntimeException e) {
+                errors.put(source.repo, String.valueOf(e.getMessage()));
+                Log.w(TAG, source.repo + ": " + e.getMessage());
             }
-            packs.clear();
-            packs.putAll(next);
         }
+        boolean ok = errors.isEmpty();
+        for (Pack pack : publish(offers, from, errors, installed)) {
+            ok &= load(pack);
+        }
+        return ok;
     }
 
-    private void load(PackClient client, Pack pack, PackClient.Entry entry, String installed) {
-        try {
+    /** Lists the offered packs before any of them is downloaded, with their name
+     *  and icon already read; returns the linked ones that have to be fetched. */
+    private synchronized List<Pack> publish(Map<String, PackClient.Entry> offers,
+            Map<String, PackSources.Source> from, Map<String, String> errors, String installed) {
+        Map<String, Pack> next = new LinkedHashMap<>();
+        List<Pack> stale = new ArrayList<>();
+        for (PackClient.Entry entry : offers.values()) {
+            Pack pack = packs.get(entry.pkg);
+            if (pack == null) pack = new Pack(entry.pkg, from.get(entry.pkg));
+            pack.entry = entry;
             pack.tag = entry.tag;
+            next.put(entry.pkg, pack);
+            label(pack);
+            icon(pack);
             // A pack the user did not download is only listed: nothing is fetched.
+            // "checking" here is a download queued behind this pass.
             if (!isLinked(pack.id)) {
-                pack.state = "available";
-                pack.error = "";
-                return;
+                if (!"checking".equals(pack.state)) {
+                    pack.state = "available";
+                    pack.error = "";
+                }
+                continue;
             }
-            String seen = store.seen(pack.id);
-            boolean seenTag = seen != null && !PackClient.newer(entry.tag, seen);
+            String seen;
+            try {
+                seen = store.seen(pack.id);
+            } catch (IOException e) {
+                pack.state = "error";
+                pack.error = String.valueOf(e.getMessage());
+                Log.w(TAG, pack.id + ": " + e.getMessage());
+                continue;
+            }
             // The pack of a freshly installed app is adopted again so its
             // settings land right after the install, even at a seen tag.
-            boolean forInstall = pack.id.equals(installed);
-            if (seenTag && !forInstall) {
+            if (seen != null && !PackClient.newer(entry.tag, seen) && !pack.id.equals(installed)) {
                 pack.state = "uptodate";
-                return;
+                pack.error = "";
+            } else {
+                pack.state = "checking";
+                stale.add(pack);
             }
-            PackClient.Release release = client.release(entry);
-            byte[] archive = client.fetch(release);
-            PackArchive.Content content = PackArchive.read(archive);
+        }
+        packs.clear();
+        packs.putAll(next);
+        mirrorErrors.clear();
+        mirrorErrors.putAll(errors);
+        return stale;
+    }
+
+    private boolean load(Pack pack) {
+        try {
+            PackClient.Release release = client.release(pack.entry);
+            PackArchive.Content content = PackArchive.read(client.fetch(release));
             content.manifest.requirePackage(pack.id);
-            adopt(pack, content, false);
+            synchronized (this) {
+                // Unlinked or uninstalled while it was downloading: nothing to apply.
+                if (packs.get(pack.id) == pack && isLinked(pack.id)) adopt(pack, content, false);
+            }
+            return true;
         } catch (IOException | PackClient.Invalid | PackArchive.Invalid | PackStore.Invalid
                 | PackManifest.Invalid | RuntimeException e) {
-            pack.error = String.valueOf(e.getMessage());
-            pack.state = "error";
+            synchronized (this) {
+                pack.error = String.valueOf(e.getMessage());
+                pack.state = "error";
+            }
             Log.w(TAG, pack.id + ": " + e.getMessage());
+            return false;
         }
     }
 
@@ -395,7 +457,6 @@ final class ConfigPacks {
 
     private void runDownload(Pack pack, PackClient.Entry entry) {
         try {
-            PackClient client = new PackClient(API, new PackClient.HttpsTransport());
             PackClient.Release release = client.release(entry);
             PackArchive.Content content = PackArchive.read(client.fetch(release));
             content.manifest.requirePackage(pack.id);
@@ -460,6 +521,11 @@ final class ConfigPacks {
         pack.report.clear();
         pack.state = "denied";
         return true;
+    }
+
+    /** True while a pass runs: an empty list is not an answer yet. */
+    boolean isLoading() {
+        return pass.running();
     }
 
     synchronized String statusJson() {

@@ -5,7 +5,7 @@
 # flashed before it (LineageOS install page of the Thor: boot, dtbo, vbmeta, vendor_boot, and the
 # recovery). build-info.txt, the synced manifest and SHA256SUMS stay in the CI artifact.
 # Usage: release-stage.sh <build dir> <stage dir> <Astraloid version> [<date stamp>]
-#   <build dir>   the rom artifact: one lineage-<version>-<date>-<type>-<device>.zip, SHA256SUMS
+#   <build dir>   the rom artifact: one astraloid-<version>-<date>-<type>-<device>.zip, SHA256SUMS
 #   <stage dir>   must not exist or be empty
 #   <date stamp>  replaces the date of the build (release-publish.sh plan gives it)
 set -euo pipefail
@@ -13,7 +13,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 github_asset_limit=2147483648
-zip_name_re='^lineage-[^-]+-([0-9]{8})-([A-Za-z]+-[A-Za-z0-9_-]+\.zip)$'
+zip_name_re='^astraloid-[^-]+-([0-9]{8})-([A-Za-z]+-[A-Za-z0-9_-]+\.zip)$'
 flash_images=(boot.img dtbo.img vbmeta.img vendor_boot.img recovery.img)
 
 main() {
@@ -27,12 +27,12 @@ main() {
         || die "source checksums do not match"
     if [ -e "$out" ] && [ -n "$(ls -A "$out")" ]; then die "stage directory is not empty: $out"; fi
 
-    zip=$(find "$src" -maxdepth 1 -type f -name 'lineage-*.zip' | sort)
+    zip=$(find "$src" -maxdepth 1 -type f -name 'astraloid-*.zip' | sort)
     [ -n "$zip" ] || die "no ROM zip in $src"
     [ "$(printf '%s\n' "$zip" | wc -l)" = 1 ] || die "several ROM zips in $src: one build is staged at a time"
     name=${zip##*/}
     [[ $name =~ $zip_name_re ]] \
-        || die "unexpected ROM file name (lineage-<version>-<date>-<type>-<device>.zip expected): $name"
+        || die "unexpected ROM file name (astraloid-<version>-<date>-<type>-<device>.zip expected): $name"
     local rest=${BASH_REMATCH[2]}
     stamp=${stamp:-${BASH_REMATCH[1]}}
     [[ $stamp =~ ^[0-9]{8}(\.[0-9]+)?$ ]] || die "invalid date stamp: $stamp"

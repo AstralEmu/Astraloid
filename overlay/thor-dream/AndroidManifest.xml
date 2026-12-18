@@ -11,13 +11,13 @@
         System binds to the DreamService via BIND_DREAM_SERVICE permission.
     -->
     <application
-        android:label="Thor Screen Shield"
+        android:label="@string/screen_shield_label"
         android:allowBackup="false">
 
         <service
             android:name=".ThorDreamService"
             android:exported="true"
-            android:label="Thor Screen Shield"
+            android:label="@string/screen_shield_label"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />

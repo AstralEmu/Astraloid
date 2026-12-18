@@ -76,7 +76,11 @@ export default function ConfigPacksView() {
   const [detail, setDetail] = useState<PackDetail | null>(null)
   const [auto, setAuto] = useState(() => bridge()?.getConfigPackAuto() ?? true)
 
+  const [loading, setLoading] = useState(() => bridge()?.isConfigPacksLoading() ?? false)
+
   const load = useCallback(() => {
+    // Read the flag first: a pass ending between the two reads is polled once more.
+    setLoading(bridge()?.isConfigPacksLoading() ?? false)
     setList(readStatus())
     if (open) setDetail(readDetail(open))
   }, [open])
@@ -87,10 +91,10 @@ export default function ConfigPacksView() {
 
   // A check runs in the service; the panel follows it until every pack settled.
   useEffect(() => {
-    if (!list.some((p) => p.state === 'checking')) return
+    if (!loading && !list.some((p) => p.state === 'checking')) return
     const timer = setInterval(load, 1200)
     return () => clearInterval(timer)
-  }, [list, load])
+  }, [list, loading, load])
 
   const show = (id: string) => {
     setOpen(id)
@@ -184,7 +188,7 @@ export default function ConfigPacksView() {
     )
   }
 
-  const checking = list.some((p) => p.state === 'checking')
+  const checking = loading || list.some((p) => p.state === 'checking')
   const ordered = [...list].sort((a, b) => Number(b.linked) - Number(a.linked))
   // A row without an id is a source that answered nothing: alone, it is no result.
   const compatible = list.some((p) => p.id)
@@ -230,7 +234,7 @@ export default function ConfigPacksView() {
             disabled={checking}
             onClick={() => {
               bridge()?.refreshConfigPacks()
-              setList(readStatus())
+              load()
             }}
           >
             <HugeiconsIcon icon={RefreshIcon} size={24} color="currentColor" />

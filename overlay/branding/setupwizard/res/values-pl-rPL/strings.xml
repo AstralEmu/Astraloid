@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="setup_services">Funkcje Astraloid</string>
+    <string name="update_recovery_title">Zaktualizuj tryb odzyskiwania Astraloid</string>
+    <string name="update_recovery_description">Aktualizuje tryb odzyskiwania Astraloid przy pierwszym uruchomieniu po ka\u017cdej aktualizacji.</string>
+    <string name="update_recovery_setting">Aktualizuj tryb odzyskiwania Astraloid razem z systemem</string>
+    <string name="services_pp_explanation">Te us\u0142ugi dzia\u0142aj\u0105 dla Ciebie, rozszerzaj\u0105c mo\u017cliwo\u015bci urz\u0105dzenia. Dane b\u0119d\u0105 wykorzystywane zgodnie z polityk\u0105 prywatno\u015bci LineageOS.</string>
+    <string name="services_help_improve_cm">Pom\u00f3\u017c ulepsza\u0107 LineageOS</string>
+    <string name="services_metrics_label">%1$s, automatycznie wysy\u0142aj\u0105c dane diagnostyczne i dotycz\u0105ce u\u017cytkowania do LineageOS. Tych informacji nie mo\u017cna u\u017cy\u0107 do Twojej identyfikacji, a pomagaj\u0105 one zespo\u0142om pracuj\u0105cym m.in. nad czasem pracy na baterii, wydajno\u015bci\u0105 aplikacji i nowymi funkcjami LineageOS.</string>
+</resources>

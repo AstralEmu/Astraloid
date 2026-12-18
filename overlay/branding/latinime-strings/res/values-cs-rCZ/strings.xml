@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="spoken_description_pin_keyboard">P\u0159ipnout kl\u00e1vesnici na doln\u00ed obrazovku</string>
+    <string name="spoken_description_unpin_keyboard">Odepnout kl\u00e1vesnici z doln\u00ed obrazovky</string>
+</resources>

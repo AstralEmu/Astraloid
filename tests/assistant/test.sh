@@ -322,8 +322,8 @@ lacks "$app/ui/src/App.tsx" 'setActiveLayout(pkg, slot)' 'App.tsx (picking a pro
 has "$app/ui/src/App.tsx" 'bridge()?.getActiveLayout(pkg)' 'App.tsx (the editor opens on the validated profile)'
 has "$app/ui/src/App.tsx" 'bridge()?.renameProfile(pkg, currentSlot' 'App.tsx (rename)'
 has "$app/ui/src/App.tsx" 'bridge()?.deleteProfile(pkg, currentSlot)' 'App.tsx (delete)'
-has "$app/ui/src/App.tsx" 'aria-label="Rename profile"' 'App.tsx (icon-only rename)'
-has "$app/ui/src/App.tsx" "'Confirm delete' : 'Delete profile'" 'App.tsx (icon-only delete)'
+has "$app/ui/src/App.tsx" "aria-label={t('ui.renameProfile')}" 'App.tsx (icon-only rename)'
+has "$app/ui/src/App.tsx" "aria-label={deleteArmed ? t('ui.confirmDelete') : t('ui.deleteProfile')}" 'App.tsx (icon-only delete)'
 has "$js" 'public boolean setActiveLayout(String pkg, String slot)' 'ThorJsBridge'
 has "$js" 'public String getActiveLayout(String pkg)' 'ThorJsBridge'
 has "$js" 'public boolean renameProfile(String pkg, String from, String to)' 'ThorJsBridge'
@@ -370,12 +370,16 @@ done
 # the app implements.
 ui=$app/ui/src/App.tsx
 src=$app/src/com/thor/assistant
-for title in 'Controller Style' 'Trigger Mode' 'FPS' 'Display Mode' 'Volume' \
-    'Brightness' 'Focus Lock' 'Ambient Light' 'Button Mode' 'Theme'; do
-    grep -Eq ">$title<|^ *$title$" "$ui" || die "module UI section is missing: $title"
+# Every visible title and slider label is a translated string (tk-fe6926): the
+# English text lives in i18n.ts only, and acronyms such as FPS or GPU read the
+# same in every language, so they stay literals.
+for key in ui.controllerStyle ui.triggerMode ui.displayMode ui.volume \
+    ui.brightness ui.focusLock ui.ambientLight ui.buttonMode ui.theme; do
+    has "$ui" "t('$key')" 'App.tsx (module UI)'
 done
-for label in 'label="Both" value={vBoth}' 'label="Top" value={vTop}' \
-    'label="Bottom" value={vBot}' "label: 'GPU'"; do
+has "$ui" '<SectionTitle>FPS</SectionTitle>' 'App.tsx (module UI)'
+for label in "label={t('ui.both')} value={vBoth}" "label={t('ui.top')} value={vTop}" \
+    "label={t('ui.bottom')} value={vBot}" "label: 'GPU'"; do
     has "$ui" "$label" 'App.tsx (module UI)'
 done
 lacks "$ui" 'setFanMode' 'App.tsx (the module UI has no fan control)'
@@ -402,7 +406,8 @@ javac -Xlint:all -Werror -J-Dpack.repo="$root" -d "$pack_work" \
     "$pack_src/Json.java" "$pack_src/PackManifest.java" "$pack_src/PackDiff.java" \
     "$pack_src/PackMerge.java" "$pack_src/PackApply.java" \
     "$pack_src/PackArchive.java" "$pack_src/PackSources.java" "$pack_src/PackClient.java" \
-    "$pack_src/PackStore.java" \
+    "$pack_src/PackStore.java" "$pack_src/PackRefresh.java" \
+    "$root/tests/assistant/PackRefreshTest.java" \
     "$app/pack-writer/src/com/thor/assistant/PackPolicy.java" \
     "$root/tests/assistant/PackPolicyTest.java" \
     "$root/tests/assistant/PackManifestTest.java" "$root/tests/assistant/PackDiffTest.java" \
@@ -411,10 +416,46 @@ javac -Xlint:all -Werror -J-Dpack.repo="$root" -d "$pack_work" \
     "$root/tests/assistant/PackClientTest.java" \
     || die 'the config pack classes do not compile on the host'
 for pack_test in PackManifestTest PackDiffTest PackMergeTest PackApplyTest PackArchiveTest \
-        PackStoreTest PackClientTest PackPolicyTest; do
-    java -cp "$pack_work" -Dpack.repo="$root" "com.thor.assistant.$pack_test"
+        PackStoreTest PackClientTest PackPolicyTest PackRefreshTest; do
+    java -cp "$pack_work" -Dpack.repo="$root" "com.thor.assistant.$pack_test" \
+        || die "$pack_test failed"
 done
 rm -rf "$pack_work"
+
+# The service side of the packs (tk-211b50), on the real ConfigPacks class with
+# host stand-ins for the platform: the list is loaded at service start, stays
+# readable while the mirrors answer, and is checked again when the network
+# comes up after boot.
+service_work=$(mktemp -d "${TMPDIR:-/tmp}/thor-config-packs.XXXXXX")
+mapfile -t stub_srcs < <(find "$root/tests/assistant/stubs" -name '*.java')
+javac -d "$service_work" "${stub_srcs[@]}" \
+    "$pack_src/Json.java" "$pack_src/PackManifest.java" "$pack_src/PackDiff.java" \
+    "$pack_src/PackMerge.java" "$pack_src/PackApply.java" \
+    "$pack_src/PackArchive.java" "$pack_src/PackSources.java" "$pack_src/PackClient.java" \
+    "$pack_src/PackStore.java" "$pack_src/PackRefresh.java" \
+    "$pack_src/ConfigPacks.java" \
+    "$root/tests/assistant/ConfigPacksTest.java" \
+    || die 'ConfigPacks does not compile on the host'
+java -cp "$service_work" com.thor.assistant.ConfigPacksTest || die 'the config pack service test fails'
+rm -rf "$service_work"
+
+# The bottom panel's WebView is built after boot, before the first AYN press
+# (tk-211b50). It is only built: the page still loads once the window is attached.
+python3 - "$ov" "$svc" <<'PY'
+import re, sys
+overlay = open(sys.argv[1]).read()
+service = open(sys.argv[2]).read()
+prepare = re.search(r'public void prepare\(\) \{(.*?)\n    \}', overlay, re.S)
+assert prepare and 'init();' in prepare.group(1), 'ThorOverlay.prepare() does not build the view'
+assert 'addView' not in prepare.group(1) and 'loadUrl' not in prepare.group(1), \
+    'ThorOverlay.prepare() must not show or load the panel'
+start = service[service.find('public int onStartCommand'):service.find('public void onDestroy')]
+helper = re.search(r'private void prepareOverlay\(\) \{(.*?)\n    \}', service, re.S)
+assert 'prepareOverlay();' in start and helper and 'overlay::prepare' in helper.group(1) \
+    and 'isUserUnlocked()' in helper.group(1), 'ThorAssistantService does not prepare the panel at start'
+assert 'overlay.release()' in service[service.find('public void onDestroy'):], \
+    'a prepared, never shown view is not released'
+PY
 
 # The pack writer is a separate APK: it sees only the thor-pack-storage-srcs
 # filegroup and its own sources. Compile exactly that set (its Android-free
@@ -454,6 +495,13 @@ has "$pack_src/ConfigPacks.java" 'if (!isLinked(pack.id)) {' 'ConfigPacks (a pac
 has "$js" 'downloadConfigPack' 'ThorJsBridge (download)'
 has "$js" 'unlinkConfigPack' 'ThorJsBridge (unlink)'
 has "$js" 'getSystemPalette' 'ThorJsBridge (system colours)'
+# Ready with the console (tk-211b50): the bottom WebView is built at service
+# start, and the pack list survives a start before the network is up.
+has "$ov" 'public void prepare()' 'ThorOverlay (WebView built ahead)'
+has "$svc" 'mainHandler.post(overlay::prepare)' 'ThorAssistantService (WebView built at start)'
+has "$pack_src/ConfigPacks.java" 'registerDefaultNetworkCallback(network)' 'ConfigPacks (retry once online)'
+has "$pack_src/ConfigPacks.java" 'if (pass.networkAvailable()) refresh();' 'ConfigPacks (retry once online)'
+has "$app/AndroidManifest.xml" 'android.permission.ACCESS_NETWORK_STATE' 'manifest (network callback)'
 has "$pack_src/ConfigPacks.java" 'registerCallback(callback)' 'ConfigPacks (install callback)'
 has "$pack_src/ConfigPacks.java" 'onPackageAdded' 'ConfigPacks (auto-apply on install)'
 # The merge keeps three versions per file: base (what the last pack applied,
@@ -644,8 +692,10 @@ has "$app/ui/src/index.css" '--color-pack-add: var(--pack-add);' 'index.css (the
 has "$app/ui/src/index.css" '--color-pack-del: var(--pack-del);' 'index.css (theme token)'
 has "$i18n" "'pack.applyAll':" 'i18n (English key)'
 has "$i18n" "'pack.file.large':" 'i18n (too-large outcome)'
-# The packs UI is English only: no French dictionary, no language switch, no
-# accented character and no French word in a string of the packs UI.
+# The English source stays plain English: the translations are generated data in
+# ui/src/lib/locales/<tag>.json, one file per Android locale, checked by
+# tests/i18n/test.sh. No language switch, no accented character, no French word
+# in the source.
 lacks "$i18n" 'french' 'i18n (no French dictionary)'
 lacks "$i18n" 'getLanguage' 'i18n (no language switch)'
 lacks "$js" 'getLanguage' 'ThorJsBridge (no language switch)'
@@ -735,7 +785,7 @@ has "$js" 'gpu_busy_percentage' 'ThorJsBridge (L14)'
 has "$js" 'gpuclk' 'ThorJsBridge (L14)'
 has "$js" 'public int getFanMode()' 'ThorJsBridge (L14)'
 lacks "$js" 'setFanMode' 'ThorJsBridge (L14)'
-has "$app/ui/src/App.tsx" "label: 'Fan'" 'App.tsx (L14)'
+has "$app/ui/src/App.tsx" "label: t('ui.fan')" 'App.tsx (L14)'
 
 # SELinux: a dedicated app domain, canonical-path labels for backlight and fan,
 # and the one-shot helper that hands the root-owned pwm1 attribute to system.
@@ -1029,6 +1079,9 @@ import { createServer } from 'vite'
 
 // usePalette reads the theme class and the bridge at render time.
 globalThis.document = { documentElement: { classList: { contains: () => true } } }
+// i18n.ts picks the dictionary from navigator.language at load time: pin the
+// English source so these assertions do not depend on the language of the host.
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' }, configurable: true })
 const packs = [
   { id: '', repo: '', version: '', tag: '', state: 'error', linked: false, label: '', icon: '', error: 'mirror not found', files: 0, changes: 0 },
   { id: 'com.example.app', repo: '', version: '1', tag: 'v1', state: 'idle', linked: false, label: 'Example', icon: '', error: '', files: 1, changes: 0 },
@@ -1039,21 +1092,35 @@ globalThis.window = {
     getConfigPacks: () => JSON.stringify(packs),
     getConfigPack: () => 'null',
     getConfigPackAuto: () => true,
+    isConfigPacksLoading: () => false,
   },
 }
 const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
 try {
   const { default: ConfigPacksView } = await server.ssrLoadModule('/src/components/config-packs.tsx')
   const html = renderToStaticMarkup(createElement(ConfigPacksView))
+  // The message is translated (tk-fe6926): compare with the dictionary, never an English literal.
+  const { t } = await server.ssrLoadModule('/src/lib/i18n.ts')
+  const empty = '>' + t('pack.none') + '<'
   assert.match(html, /mirror not found/, 'the error is shown on its own row')
   const tiles = html.match(/class="flex size-\d+ /g) ?? []
   assert.equal(tiles.length, 1, 'only a row that names an app gets an icon tile')
-  assert.doesNotMatch(html, /No compatible app/, 'the empty message is shown beside a compatible app')
+  assert.ok(!html.includes(empty), 'the empty message is shown beside a compatible app')
   // No compatible app (owner, 2026-12-16): a centred message and no row at all.
   packs.splice(1)
   const none = renderToStaticMarkup(createElement(ConfigPacksView))
-  assert.match(none, /items-center justify-center[^"]*">No compatible app on this device</)
+  assert.ok(none.includes('items-center justify-center') && none.includes(empty),
+    'the empty state does not show the translated message')
   assert.doesNotMatch(none, /mirror not found/, 'an app-less row is drawn on the empty tab')
+  // The first pass is still running: no verdict yet, so no empty message.
+  packs.splice(0, 1, { id: '', state: 'checking', error: '' })
+  const waiting = renderToStaticMarkup(createElement(ConfigPacksView))
+  assert.ok(!waiting.includes(empty), 'the empty message is shown while the first check runs')
+  // The first check is still running: an empty list is not an answer yet.
+  packs.length = 0
+  globalThis.window.ThorBridge.isConfigPacksLoading = () => true
+  const loading = renderToStaticMarkup(createElement(ConfigPacksView))
+  assert.ok(!loading.includes(empty), 'the empty message is shown while the list loads')
 } finally {
   await server.close()
 }

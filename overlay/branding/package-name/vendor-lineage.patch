@@ -1,0 +1,13 @@
+diff --git a/build/tasks/bacon.mk b/build/tasks/bacon.mk
+index 272a4b8..7afb386 100644
+--- a/build/tasks/bacon.mk
++++ b/build/tasks/bacon.mk
+@@ -16,7 +16,7 @@
+ # -----------------------------------------------------------------
+ # Lineage OTA update package
+ 
+-LINEAGE_TARGET_PACKAGE := $(PRODUCT_OUT)/lineage-$(LINEAGE_VERSION).zip
++LINEAGE_TARGET_PACKAGE := $(PRODUCT_OUT)/astraloid-$(if $(ASTRALOID_RELEASE_VERSION),$(ASTRALOID_RELEASE_VERSION:v%=%),$(PRODUCT_VERSION_MAJOR).$(PRODUCT_VERSION_MINOR))-$(LINEAGE_VERSION_SUFFIX).zip
+ 
+ SHA256 := prebuilts/build-tools/path/$(HOST_PREBUILT_TAG)/sha256sum
+ 

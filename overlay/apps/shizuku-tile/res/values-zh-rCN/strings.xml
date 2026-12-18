@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="tile_summary">\u5411\u5e94\u7528\u6388\u4e88 ADB \u7ea7\u522b\u7684\u8bbf\u95ee\u6743\u9650</string>
+    <string name="manager_missing">\u672a\u5b89\u88c5 Shizuku \u5e94\u7528\u3002</string>
+</resources>

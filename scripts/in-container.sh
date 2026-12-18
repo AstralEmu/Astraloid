@@ -75,6 +75,7 @@ repo_sync() {
     restore_recovery /tree
     restore_launcher /tree
     restore_diagnostics /tree
+    restore_package_name /astraloid /tree
     restore_framework /astraloid /tree
     restore_latinime /astraloid /tree
     restore_appdata_neverallows /tree
@@ -165,6 +166,7 @@ do_prepare_build() {
     refresh_bootanimation /astraloid /tree
     patch_launcher /astraloid /tree
     remove_diagnostics /astraloid /tree
+    patch_package_name /astraloid /tree
     patch_framework /astraloid /tree
     patch_latinime /astraloid /tree
     open_apps_after_setup /astraloid /tree

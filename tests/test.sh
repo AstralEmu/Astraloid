@@ -333,7 +333,7 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/backup/*.sh \
         "$root"/tests/branding/*.sh "$root"/tests/ime-pin/*.sh "$root"/tests/performance/*.sh \
         "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh \
-        "$root"/tests/prune/*.sh "$root"/tests/shizuku/*.sh
+        "$root"/tests/prune/*.sh "$root"/tests/shizuku/*.sh "$root"/tests/i18n/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
@@ -375,6 +375,9 @@ bash "$root/tests/branding/timezone.sh"
 
 # Keyboard pin button and the framework side (tk-ba0999).
 bash "$root/tests/ime-pin/test.sh"
+
+# Every translated string of the project, in every Android locale (tk-fe6926).
+bash "$root/tests/i18n/test.sh"
 
 # Built product tree checked against the overlay (L26).
 bash "$root/tests/image/test.sh"

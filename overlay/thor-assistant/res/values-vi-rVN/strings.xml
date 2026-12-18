@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Machine translated, not reviewed by native speakers. -->
+<resources>
+    <string name="thor_key_service_description">Nh\u1eadn n\u00fat AYN v\u00e0 chuy\u1ec3n ti\u1ebfp \u0111\u1ebfn Thor Assistant. Kh\u00f4ng theo d\u00f5i ph\u00edm n\u00e0o kh\u00e1c.</string>
+    <string name="waiting_ayn_button">\u0110ang ch\u1edd n\u00fat AYN\u2026</string>
+    <string name="input_control_label">\u0110i\u1ec1u khi\u1ec3n \u0111\u1ea7u v\u00e0o Thor Assistant</string>
+    <string name="hardware_nodes_label">N\u00fat ph\u1ea7n c\u1ee9ng Astraloid</string>
+</resources>
