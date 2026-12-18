@@ -108,6 +108,7 @@ declare global {
       unlinkConfigPack(id: string): boolean
       getSystemPalette(): string
       getConfigPackAuto(): boolean
+      isConfigPacksLoading(): boolean
       setConfigPackAuto(enabled: boolean): void
     }
   }

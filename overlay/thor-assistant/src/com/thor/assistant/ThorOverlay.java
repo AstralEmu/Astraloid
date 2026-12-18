@@ -97,6 +97,22 @@ public class ThorOverlay {
         initialized = true;
     }
 
+    /** Builds the WebView ahead of the first button press, so that press does not
+     *  pay for loading the WebView provider. The page still loads in show(). */
+    public void prepare() {
+        init();
+    }
+
+    /** Drops a view that was prepared and never shown, and the shown one. */
+    public void release() {
+        hide();
+        if (webView != null) webView.destroy();
+        webView       = null;
+        windowManager = null;
+        windowContext = null;
+        initialized   = false;
+    }
+
     public void show() {
         if (attached) return;
         init();

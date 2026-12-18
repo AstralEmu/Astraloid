@@ -112,6 +112,7 @@ public class ThorAssistantService extends Service {
         // on every start: the BOOT_COMPLETED start after the direct-boot one
         // performs the real write.
         enableKeyService();
+        prepareOverlay();
         if (intent != null && ACTION_AYN_BUTTON.equals(intent.getAction())) {
             handleAynButton();
         }
@@ -134,7 +135,7 @@ public class ThorAssistantService extends Service {
         if (configPacks != null) configPacks.stop();
         if (deviceServices != null) deviceServices.stop();
         if (mappingEngine != null) mappingEngine.shutdown();
-        if (overlay != null) overlay.hide();
+        if (overlay != null) overlay.release();
         super.onDestroy();
     }
 
@@ -167,6 +168,14 @@ public class ThorAssistantService extends Service {
                 overlay.notifyForeground(pkg);
                 engine.onForegroundChanged(pkg);
             });
+        }
+    }
+
+    /** Posted so the start command returns first. A WebView needs the unlocked
+     *  storage, so a start before the unlock leaves it to a later one. */
+    private void prepareOverlay() {
+        if (getSystemService(UserManager.class).isUserUnlocked()) {
+            mainHandler.post(overlay::prepare);
         }
     }
 

@@ -87,6 +87,11 @@ public class ThorJsBridge {
     }
 
     @JavascriptInterface
+    public boolean isConfigPacksLoading() {
+        return configPacks != null && configPacks.isLoading();
+    }
+
+    @JavascriptInterface
     public boolean refreshConfigPacks() {
         return configPacks != null && configPacks.refresh();
     }
