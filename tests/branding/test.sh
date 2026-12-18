@@ -111,6 +111,36 @@ cmp "$tmp/logo.xml" "$b/setupwizard/res/drawable/logo.xml" \
     || die "setupwizard logo.xml is stale: run scripts/svg-to-vector.py --plain"
 python3 -I "$root/tests/branding/check_lottie.py" "$b/setupwizard/res/raw/lottie_welcome.json"
 
+# The build names its package after the project: a patch of vendor/lineage's bacon target,
+# applied on a git checkout, repeatable, undone before a sync, loud when stale.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    vendor=$tmp/pkg/vendor/lineage
+    mkdir -p "$vendor/build/tasks"
+    # The make variables of the fixture are literal, not shell expansions.
+    # shellcheck disable=SC2016
+    printf '%s\n' '# -----------------------------------------------------------------' '# Lineage OTA update package' '' \
+        'LINEAGE_TARGET_PACKAGE := $(PRODUCT_OUT)/lineage-$(LINEAGE_VERSION).zip' '' \
+        'SHA256 := prebuilts/build-tools/path/$(HOST_PREBUILT_TAG)/sha256sum' '' > "$vendor/build/tasks/bacon.mk"
+    cp "$vendor/build/tasks/bacon.mk" "$tmp/bacon.orig"
+    git -C "$vendor" init -q
+    git -C "$vendor" add -A
+    git -C "$vendor" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    patch_package_name "$root" "$tmp/pkg"
+    patch_package_name "$root" "$tmp/pkg"
+    grep -qF "LINEAGE_TARGET_PACKAGE := \$(PRODUCT_OUT)/astraloid-" "$vendor/build/tasks/bacon.mk" \
+        || die "the build still names its package after LineageOS"
+    restore_package_name "$root" "$tmp/pkg"
+    cmp "$vendor/build/tasks/bacon.mk" "$tmp/bacon.orig" || die "the package name patch was not undone"
+    printf 'other\n' > "$vendor/build/tasks/bacon.mk"
+    git -C "$vendor" -c user.name=t -c user.email=t@localhost commit -qam moved
+    if (patch_package_name "$root" "$tmp/pkg") 2>/dev/null; then die "a stale package name patch passed"; fi
+)
+for f in restore_package_name patch_package_name; do
+    grep -q "^    $f /astraloid /tree\$" "$root/scripts/in-container.sh" || die "in-container.sh does not call $f"
+done
+
 # Diagnostics removal: applied on a git checkout, repeatable, undone before a sync, loud when stale.
 (
     # shellcheck source=scripts/lib.sh
