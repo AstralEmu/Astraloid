@@ -8,42 +8,131 @@
  import androidx.annotation.VisibleForTesting
  import androidx.annotation.WorkerThread
  import com.android.launcher3.Flags.enableLowResThumbnailPreloading
-@@ -131,7 +132,7 @@
+@@ -115,7 +116,8 @@
+         // Check task for thumbnail
+         val taskThumbnail: ThumbnailData? = task.thumbnail
+         if (
+-            taskThumbnail?.thumbnail != null && (!taskThumbnail.reducedResolution || lowResolution)
++            isReusable(task.key) &&
++                taskThumbnail?.thumbnail != null && (!taskThumbnail.reducedResolution || lowResolution)
+         ) {
+             return taskThumbnail
+         }
+@@ -123,7 +125,8 @@
+         // Check cache for thumbnail
+         val cachedThumbnail: ThumbnailData? = cache.getAndInvalidateIfModified(task.key)
+         if (
+-            cachedThumbnail?.thumbnail != null &&
++            isReusable(task.key) &&
++                cachedThumbnail?.thumbnail != null &&
+                 (!cachedThumbnail.reducedResolution || lowResolution)
+         ) {
+             return cachedThumbnail
+@@ -131,14 +134,15 @@
  
          return withContext(backgroundDispatcher) {
              // Get thumbnail from system
 -            val thumbnailData = activityManagerWrapper.getTaskThumbnail(task.key.id, lowResolution)
-+            val thumbnailData = loadThumbnail(task, lowResolution)
++            val thumbnailData = loadThumbnail(task.key, lowResolution)
  
              // Avoid an async timing issue that a low res entry replaces an existing high
              // res entry in high res enabled state, so we check before putting it to cache
-@@ -196,7 +197,7 @@
+             if (thumbnailData.reducedResolution && highResLoadingState.isEnabled) {
+                 val newCachedThumbnail = cache.getAndInvalidateIfModified(task.key)
+                 if (
+-                    newCachedThumbnail?.thumbnail != null && !newCachedThumbnail.reducedResolution
++                    isReusable(task.key) &&
++                        newCachedThumbnail?.thumbnail != null && !newCachedThumbnail.reducedResolution
+                 ) {
+                     return@withContext newCachedThumbnail
+                 }
+@@ -179,13 +183,14 @@
+ 
+         // Check task for thumbnail
+         val taskThumbnailData = task.thumbnail
+-        if (taskThumbnailData?.thumbnail != null && isCorrectResolution(taskThumbnailData)) {
++        val useHeld = !shouldMakeRequestIfNeeded || isReusable(task.key)
++        if (useHeld && taskThumbnailData?.thumbnail != null && isCorrectResolution(taskThumbnailData)) {
+             return taskThumbnailData
+         }
+ 
+         // Check cache for thumbnail
+         val cachedThumbnail: ThumbnailData? = cache.getAndInvalidateIfModified(task.key)
+-        if (cachedThumbnail?.thumbnail != null && isCorrectResolution(cachedThumbnail)) {
++        if (useHeld && cachedThumbnail?.thumbnail != null && isCorrectResolution(cachedThumbnail)) {
+             return cachedThumbnail
+         }
+ 
+@@ -196,11 +201,31 @@
          return withContext(backgroundDispatcher) {
              // Get thumbnail from system
              val lowResolution = sanitizedRequestResolution != HIGH_RES
 -            val thumbnailData = activityManagerWrapper.getTaskThumbnail(task.key.id, lowResolution)
-+            val thumbnailData = loadThumbnail(task, lowResolution)
++            val thumbnailData = loadThumbnail(task.key, lowResolution)
  
              cache.put(task.key, thumbnailData)
              return@withContext thumbnailData
-@@ -204,6 +205,20 @@
-     }
- 
-     /**
-+     * The thumbnail the system stored for `task`. An app that is open on a panel other than the
-+     * default one is visible, so the system has no stored snapshot of it yet and the live tile
-+     * only covers the default display: take a fresh snapshot, or the card stays black.
-+     */
-+    @WorkerThread
-+    private fun loadThumbnail(task: Task, lowResolution: Boolean): ThumbnailData {
-+        val stored = activityManagerWrapper.getTaskThumbnail(task.key.id, lowResolution)
-+        if (stored.thumbnail != null || task.key.displayId == Display.DEFAULT_DISPLAY) {
-+            return stored
-+        }
-+        return activityManagerWrapper.takeTaskThumbnail(task.key.id, lowResolution)
+         }
 +    }
 +
 +    /**
-      * Asynchronously fetches the thumbnail for the given `task` defaulting to low resolution.
-      *
-      * @param callback The callback to receive the task after its data has been populated.
++     * Whether an earlier snapshot of the task still shows it. Not on a panel other than the
++     * default one: an app open there stays visible and changes, and the copy preloaded while it
++     * was starting is blank.
++     */
++    private fun isReusable(key: TaskKey) = key.displayId == Display.DEFAULT_DISPLAY
++
++    /**
++     * The snapshot of a task. On a panel other than the default one a fresh one is taken first;
++     * the stored one only serves when none can be taken, i.e. the task is not visible.
++     */
++    @WorkerThread
++    private fun loadThumbnail(key: TaskKey, lowResolution: Boolean): ThumbnailData {
++        if (!isReusable(key)) {
++            val taken = activityManagerWrapper.takeTaskThumbnail(key.id, lowResolution)
++            if (taken.thumbnail != null) return taken
++        }
++        return activityManagerWrapper.getTaskThumbnail(key.id, lowResolution)
+     }
+ 
+     /**
+@@ -221,7 +246,8 @@
+             if (enableLowResThumbnailPreloading()) true else !highResLoadingState.isEnabled
+         val taskThumbnail = task.thumbnail
+         if (
+-            taskThumbnail?.thumbnail != null && (!taskThumbnail.reducedResolution || lowResolution)
++            isReusable(task.key) &&
++                taskThumbnail?.thumbnail != null && (!taskThumbnail.reducedResolution || lowResolution)
+         ) {
+             // Nothing to load, the thumbnail is already high-resolution or matches what the
+             // request, so just callback
+@@ -258,7 +284,8 @@
+ 
+         val cachedThumbnail = cache.getAndInvalidateIfModified(key)
+         if (
+-            cachedThumbnail?.thumbnail != null &&
++            isReusable(key) &&
++                cachedThumbnail?.thumbnail != null &&
+                 (!cachedThumbnail.reducedResolution || lowResolution)
+         ) {
+             // Already cached, lets use that thumbnail
+@@ -269,8 +296,7 @@
+         val request =
+             CancellableTask(
+                 {
+-                    val thumbnailData =
+-                        activityManagerWrapper.getTaskThumbnail(key.id, lowResolution)
++                    val thumbnailData = loadThumbnail(key, lowResolution)
+                     if (thumbnailData.thumbnail != null) thumbnailData
+                     else activityManagerWrapper.takeTaskThumbnail(key.id)
+                 },
+@@ -281,7 +307,8 @@
+                     if (result.reducedResolution && highResLoadingState.isEnabled) {
+                         val newCachedThumbnail = cache.getAndInvalidateIfModified(key)
+                         if (
+-                            newCachedThumbnail?.thumbnail != null &&
++                            isReusable(key) &&
++                                newCachedThumbnail?.thumbnail != null &&
+                                 !newCachedThumbnail.reducedResolution
+                         ) {
+                             return@Consumer

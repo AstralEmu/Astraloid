@@ -93,11 +93,10 @@ snap=$root/overlay/branding/launcher/recents-other-panel-snapshot.patch
 shas() { grep -Fq -- "$1" "$snap" || die "$2"; }
 [ -f "$snap" ] || die 'the other panel snapshot patch is missing'
 [ "$(tail -c 1 "$snap" | wc -l)" = 1 ] || die 'the snapshot patch has no final newline'
-shas 'activityManagerWrapper.takeTaskThumbnail(task.key.id, lowResolution)' \
+shas 'activityManagerWrapper.takeTaskThumbnail(key.id, lowResolution)' \
     'a task of the other panel keeps no snapshot'
-shas 'task.key.displayId == Display.DEFAULT_DISPLAY' 'the default display would be snapshotted too'
-[ "$(grep -c '^+ *val thumbnailData = loadThumbnail(task, lowResolution)$' "$snap")" = 2 ] \
-    || die 'both thumbnail loaders must use the fallback'
+shas 'key.displayId == Display.DEFAULT_DISPLAY' 'the default display would be snapshotted too'
+shas 'if (taken.thumbnail != null) return taken' 'the stored snapshot would win over a fresh one'
 if grep -qE '^\+.*([Dd]isplayId(\(\))?) *[=!]= *[0-9]' "$snap"; then
     die 'no display id may be written in the snapshot patch'
 fi
@@ -108,5 +107,12 @@ if [ -e "$launcher/.git" ]; then
     mkdir -p "$snapdir/$(dirname "$cache")"
     git -C "$launcher" show "HEAD:$cache" >"$snapdir/$cache"
     git -C "$snapdir" apply "$snap" || die 'the snapshot patch no longer applies to the synced tree'
+    # A copy held or cached for the other panel is stale: every reuse is guarded, and every
+    # request goes through the loader that takes a fresh snapshot.
+    guards=$(grep -cE 'isReusable\((task\.)?key\) &&|useHeld &&' "$snapdir/$cache")
+    hits=$(grep -cE '[Tt]humbnail(Data)?\?\.thumbnail != null &&' "$snapdir/$cache")
+    [ "$guards" -ge "$hits" ] || die "$hits cache hits for $guards panel guards"
+    [ "$(grep -cE 'val thumbnailData = loadThumbnail\(' "$snapdir/$cache")" = 3 ] \
+        || die 'the three thumbnail requests must use the fallback'
 fi
 echo 'recents: ok'
