@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Tastatur auf dem unteren Display fixieren</string>
-    <string name="spoken_description_unpin_keyboard">Fixierung der Tastatur auf dem unteren Display aufheben</string>
+    <string name="spoken_description_pin_keyboard">Unten anpinnen</string>
+    <string name="spoken_description_unpin_keyboard">Von unten l\u00f6sen</string>
 </resources>

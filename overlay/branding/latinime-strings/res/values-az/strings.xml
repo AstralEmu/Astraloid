@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Klaviaturan\u0131 a\u015fa\u011f\u0131 ekrana b\u0259rkit</string>
-    <string name="spoken_description_unpin_keyboard">Klaviaturan\u0131 a\u015fa\u011f\u0131 ekrandan ay\u0131r</string>
+    <string name="spoken_description_pin_keyboard">Alt ekrana sanc\u0131n</string>
+    <string name="spoken_description_unpin_keyboard">Alt ekrandan sanca\u011f\u0131 \u00e7\u0131xar</string>
 </resources>

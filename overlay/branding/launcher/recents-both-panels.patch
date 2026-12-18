@@ -5,9 +5,9 @@
      <!-- Title and content description for an option to enter desktop windowing mode for a given app -->
      <string name="recent_task_option_desktop">Desktop</string>
 +    <!-- Recents menu entry: send the running app to the upper panel. [CHAR_LIMIT=30] -->
-+    <string name="move_to_top_screen">Move to top screen</string>
++    <string name="move_to_top_screen">To top screen</string>
 +    <!-- Recents menu entry: send the running app to the lower panel. [CHAR_LIMIT=30] -->
-+    <string name="move_to_bottom_screen">Move to bottom screen</string>
++    <string name="move_to_bottom_screen">To bottom screen</string>
      <string name="recent_split_task_option_desktop">Desktop for %1$s</string>
      <!-- Title and content description for an option to move app to external display. -->
      <string name="recent_task_option_external_display">Move to external display</string>

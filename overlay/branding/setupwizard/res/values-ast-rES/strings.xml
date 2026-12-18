@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Funciones de Astraloid</string>
-    <string name="update_recovery_title">Anovar la recuperaci\u00f3n d\'Astraloid</string>
-    <string name="update_recovery_description">Anueva la recuperaci\u00f3n d\'Astraloid nel primer arranque dempu\u00e9s de cada anovamientu.</string>
-    <string name="update_recovery_setting">Anovar el recovery xunto con Astraloid</string>
-    <string name="services_pp_explanation">Estos servicios trabayen pa ti p\'ampliar les capacidaes del to pres\u00e9u. Los datos usar\u00e1nse seg\u00fan la pol\u00edtica de privacid\u00e1 de LineageOS.</string>
-    <string name="services_help_improve_cm">Ayudar a ameyorar LineageOS</string>
-    <string name="services_metrics_label">%1$s unviando autom\u00e1ticamente datos de diagn\u00f3sticu y d\'usu a LineageOS. Esta informaci\u00f3n nun puede usase pa identificate y echa una mano a los equipos que trabayen en coses como la duraci\u00f3n de la bater\u00eda, el rindimientu de les aplicaciones y les funciones nueves de LineageOS.</string>
+    <string name="update_recovery_title">Anovar recuperaci\u00f3n</string>
+    <string name="update_recovery_description">Recuperaci\u00f3n nel primer arrinque</string>
+    <string name="update_recovery_setting">Recuperaci\u00f3n col sistema</string>
+    <string name="services_pp_explanation">Datos: privacid\u00e1 de LineageOS</string>
+    <string name="services_help_improve_cm">Meyora de LineageOS</string>
+    <string name="services_metrics_label">%1$s: datos d\'usu a LineageOS</string>
 </resources>

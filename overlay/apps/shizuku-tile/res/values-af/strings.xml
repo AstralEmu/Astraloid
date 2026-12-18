@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Gee programme ADB-vlak toegang</string>
-    <string name="manager_missing">Die Shizuku-program is nie ge\u00efnstalleer nie.</string>
+    <string name="tile_summary">ADB-toegang</string>
+    <string name="manager_missing">Shizuku ontbreek</string>
 </resources>

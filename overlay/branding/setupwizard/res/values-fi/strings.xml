@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Astraloid-ominaisuudet</string>
-    <string name="update_recovery_title">P\u00e4ivit\u00e4 Astraloid-palautustila</string>
-    <string name="update_recovery_description">P\u00e4ivitt\u00e4\u00e4 Astraloid-palautustilan ensimm\u00e4isell\u00e4 k\u00e4ynnistyksell\u00e4 jokaisen p\u00e4ivityksen j\u00e4lkeen.</string>
-    <string name="update_recovery_setting">P\u00e4ivit\u00e4 Astraloid-palautustila k\u00e4ytt\u00f6j\u00e4rjestelm\u00e4n mukana</string>
-    <string name="services_pp_explanation">N\u00e4m\u00e4 palvelut laajentavat laitteesi ominaisuuksia. Tietoja k\u00e4ytet\u00e4\u00e4n LineageOS:n tietosuojak\u00e4yt\u00e4nn\u00f6n mukaisesti.</string>
-    <string name="services_help_improve_cm">Auta parantamaan LineageOS:\u00e4\u00e4</string>
-    <string name="services_metrics_label">%1$s l\u00e4hett\u00e4m\u00e4ll\u00e4 automaattisesti diagnostiikka- ja k\u00e4ytt\u00f6tietoja LineageOS:lle. N\u00e4it\u00e4 tietoja ei voi k\u00e4ytt\u00e4\u00e4 tunnistamiseesi, ja ne auttavat esimerkiksi akun kestoa, sovellusten suorituskyky\u00e4 ja LineageOS:n uusia ominaisuuksia kehitt\u00e4vi\u00e4 tiimej\u00e4.</string>
+    <string name="update_recovery_title">Recovery-p\u00e4ivitys</string>
+    <string name="update_recovery_description">Recovery-p\u00e4ivitys 1. k\u00e4ynnistyksess\u00e4</string>
+    <string name="update_recovery_setting">Recovery-p\u00e4ivitys OS:n mukana</string>
+    <string name="services_pp_explanation">Tietojen k\u00e4ytt\u00f6: LineageOS-tietosuojak\u00e4yt\u00e4nt\u00f6</string>
+    <string name="services_help_improve_cm">LineageOS:n kehitt\u00e4minen</string>
+    <string name="services_metrics_label">%1$s: k\u00e4ytt\u00f6dataa LineageOS:lle</string>
 </resources>

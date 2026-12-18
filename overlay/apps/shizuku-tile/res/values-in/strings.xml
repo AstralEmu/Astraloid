@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Beri aplikasi akses tingkat ADB</string>
-    <string name="manager_missing">Aplikasi Shizuku belum diinstal.</string>
+    <string name="tile_summary">Akses ADB</string>
+    <string name="manager_missing">Shizuku tidak ada</string>
 </resources>

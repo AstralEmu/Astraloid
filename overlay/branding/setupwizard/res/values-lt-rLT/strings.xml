@@ -2,11 +2,11 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="setup_services">\u201eAstraloid\u201c funkcijos</string>
-    <string name="update_recovery_title">Atnaujinti \u201eAstraloid\u201c atk\u016brim\u0105</string>
-    <string name="update_recovery_description">Atnaujina \u201eAstraloid\u201c atk\u016brim\u0105 per pirm\u0105j\u012f paleidim\u0105 po kiekvieno naujinimo.</string>
-    <string name="update_recovery_setting">Atnaujinti \u201eAstraloid\u201c atk\u016brim\u0105 kartu su OS</string>
-    <string name="services_pp_explanation">\u0160ios paslaugos padeda i\u0161pl\u0117sti \u012frenginio galimybes. Duomenys naudojami pagal \u201eLineageOS\u201c privatumo politik\u0105.</string>
-    <string name="services_help_improve_cm">Pad\u0117kite tobulinti \u201eLineageOS\u201c</string>
-    <string name="services_metrics_label">%1$s automati\u0161kai si\u0173sdami diagnostikos ir naudojimo duomenis \u201eLineageOS\u201c. Pagal \u0161i\u0105 informacij\u0105 negalima nustatyti j\u016bs\u0173 tapatyb\u0117s, o ji padeda komandoms, r\u016bpinan\u010dioms akumuliatoriaus veikimo trukme, program\u0173 na\u0161umu ir naujomis \u201eLineageOS\u201c funkcijomis.</string>
+    <string name="setup_services">Astraloid funkcijos</string>
+    <string name="update_recovery_title">Atk\u016brimo naujinys</string>
+    <string name="update_recovery_description">Atk\u016brimo naujinys per 1-\u0105 paleidim\u0105</string>
+    <string name="update_recovery_setting">Atk\u016brimo naujinys su OS</string>
+    <string name="services_pp_explanation">Duomenys: LineageOS privatumo politika</string>
+    <string name="services_help_improve_cm">LineageOS tobulinimas</string>
+    <string name="services_metrics_label">%1$s: naudojimo duomenys siun\u010diami LineageOS</string>
 </resources>

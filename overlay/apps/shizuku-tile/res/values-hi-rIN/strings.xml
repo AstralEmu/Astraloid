@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">\u0910\u092a\u094d\u0932\u093f\u0915\u0947\u0936\u0928 \u0915\u094b ADB-\u0932\u0947\u0935\u0932 \u0915\u093e \u0910\u0915\u094d\u0938\u0947\u0938 \u0926\u0947\u0902</string>
-    <string name="manager_missing">Shizuku \u0910\u092a\u094d\u0932\u093f\u0915\u0947\u0936\u0928 \u0907\u0902\u0938\u094d\u091f\u0949\u0932 \u0928\u0939\u0940\u0902 \u0939\u0948.</string>
+    <string name="tile_summary">ADB \u0910\u0915\u094d\u0938\u0947\u0938</string>
+    <string name="manager_missing">Shizuku \u0928\u0939\u0940\u0902 \u0939\u0948</string>
 </resources>

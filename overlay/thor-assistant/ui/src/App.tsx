@@ -1203,7 +1203,7 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                       selectSlot(name)
                     }}
                   >
-                    + new slot
+                    + {t('ui.newSlot')}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1285,7 +1285,6 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                   <label
                     htmlFor={activeTab === 'remap' ? 'norm-dpad-remap' : 'norm-dpad'}
                     className="text-sm text-muted-foreground cursor-pointer select-none shrink-0"
-                    title={t('ui.diagonalTitle')}
                   >
                     {t('ui.diagonalNorm')}
                   </label>

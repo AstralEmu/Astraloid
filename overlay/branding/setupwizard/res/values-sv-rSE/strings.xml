@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Astraloid-funktioner</string>
-    <string name="update_recovery_title">Uppdatera Astraloid-\u00e5terst\u00e4llningen</string>
-    <string name="update_recovery_description">Uppdaterar Astraloid-\u00e5terst\u00e4llningen vid f\u00f6rsta start efter varje uppdatering.</string>
-    <string name="update_recovery_setting">Uppdatera Astraloid-\u00e5terst\u00e4llningen tillsammans med operativsystemet</string>
-    <string name="services_pp_explanation">Dessa tj\u00e4nster arbetar f\u00f6r dig och ut\u00f6kar enhetens m\u00f6jligheter. Data anv\u00e4nds i enlighet med LineageOS integritetspolicy.</string>
-    <string name="services_help_improve_cm">Hj\u00e4lp till att f\u00f6rb\u00e4ttra LineageOS</string>
-    <string name="services_metrics_label">%1$s genom att automatiskt skicka diagnostik- och anv\u00e4ndningsdata till LineageOS. Informationen kan inte anv\u00e4ndas f\u00f6r att identifiera dig och hj\u00e4lper team som arbetar med till exempel batteritid, appars prestanda och nya LineageOS-funktioner.</string>
+    <string name="update_recovery_title">Recovery-uppdatering</string>
+    <string name="update_recovery_description">Recovery-uppdatering vid f\u00f6rsta start</string>
+    <string name="update_recovery_setting">Recovery-uppdatering med OS</string>
+    <string name="services_pp_explanation">Data: LineageOS integritetspolicy</string>
+    <string name="services_help_improve_cm">F\u00f6rb\u00e4ttring av LineageOS</string>
+    <string name="services_metrics_label">%1$s: anv\u00e4ndningsdata skickas till LineageOS</string>
 </resources>

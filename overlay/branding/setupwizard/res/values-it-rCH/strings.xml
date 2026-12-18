@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Funzionalit\u00e0 Astraloid</string>
-    <string name="update_recovery_title">Aggiorna il ripristino Astraloid</string>
-    <string name="update_recovery_description">Aggiorna il ripristino Astraloid al primo avvio dopo ogni aggiornamento.</string>
-    <string name="update_recovery_setting">Aggiorna il ripristino Astraloid insieme al sistema operativo</string>
-    <string name="services_pp_explanation">Questi servizi lavorano per te per ampliare le funzionalit\u00e0 del dispositivo. I dati saranno usati in conformit\u00e0 con le norme sulla privacy di LineageOS.</string>
-    <string name="services_help_improve_cm">Contribuisci a migliorare LineageOS</string>
-    <string name="services_metrics_label">%1$s inviando automaticamente a LineageOS dati diagnostici e sull\'utilizzo. Queste informazioni non possono essere usate per identificarti e aiutano i team che lavorano su aspetti come la durata della batteria, le prestazioni delle app e le nuove funzionalit\u00e0 di LineageOS.</string>
+    <string name="update_recovery_title">Aggiorna recovery</string>
+    <string name="update_recovery_description">Aggiorna recovery al primo avvio</string>
+    <string name="update_recovery_setting">Aggiorna recovery con il SO</string>
+    <string name="services_pp_explanation">Uso dei dati: privacy di LineageOS</string>
+    <string name="services_help_improve_cm">Miglioramento di LineageOS</string>
+    <string name="services_metrics_label">%1$s: dati di utilizzo inviati a LineageOS</string>
 </resources>

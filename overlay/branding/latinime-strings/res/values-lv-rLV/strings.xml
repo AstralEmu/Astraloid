@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Piespraust tastat\u016bru apak\u0161\u0113jam ekr\u0101nam</string>
-    <string name="spoken_description_unpin_keyboard">Atspraust tastat\u016bru no apak\u0161\u0113j\u0101 ekr\u0101na</string>
+    <string name="spoken_description_pin_keyboard">Piespraust apak\u0161\u0113j\u0101 ekr\u0101n\u0101</string>
+    <string name="spoken_description_unpin_keyboard">Atspraust no apak\u0161\u0113j\u0101 ekr\u0101na</string>
 </resources>

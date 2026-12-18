@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Pie\u0161\u0137irt lietotn\u0113m ADB l\u012bme\u0146a piek\u013cuvi</string>
-    <string name="manager_missing">Lietotne Shizuku nav instal\u0113ta.</string>
+    <string name="tile_summary">ADB piek\u013cuve</string>
+    <string name="manager_missing">Tr\u016bkst Shizuku</string>
 </resources>

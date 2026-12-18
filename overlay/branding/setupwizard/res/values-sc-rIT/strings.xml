@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Funtziones Astraloid</string>
-    <string name="update_recovery_title">Agiorna su rec\u00f9peru de Astraloid</string>
-    <string name="update_recovery_description">Agiornat su rec\u00f9peru de Astraloid in su primu aviu a pustis de onni agiornamentu.</string>
-    <string name="update_recovery_setting">Agiorna su rec\u00f9peru de Astraloid paris cun su sistema</string>
-    <string name="services_pp_explanation">Custos serv\u00ectzios traballant pro tue pro ismanniare is capatzidades de su dispositivu tuo. Is datos ant a \u00e8ssere impreados cunforma a sa pol\u00ectica de riservadesa de LineageOS.</string>
-    <string name="services_help_improve_cm">Agiuda a megiorare LineageOS</string>
-    <string name="services_metrics_label">%1$s imbiende in autom\u00e0ticu a LineageOS datos de diagn\u00f2stica e de impreu. Custa informatzione non si podet impreare pro t\'identificare e agiudat is grupos chi traballant in cosas comente sa durada de sa bateria, is prestatziones de is aplicatziones e is funtzionalidades noas de LineageOS.</string>
+    <string name="update_recovery_title">Agiornamentu de rec\u00f9peru</string>
+    <string name="update_recovery_description">Rec\u00f9peru in su primu aviu</string>
+    <string name="update_recovery_setting">Rec\u00f9peru cun su sistema</string>
+    <string name="services_pp_explanation">Datos: riservadesa LineageOS</string>
+    <string name="services_help_improve_cm">Megioru de LineageOS</string>
+    <string name="services_metrics_label">%1$s: datos de impreu a LineageOS</string>
 </resources>

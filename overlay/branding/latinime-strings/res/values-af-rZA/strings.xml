@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Speld sleutelbord aan onderste skerm vas</string>
-    <string name="spoken_description_unpin_keyboard">Ontspeld sleutelbord van onderste skerm</string>
+    <string name="spoken_description_pin_keyboard">Speld op onderste skerm</string>
+    <string name="spoken_description_unpin_keyboard">Ontspeld van onderste skerm</string>
 </resources>

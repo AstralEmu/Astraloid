@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Bandika kibodi kwenye skrini ya chini</string>
-    <string name="spoken_description_unpin_keyboard">Bandua kibodi kutoka skrini ya chini</string>
+    <string name="spoken_description_pin_keyboard">Bandika kwenye skrini ya chini</string>
+    <string name="spoken_description_unpin_keyboard">Bandua kwenye skrini ya chini</string>
 </resources>

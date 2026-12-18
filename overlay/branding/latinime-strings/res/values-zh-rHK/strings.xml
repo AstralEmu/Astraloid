@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">\u5c07\u9375\u76e4\u56fa\u5b9a\u5728\u4e0b\u65b9\u87a2\u5e55</string>
-    <string name="spoken_description_unpin_keyboard">\u53d6\u6d88\u5c07\u9375\u76e4\u56fa\u5b9a\u5728\u4e0b\u65b9\u87a2\u5e55</string>
+    <string name="spoken_description_pin_keyboard">\u56fa\u5b9a\u5230\u4e0b\u87a2\u5e55</string>
+    <string name="spoken_description_unpin_keyboard">\u5f9e\u4e0b\u87a2\u5e55\u53d6\u6d88\u56fa\u5b9a</string>
 </resources>

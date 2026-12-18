@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Riceve il pulsante AYN e lo inoltra a Thor Assistant. Nessun altro tasto viene osservato.</string>
-    <string name="waiting_ayn_button">In attesa del pulsante AYN\u2026</string>
-    <string name="input_control_label">Controllo input di Thor Assistant</string>
-    <string name="hardware_nodes_label">Nodi hardware Astraloid</string>
+    <string name="thor_key_service_description">Inoltro pulsante AYN</string>
+    <string name="waiting_ayn_button">Pulsante AYN\u2026</string>
+    <string name="input_control_label">Input Thor</string>
+    <string name="hardware_nodes_label">Hardware Thor</string>
 </resources>

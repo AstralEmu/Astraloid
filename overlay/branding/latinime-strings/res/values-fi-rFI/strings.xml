@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Kiinnit\u00e4 n\u00e4pp\u00e4imist\u00f6 alan\u00e4yt\u00f6lle</string>
-    <string name="spoken_description_unpin_keyboard">Irrota n\u00e4pp\u00e4imist\u00f6 alan\u00e4yt\u00f6lt\u00e4</string>
+    <string name="spoken_description_pin_keyboard">Kiinnit\u00e4 alan\u00e4yt\u00f6lle</string>
+    <string name="spoken_description_unpin_keyboard">Irrota alan\u00e4yt\u00f6lt\u00e4</string>
 </resources>

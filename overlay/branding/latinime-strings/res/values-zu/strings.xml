@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Phina ikhibhodi esikrinini esingaphansi</string>
-    <string name="spoken_description_unpin_keyboard">Susa ukuphina ikhibhodi esikrinini esingaphansi</string>
+    <string name="spoken_description_pin_keyboard">Phina esikrinini esingezansi</string>
+    <string name="spoken_description_unpin_keyboard">Susa ukuphina ngezansi</string>
 </resources>

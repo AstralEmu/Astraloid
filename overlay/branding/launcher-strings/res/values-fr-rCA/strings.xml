@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">D\u00e9placer vers l\'\u00e9cran du haut</string>
-    <string name="move_to_bottom_screen">D\u00e9placer vers l\'\u00e9cran du bas</string>
+    <string name="move_to_top_screen">Vers l\'\u00e9cran du haut</string>
+    <string name="move_to_bottom_screen">Vers l\'\u00e9cran du bas</string>
     <string name="launch_on_top_screen">\u00c9cran du haut</string>
     <string name="launch_on_bottom_screen">\u00c9cran du bas</string>
 </resources>

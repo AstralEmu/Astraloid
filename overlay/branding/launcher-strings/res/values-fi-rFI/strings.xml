@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Siirr\u00e4 yl\u00e4n\u00e4yt\u00f6lle</string>
-    <string name="move_to_bottom_screen">Siirr\u00e4 alan\u00e4yt\u00f6lle</string>
+    <string name="move_to_top_screen">Yl\u00e4n\u00e4yt\u00f6lle</string>
+    <string name="move_to_bottom_screen">Alan\u00e4yt\u00f6lle</string>
     <string name="launch_on_top_screen">Yl\u00e4n\u00e4ytt\u00f6</string>
     <string name="launch_on_bottom_screen">Alan\u00e4ytt\u00f6</string>
 </resources>

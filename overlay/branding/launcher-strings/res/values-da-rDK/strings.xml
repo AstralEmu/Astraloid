@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Flyt til \u00f8verste sk\u00e6rm</string>
-    <string name="move_to_bottom_screen">Flyt til nederste sk\u00e6rm</string>
+    <string name="move_to_top_screen">Til \u00f8verste sk\u00e6rm</string>
+    <string name="move_to_bottom_screen">Til nederste sk\u00e6rm</string>
     <string name="launch_on_top_screen">\u00d8verste sk\u00e6rm</string>
     <string name="launch_on_bottom_screen">Nederste sk\u00e6rm</string>
 </resources>

@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Mover para a tela superior</string>
-    <string name="move_to_bottom_screen">Mover para a tela inferior</string>
+    <string name="move_to_top_screen">Para tela superior</string>
+    <string name="move_to_bottom_screen">Para tela inferior</string>
     <string name="launch_on_top_screen">Tela superior</string>
     <string name="launch_on_bottom_screen">Tela inferior</string>
 </resources>

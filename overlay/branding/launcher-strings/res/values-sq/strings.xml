@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Zhvendos te ekrani i sip\u00ebrm</string>
-    <string name="move_to_bottom_screen">Zhvendos te ekrani i posht\u00ebm</string>
-    <string name="launch_on_top_screen">Ekrani i sip\u00ebrm</string>
-    <string name="launch_on_bottom_screen">Ekrani i posht\u00ebm</string>
+    <string name="move_to_top_screen">Te ekrani lart</string>
+    <string name="move_to_bottom_screen">Te ekrani posht\u00eb</string>
+    <string name="launch_on_top_screen">Ekrani lart</string>
+    <string name="launch_on_bottom_screen">Ekrani posht\u00eb</string>
 </resources>

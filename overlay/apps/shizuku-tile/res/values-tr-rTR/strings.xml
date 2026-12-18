@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Uygulamalara ADB d\u00fczeyinde eri\u015fim verin</string>
-    <string name="manager_missing">Shizuku uygulamas\u0131 y\u00fckl\u00fc de\u011fil.</string>
+    <string name="tile_summary">ADB eri\u015fimi</string>
+    <string name="manager_missing">Shizuku eksik</string>
 </resources>

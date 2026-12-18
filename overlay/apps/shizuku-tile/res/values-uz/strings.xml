@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Ilovalarga ADB darajasidagi ruxsat bering</string>
-    <string name="manager_missing">Shizuku ilovasi o\u02bbrnatilmagan.</string>
+    <string name="tile_summary">ADB kirishi</string>
+    <string name="manager_missing">Shizuku yo\u02bbq</string>
 </resources>

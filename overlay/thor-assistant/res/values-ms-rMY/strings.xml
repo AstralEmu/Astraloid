@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Menerima butang AYN dan memajukannya kepada Thor Assistant. Tiada kekunci lain diperhatikan.</string>
-    <string name="waiting_ayn_button">Menunggu butang AYN\u2026</string>
-    <string name="input_control_label">Kawalan input Thor Assistant</string>
-    <string name="hardware_nodes_label">Nod perkakasan Astraloid</string>
+    <string name="thor_key_service_description">Geganti butang AYN</string>
+    <string name="waiting_ayn_button">Butang AYN\u2026</string>
+    <string name="input_control_label">Input Thor</string>
+    <string name="hardware_nodes_label">Perkakasan Thor</string>
 </resources>

@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Fixeaz\u0103 tastatura pe ecranul de jos</string>
-    <string name="spoken_description_unpin_keyboard">Anuleaz\u0103 fixarea tastaturii pe ecranul de jos</string>
+    <string name="spoken_description_pin_keyboard">Fixeaz\u0103 pe ecranul de jos</string>
+    <string name="spoken_description_unpin_keyboard">Anuleaz\u0103 fixarea de jos</string>
 </resources>

@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Nikeza ama-app ukufinyelela kwezinga le-ADB</string>
-    <string name="manager_missing">I-app ye-Shizuku ayifakiwe.</string>
+    <string name="tile_summary">Ukungena kwe-ADB</string>
+    <string name="manager_missing">I-Shizuku ayikho</string>
 </resources>

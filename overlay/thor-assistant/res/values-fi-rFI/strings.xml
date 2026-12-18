@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Vastaanottaa AYN-painikkeen ja v\u00e4litt\u00e4\u00e4 sen Thor Assistantille. Muita n\u00e4pp\u00e4imi\u00e4 ei tarkkailla.</string>
-    <string name="waiting_ayn_button">Odotetaan AYN-painiketta\u2026</string>
-    <string name="input_control_label">Thor Assistantin sy\u00f6tteenhallinta</string>
-    <string name="hardware_nodes_label">Astraloid-laitteistosolmut</string>
+    <string name="thor_key_service_description">AYN-painikkeen v\u00e4litys</string>
+    <string name="waiting_ayn_button">AYN-painike\u2026</string>
+    <string name="input_control_label">Thor-sy\u00f6te</string>
+    <string name="hardware_nodes_label">Thor-laitteisto</string>
 </resources>

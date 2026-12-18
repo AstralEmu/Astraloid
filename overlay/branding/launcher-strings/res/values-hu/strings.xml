@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">\u00c1thelyez\u00e9s a fels\u0151 k\u00e9perny\u0151re</string>
-    <string name="move_to_bottom_screen">\u00c1thelyez\u00e9s az als\u00f3 k\u00e9perny\u0151re</string>
+    <string name="move_to_top_screen">A fels\u0151 k\u00e9perny\u0151re</string>
+    <string name="move_to_bottom_screen">Az als\u00f3 k\u00e9perny\u0151re</string>
     <string name="launch_on_top_screen">Fels\u0151 k\u00e9perny\u0151</string>
     <string name="launch_on_bottom_screen">Als\u00f3 k\u00e9perny\u0151</string>
 </resources>

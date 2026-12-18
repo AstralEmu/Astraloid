@@ -3,7 +3,7 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="lineageos_system_label">System ng Astraloid</string>
-    <string name="lineage_api_level">Antas ng API ng Astraloid</string>
-    <string name="lineage_updates">Mga update sa Astraloid</string>
+    <string name="lineage_api_level">API level ng Astraloid</string>
+    <string name="lineage_updates">Mga update ng Astraloid</string>
     <string name="lineage_version">Bersyon ng Astraloid</string>
 </resources>

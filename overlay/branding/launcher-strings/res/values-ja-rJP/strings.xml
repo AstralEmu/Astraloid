@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">\u4e0a\u306e\u753b\u9762\u306b\u79fb\u52d5</string>
-    <string name="move_to_bottom_screen">\u4e0b\u306e\u753b\u9762\u306b\u79fb\u52d5</string>
+    <string name="move_to_top_screen">\u4e0a\u306e\u753b\u9762\u3078</string>
+    <string name="move_to_bottom_screen">\u4e0b\u306e\u753b\u9762\u3078</string>
     <string name="launch_on_top_screen">\u4e0a\u306e\u753b\u9762</string>
     <string name="launch_on_bottom_screen">\u4e0b\u306e\u753b\u9762</string>
 </resources>

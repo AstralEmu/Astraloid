@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Caracteristici Astraloid</string>
-    <string name="update_recovery_title">Actualizeaz\u0103 recuperarea Astraloid</string>
-    <string name="update_recovery_description">Actualizeaz\u0103 recuperarea Astraloid la prima pornire dup\u0103 fiecare actualizare.</string>
-    <string name="update_recovery_setting">Actualizeaz\u0103 recuperarea Astraloid odat\u0103 cu sistemul de operare</string>
-    <string name="services_pp_explanation">Aceste servicii lucreaz\u0103 pentru tine, extinz\u00e2nd capacit\u0103\u021bile dispozitivului. Datele vor fi folosite conform politicii de confiden\u021bialitate LineageOS.</string>
-    <string name="services_help_improve_cm">Ajut\u0103 la \u00eembun\u0103t\u0103\u021birea LineageOS</string>
-    <string name="services_metrics_label">%1$s trimi\u021b\u00e2nd automat date de diagnosticare \u0219i de utilizare c\u0103tre LineageOS. Aceste informa\u021bii nu pot fi folosite pentru a te identifica \u0219i ajut\u0103 echipele care lucreaz\u0103 la autonomia bateriei, performan\u021ba aplica\u021biilor \u0219i func\u021biile noi din LineageOS.</string>
+    <string name="update_recovery_title">Actualizare recovery</string>
+    <string name="update_recovery_description">Actualizare recovery la prima pornire</string>
+    <string name="update_recovery_setting">Actualizare recovery cu SO</string>
+    <string name="services_pp_explanation">Date: confiden\u021bialitate LineageOS</string>
+    <string name="services_help_improve_cm">\u00cembun\u0103t\u0103\u021bire LineageOS</string>
+    <string name="services_metrics_label">%1$s: date de utilizare trimise la LineageOS</string>
 </resources>

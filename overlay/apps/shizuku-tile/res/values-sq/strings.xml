@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Jepu aplikacioneve qasje n\u00eb nivel ADB</string>
-    <string name="manager_missing">Aplikacioni Shizuku nuk \u00ebsht\u00eb i instaluar.</string>
+    <string name="tile_summary">Qasje ADB</string>
+    <string name="manager_missing">Mungon Shizuku</string>
 </resources>

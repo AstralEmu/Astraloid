@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Auf oberes Display verschieben</string>
-    <string name="move_to_bottom_screen">Auf unteres Display verschieben</string>
+    <string name="move_to_top_screen">Aufs obere Display</string>
+    <string name="move_to_bottom_screen">Aufs untere Display</string>
     <string name="launch_on_top_screen">Oberes Display</string>
     <string name="launch_on_bottom_screen">Unteres Display</string>
 </resources>

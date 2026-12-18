@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Nodweddion Astraloid</string>
-    <string name="update_recovery_title">Diweddaru adferwr Astraloid</string>
-    <string name="update_recovery_description">Yn diweddaru adferwr Astraloid wrth gychwyn am y tro cyntaf ar \u00f4l pob diweddariad.</string>
-    <string name="update_recovery_setting">Diweddaru adferwr Astraloid gyda\'r system weithredu</string>
-    <string name="services_pp_explanation">Mae\'r gwasanaethau hyn yn gweithio i chi er mwyn ehangu galluoedd eich dyfais. Defnyddir data yn unol \u00e2 pholisi preifatrwydd LineageOS.</string>
-    <string name="services_help_improve_cm">Helpu i wella LineageOS</string>
-    <string name="services_metrics_label">%1$s drwy anfon data diagnostig a defnydd at LineageOS yn awtomatig. Ni ellir defnyddio\'r wybodaeth hon i\'ch adnabod, ac mae\'n helpu timau sy\'n gweithio ar bethau fel oes batri, perfformiad apiau a nodweddion newydd LineageOS.</string>
+    <string name="update_recovery_title">Diweddaru adfer</string>
+    <string name="update_recovery_description">Adfer ar y cychwyn cyntaf</string>
+    <string name="update_recovery_setting">Adfer gyda\'r system</string>
+    <string name="services_pp_explanation">Data: preifatrwydd LineageOS</string>
+    <string name="services_help_improve_cm">Gwella LineageOS</string>
+    <string name="services_metrics_label">%1$s: data defnydd i LineageOS</string>
 </resources>

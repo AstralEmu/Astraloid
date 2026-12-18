@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Eiginleikar Astraloid</string>
-    <string name="update_recovery_title">Uppf\u00e6ra endurheimtingu Astraloid</string>
-    <string name="update_recovery_description">Uppf\u00e6rir Astraloid endurheimtingarmynd \u00ed fyrstu r\u00e6singu \u00e1 eftir hverri uppf\u00e6rslu.</string>
-    <string name="update_recovery_setting">Uppf\u00e6ra endurheimtingu Astraloid samhli\u00f0a uppf\u00e6rslum st\u00fdrikerfis</string>
-    <string name="services_pp_explanation">\u00deessar \u00fej\u00f3nustur vinna fyrir \u00feig og auka m\u00f6guleika t\u00e6kisins. G\u00f6gn eru notu\u00f0 \u00ed samr\u00e6mi vi\u00f0 pers\u00f3nuverndarstefnu LineageOS.</string>
-    <string name="services_help_improve_cm">Hj\u00e1lpa\u00f0u til vi\u00f0 a\u00f0 b\u00e6ta LineageOS</string>
-    <string name="services_metrics_label">%1$s me\u00f0 \u00fev\u00ed a\u00f0 senda greiningar- og notkunarg\u00f6gn sj\u00e1lfkrafa til LineageOS. Ekki er h\u00e6gt a\u00f0 nota \u00feessar uppl\u00fdsingar til a\u00f0 au\u00f0kenna \u00feig og \u00fe\u00e6r hj\u00e1lpa teymum sem vinna m.a. a\u00f0 rafhl\u00f6\u00f0uendingu, afk\u00f6stum forrita og n\u00fdjum eiginleikum LineageOS.</string>
+    <string name="update_recovery_title">Uppf\u00e6ra endurheimt</string>
+    <string name="update_recovery_description">Uppf\u00e6ra endurheimt vi\u00f0 fyrstu r\u00e6singu</string>
+    <string name="update_recovery_setting">Uppf\u00e6ra endurheimt me\u00f0 kerfinu</string>
+    <string name="services_pp_explanation">Gagnanotkun: pers\u00f3nuvernd LineageOS</string>
+    <string name="services_help_improve_cm">Endurb\u00e6tur \u00e1 LineageOS</string>
+    <string name="services_metrics_label">%1$s: notkunarg\u00f6gn send til LineageOS</string>
 </resources>

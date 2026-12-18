@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Berikan apl akses tahap ADB</string>
-    <string name="manager_missing">Apl Shizuku tidak dipasang.</string>
+    <string name="tile_summary">Akses ADB</string>
+    <string name="manager_missing">Shizuku tiada</string>
 </resources>

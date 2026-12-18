@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Ithola inkinobho ye-AYN bese iyidlulisela ku-Thor Assistant. Akekho omunye ukhiye obhekwayo.</string>
-    <string name="waiting_ayn_button">Ilinde inkinobho ye-AYN\u2026</string>
-    <string name="input_control_label">Ukulawulwa kokufaka kwe-Thor Assistant</string>
-    <string name="hardware_nodes_label">Ama-node ezingxenyekazi ze-Astraloid</string>
+    <string name="thor_key_service_description">Umdlulisi wenkinobho ye-AYN</string>
+    <string name="waiting_ayn_button">Inkinobho ye-AYN\u2026</string>
+    <string name="input_control_label">Okufakwayo kwe-Thor</string>
+    <string name="hardware_nodes_label">Izingxenye ze-Thor</string>
 </resources>

@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Hupokea kitufe cha AYN na kukituma kwa Thor Assistant. Hakuna kitufe kingine kinachofuatiliwa.</string>
-    <string name="waiting_ayn_button">Inasubiri kitufe cha AYN\u2026</string>
-    <string name="input_control_label">Udhibiti wa ingizo wa Thor Assistant</string>
-    <string name="hardware_nodes_label">Nodi za maunzi za Astraloid</string>
+    <string name="thor_key_service_description">Kisambazaji cha kitufe AYN</string>
+    <string name="waiting_ayn_button">Kitufe cha AYN\u2026</string>
+    <string name="input_control_label">Ingizo la Thor</string>
+    <string name="hardware_nodes_label">Maunzi ya Thor</string>
 </resources>

@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Klaviaturani pastki ekranga mahkamlash</string>
-    <string name="spoken_description_unpin_keyboard">Klaviaturani pastki ekrandan bo\u02bbshatish</string>
+    <string name="spoken_description_pin_keyboard">Pastki ekranga qadash</string>
+    <string name="spoken_description_unpin_keyboard">Pastki ekrandan olish</string>
 </resources>

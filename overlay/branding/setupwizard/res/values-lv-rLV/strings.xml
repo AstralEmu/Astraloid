@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Astraloid funkcijas</string>
-    <string name="update_recovery_title">Atjaunin\u0101t Astraloid atkop\u0161anu</string>
-    <string name="update_recovery_description">Atjaunina Astraloid atkop\u0161anu pirmaj\u0101 palai\u0161an\u0101 p\u0113c katra atjaunin\u0101juma.</string>
-    <string name="update_recovery_setting">Atjaunin\u0101t Astraloid atkop\u0161anu kop\u0101 ar oper\u0113t\u0101jsist\u0113mu</string>
-    <string name="services_pp_explanation">\u0160ie pakalpojumi papla\u0161ina j\u016bsu ier\u012bces iesp\u0113jas. Dati tiks izmantoti saska\u0146\u0101 ar LineageOS konfidencialit\u0101tes politiku.</string>
-    <string name="services_help_improve_cm">Pal\u012bdziet uzlabot LineageOS</string>
-    <string name="services_metrics_label">%1$s, autom\u0101tiski nos\u016btot diagnostikas un lietojuma datus LineageOS. \u0160o inform\u0101ciju nevar izmantot j\u016bsu identific\u0113\u0161anai, un t\u0101 pal\u012bdz komand\u0101m, kas str\u0101d\u0101, piem\u0113ram, pie akumulatora darb\u012bbas ilguma, lietot\u0146u veiktsp\u0113jas un jaun\u0101m LineageOS funkcij\u0101m.</string>
+    <string name="update_recovery_title">Atkop\u0161anas atjaunin\u0101jums</string>
+    <string name="update_recovery_description">Atkop\u0161anas atjaunin\u0101jums 1. palai\u0161an\u0101</string>
+    <string name="update_recovery_setting">Atkop\u0161anas atjaunin\u0101jums ar OS</string>
+    <string name="services_pp_explanation">Dati: LineageOS priv\u0101tuma politika</string>
+    <string name="services_help_improve_cm">LineageOS uzlabo\u0161ana</string>
+    <string name="services_metrics_label">%1$s: lietojuma dati tiek s\u016bt\u012bti LineageOS</string>
 </resources>

@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="spoken_description_pin_keyboard">Prisegti klaviat\u016br\u0105 apatiniame ekrane</string>
-    <string name="spoken_description_unpin_keyboard">Atsegti klaviat\u016br\u0105 nuo apatinio ekrano</string>
+    <string name="spoken_description_pin_keyboard">Prisegti apatiniame ekrane</string>
+    <string name="spoken_description_unpin_keyboard">Atsegti nuo apatinio ekrano</string>
 </resources>

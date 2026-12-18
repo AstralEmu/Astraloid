@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Naar bovenste scherm verplaatsen</string>
-    <string name="move_to_bottom_screen">Naar onderste scherm verplaatsen</string>
-    <string name="launch_on_top_screen">Bovenste scherm</string>
-    <string name="launch_on_bottom_screen">Onderste scherm</string>
+    <string name="move_to_top_screen">Naar bovenscherm</string>
+    <string name="move_to_bottom_screen">Naar onderscherm</string>
+    <string name="launch_on_top_screen">Bovenscherm</string>
+    <string name="launch_on_bottom_screen">Onderscherm</string>
 </resources>

@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Modtager AYN-knappen og videresender den til Thor Assistant. Ingen andre taster overv\u00e5ges.</string>
-    <string name="waiting_ayn_button">Venter p\u00e5 AYN-knappen\u2026</string>
-    <string name="input_control_label">Inputstyring for Thor Assistant</string>
-    <string name="hardware_nodes_label">Astraloid-hardwarenoder</string>
+    <string name="thor_key_service_description">AYN-knaprel\u00e6</string>
+    <string name="waiting_ayn_button">AYN-knap\u2026</string>
+    <string name="input_control_label">Thor-input</string>
+    <string name="hardware_nodes_label">Thor-hardware</string>
 </resources>

@@ -2,11 +2,11 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="setup_services">Izakhi ze-Astraloid</string>
-    <string name="update_recovery_title">Buyekeza ukutakula kwe-Astraloid</string>
-    <string name="update_recovery_description">Ibuyekeza ukutakula kwe-Astraloid ekuqaliseni kokuqala ngemuva kwaso sonke isibuyekezo.</string>
-    <string name="update_recovery_setting">Buyekeza ukutakula kwe-Astraloid kanye ne-OS</string>
-    <string name="services_pp_explanation">Lawa masevisi akusebenzela ukuze andise amakhono edivayisi yakho. Idatha izosetshenziswa ngokuhambisana nenqubomgomo yobumfihlo ye-LineageOS.</string>
-    <string name="services_help_improve_cm">Siza ukuthuthukisa i-LineageOS</string>
-    <string name="services_metrics_label">%1$s ngokuthumela ngokuzenzakalelayo idatha yokuxilonga neyokusetshenziswa ku-LineageOS. Lolu lwazi alukwazi ukusetshenziselwa ukukuhlonza futhi lusiza amaqembu asebenza ezintweni ezifana nempilo yebhethri, ukusebenza kwama-app nezakhi ezintsha ze-LineageOS.</string>
+    <string name="setup_services">Izici ze-Astraloid</string>
+    <string name="update_recovery_title">Isibuyekezo sokutakula</string>
+    <string name="update_recovery_description">Isibuyekezo sokutakula ekuqaleni</string>
+    <string name="update_recovery_setting">Isibuyekezo sokutakula nge-OS</string>
+    <string name="services_pp_explanation">Idatha: inqubomgomo ye-LineageOS</string>
+    <string name="services_help_improve_cm">Ukuthuthukisa i-LineageOS</string>
+    <string name="services_metrics_label">%1$s: idatha yokusebenzisa iya ku-LineageOS</string>
 </resources>

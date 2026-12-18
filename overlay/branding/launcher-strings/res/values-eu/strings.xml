@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="move_to_top_screen">Eraman goiko pantailara</string>
-    <string name="move_to_bottom_screen">Eraman beheko pantailara</string>
+    <string name="move_to_top_screen">Goiko pantailara</string>
+    <string name="move_to_bottom_screen">Beheko pantailara</string>
     <string name="launch_on_top_screen">Goiko pantaila</string>
     <string name="launch_on_bottom_screen">Beheko pantaila</string>
 </resources>

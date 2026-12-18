@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Astraloidi funktsioonid</string>
-    <string name="update_recovery_title">V\u00e4rskenda Astraloidi taastet</string>
-    <string name="update_recovery_description">V\u00e4rskendab Astraloidi taastet p\u00e4rast iga v\u00e4rskendust esimesel k\u00e4ivitamisel.</string>
-    <string name="update_recovery_setting">V\u00e4rskenda Astraloidi taastet koos operatsioonis\u00fcsteemiga</string>
-    <string name="services_pp_explanation">Need teenused t\u00f6\u00f6tavad teie heaks, et laiendada seadme v\u00f5imalusi. Andmeid kasutatakse vastavalt LineageOS-i privaatsuseeskirjadele.</string>
-    <string name="services_help_improve_cm">Aidake LineageOS-i t\u00e4iustada</string>
-    <string name="services_metrics_label">%1$s, saates LineageOS-ile automaatselt diagnostika- ja kasutusandmeid. Selle teabe abil ei saa teid tuvastada ning see aitab meeskondi, kes tegelevad n\u00e4iteks aku kestuse, rakenduste j\u00f5udluse ja LineageOS-i uute funktsioonidega.</string>
+    <string name="update_recovery_title">Taastev\u00e4rskendus</string>
+    <string name="update_recovery_description">Taastev\u00e4rskendus esmak\u00e4ivitusel</string>
+    <string name="update_recovery_setting">Taastev\u00e4rskendus koos OS-iga</string>
+    <string name="services_pp_explanation">Andmed: LineageOS-i privaatsuseeskirjad</string>
+    <string name="services_help_improve_cm">LineageOS-i t\u00e4iustamine</string>
+    <string name="services_metrics_label">%1$s: kasutusandmed saadetakse LineageOS-ile</string>
 </resources>

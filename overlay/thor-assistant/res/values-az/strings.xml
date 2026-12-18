@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">AYN d\u00fcym\u0259sini q\u0259bul edib Thor Assistant t\u0259tbiqin\u0259 \u00f6t\u00fcr\u00fcr. Ba\u015fqa he\u00e7 bir d\u00fcym\u0259 izl\u0259nmir.</string>
-    <string name="waiting_ayn_button">AYN d\u00fcym\u0259si g\u00f6zl\u0259nilir\u2026</string>
-    <string name="input_control_label">Thor Assistant daxiletm\u0259 idar\u0259si</string>
-    <string name="hardware_nodes_label">Astraloid avadanl\u0131q qov\u015faqlar\u0131</string>
+    <string name="thor_key_service_description">AYN d\u00fcym\u0259 \u00f6t\u00fcr\u00fcc\u00fcs\u00fc</string>
+    <string name="waiting_ayn_button">AYN d\u00fcym\u0259si\u2026</string>
+    <string name="input_control_label">Thor giri\u015fi</string>
+    <string name="hardware_nodes_label">Thor aparat\u0131</string>
 </resources>

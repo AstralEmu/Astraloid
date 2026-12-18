@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Vipengele vya Astraloid</string>
-    <string name="update_recovery_title">Sasisha hali ya urejeshaji ya Astraloid</string>
-    <string name="update_recovery_description">Husasisha hali ya urejeshaji ya Astraloid wakati wa kuwasha mara ya kwanza baada ya kila sasisho.</string>
-    <string name="update_recovery_setting">Sasisha hali ya urejeshaji ya Astraloid pamoja na mfumo wa uendeshaji</string>
-    <string name="services_pp_explanation">Huduma hizi hukufanyia kazi ili kuongeza uwezo wa kifaa chako. Data itatumiwa kulingana na sera ya faragha ya LineageOS.</string>
-    <string name="services_help_improve_cm">Saidia kuboresha LineageOS</string>
-    <string name="services_metrics_label">%1$s kwa kutuma data ya uchunguzi na matumizi kiotomatiki kwa LineageOS. Maelezo haya hayawezi kutumiwa kukutambulisha na husaidia timu zinazoshughulikia mambo kama muda wa betri, utendaji wa programu na vipengele vipya vya LineageOS.</string>
+    <string name="update_recovery_title">Sasisho la urejeshaji</string>
+    <string name="update_recovery_description">Sasisho la urejeshaji kuwaka mara 1</string>
+    <string name="update_recovery_setting">Sasisho la urejeshaji na OS</string>
+    <string name="services_pp_explanation">Data: sera ya faragha ya LineageOS</string>
+    <string name="services_help_improve_cm">Uboreshaji wa LineageOS</string>
+    <string name="services_metrics_label">%1$s: data ya matumizi hutumwa LineageOS</string>
 </resources>

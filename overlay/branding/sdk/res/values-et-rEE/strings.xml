@@ -3,7 +3,7 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="lineageos_system_label">Astraloidi s\u00fcsteem</string>
-    <string name="lineage_api_level">Astraloidi API tase</string>
+    <string name="lineage_api_level">Astraloidi API-tase</string>
     <string name="lineage_updates">Astraloidi v\u00e4rskendused</string>
     <string name="lineage_version">Astraloidi versioon</string>
 </resources>

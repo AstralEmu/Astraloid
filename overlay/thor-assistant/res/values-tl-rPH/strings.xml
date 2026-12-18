@@ -2,8 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="thor_key_service_description">Tumatanggap ng AYN button at ipinapasa ito sa Thor Assistant. Walang ibang key na inoobserbahan.</string>
-    <string name="waiting_ayn_button">Naghihintay sa AYN button\u2026</string>
-    <string name="input_control_label">Kontrol sa input ng Thor Assistant</string>
-    <string name="hardware_nodes_label">Mga hardware node ng Astraloid</string>
+    <string name="thor_key_service_description">Relay ng AYN button</string>
+    <string name="waiting_ayn_button">AYN button\u2026</string>
+    <string name="input_control_label">Input ng Thor</string>
+    <string name="hardware_nodes_label">Hardware ng Thor</string>
 </resources>

@@ -2,6 +2,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="tile_summary">Eman aplikazioei ADB mailako sarbidea</string>
-    <string name="manager_missing">Shizuku aplikazioa ez dago instalatuta.</string>
+    <string name="tile_summary">ADB sarbidea</string>
+    <string name="manager_missing">Shizuku falta da</string>
 </resources>

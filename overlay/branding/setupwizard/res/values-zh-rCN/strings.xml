@@ -3,10 +3,10 @@
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
     <string name="setup_services">Astraloid \u529f\u80fd</string>
-    <string name="update_recovery_title">\u66f4\u65b0 Astraloid \u6062\u590d\u6a21\u5f0f</string>
-    <string name="update_recovery_description">\u6bcf\u6b21\u66f4\u65b0\u540e\u9996\u6b21\u542f\u52a8\u65f6\u66f4\u65b0 Astraloid \u6062\u590d\u6a21\u5f0f\u3002</string>
-    <string name="update_recovery_setting">\u968f\u64cd\u4f5c\u7cfb\u7edf\u4e00\u8d77\u66f4\u65b0 Astraloid \u6062\u590d\u6a21\u5f0f</string>
-    <string name="services_pp_explanation">\u8fd9\u4e9b\u670d\u52a1\u53ef\u4e3a\u60a8\u6269\u5c55\u8bbe\u5907\u7684\u529f\u80fd\u3002\u6570\u636e\u5c06\u6309\u7167 LineageOS \u9690\u79c1\u6743\u653f\u7b56\u4f7f\u7528\u3002</string>
-    <string name="services_help_improve_cm">\u5e2e\u52a9\u6539\u8fdb LineageOS</string>
-    <string name="services_metrics_label">\u81ea\u52a8\u5411 LineageOS \u53d1\u9001\u8bca\u65ad\u548c\u4f7f\u7528\u6570\u636e\uff0c\u5373\u53ef%1$s\u3002\u8fd9\u4e9b\u4fe1\u606f\u65e0\u6cd5\u7528\u4e8e\u8bc6\u522b\u60a8\u7684\u8eab\u4efd\uff0c\u53ef\u5e2e\u52a9\u8d1f\u8d23\u7535\u6c60\u7eed\u822a\u3001\u5e94\u7528\u6027\u80fd\u548c LineageOS \u65b0\u529f\u80fd\u7b49\u5de5\u4f5c\u7684\u56e2\u961f\u3002</string>
+    <string name="update_recovery_title">\u6062\u590d\u6a21\u5f0f\u66f4\u65b0</string>
+    <string name="update_recovery_description">\u9996\u6b21\u542f\u52a8\u65f6\u66f4\u65b0\u6062\u590d\u6a21\u5f0f</string>
+    <string name="update_recovery_setting">\u968f\u7cfb\u7edf\u66f4\u65b0\u6062\u590d\u6a21\u5f0f</string>
+    <string name="services_pp_explanation">\u6570\u636e\u4f7f\u7528: LineageOS\u9690\u79c1\u6743\u653f\u7b56</string>
+    <string name="services_help_improve_cm">\u6539\u8fdbLineageOS</string>
+    <string name="services_metrics_label">%1$s: \u5411LineageOS\u53d1\u9001\u4f7f\u7528\u6570\u636e</string>
 </resources>
