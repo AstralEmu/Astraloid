@@ -227,7 +227,8 @@ final class ConfigPacks {
 
     /** Re-checks after an install: a pack targeting the package is adopted even at a seen tag. */
     private synchronized boolean refresh(String installed) {
-        if (sources.isEmpty()) return false;
+        // A check that ends after stop() must not queue its retry on the stopped loader.
+        if (sources.isEmpty() || worker.isShutdown()) return false;
         if (!pass.start()) return false;
         forcePackage = installed;
         for (Pack pack : packs.values()) if (isLinked(pack.id)) pack.state = "checking";
