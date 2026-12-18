@@ -288,7 +288,8 @@ try {
   // A browser killed by a signal keeps exitCode null and never emits 'exit' again.
   if (child.exitCode === null && child.signalCode === null)
     await new Promise((done) => child.on('exit', done))
-  rmSync(profile, { recursive: true, force: true })
+  // Helper processes of the browser may still write here for a moment.
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 }
 failures.sort((a, b) => a.where.localeCompare(b.where))
 if (report) writeFileSync(report, JSON.stringify(failures, null, 1))
