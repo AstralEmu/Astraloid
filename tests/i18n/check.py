@@ -15,7 +15,9 @@ UI = OVERLAY / "thor-assistant/ui/src/lib"
 # Product names are the same in every language.
 BRANDS = {"Thor Assistant", "Thor EQ", "Shizuku"}
 # Overlays of LineageOS apps also need the locales only LineageOS translates.
-LINEAGE_OVERLAYS = {OVERLAY / "branding" / n / "res" for n in ("parts", "sdk", "setupwizard", "updater")}
+LINEAGE_OVERLAYS = {
+    OVERLAY / "branding" / n / "res" for n in ("parts", "sdk", "setupwizard", "updater")
+}
 # Upstream projects the overlays replace strings of, relative to the synced tree.
 UPSTREAM = (
     "packages/apps/LineageParts/res",
@@ -159,9 +161,12 @@ def check_tree() -> None:
         errors.append(f"locales.txt differs from the tree: {sorted(aosp ^ set(AOSP))}")
     for upstream in UPSTREAM:
         for p in (tree / upstream).glob("values-*"):
-            if LOCALE_DIR.fullmatch(p.name) and list(p.glob("*strings*.xml")):
-                if p.name[7:] not in AOSP + LINEAGE:
-                    errors.append(f"{upstream}/{p.name}: locale missing from locales-lineage.txt")
+            if (
+                LOCALE_DIR.fullmatch(p.name)
+                and list(p.glob("*strings*.xml"))
+                and p.name[7:] not in AOSP + LINEAGE
+            ):
+                errors.append(f"{upstream}/{p.name}: locale missing from locales-lineage.txt")
 
 
 check_patches(check_resources())

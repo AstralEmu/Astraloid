@@ -1416,7 +1416,11 @@ function MappingCanvas({ pkg }: { pkg: string }) {
                     <button
                       key={def.id}
                       className="flex-shrink-0 h-12 min-w-12 px-3 rounded-full text-sm font-bold font-mono border-2"
-                      title={uses.length > 0 ? uses.map((u) => t(`mode.${u.mode}`)).join(', ') : undefined}
+                      title={
+                        uses.length > 0
+                          ? uses.map((u) => t(`mode.${u.mode}`)).join(', ')
+                          : undefined
+                      }
                       style={{
                         background:
                           isActive && !isPlaced
@@ -1863,7 +1867,12 @@ function MainApp() {
   ]
   const stats = [
     { label: 'FPS', value: measuredFps, unit: '', style: { color: 'var(--chart-cpu)' } },
-    { label: t('ui.cpuTemp'), value: String(cpuTemp), unit: '°C', style: { color: 'var(--chart-gpu)' } },
+    {
+      label: t('ui.cpuTemp'),
+      value: String(cpuTemp),
+      unit: '°C',
+      style: { color: 'var(--chart-gpu)' },
+    },
     { label: t('ui.fan'), value: `${fan}%`, unit: '', style: { color: 'var(--chart-ram)' } },
     {
       label: t('ui.battery'),
