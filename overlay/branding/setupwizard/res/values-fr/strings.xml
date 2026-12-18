@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <!-- Machine translated, not reviewed by native speakers. -->
 <resources>
-    <string name="setup_services">Fonctionnalit\u00e9s de Astraloid</string>
+    <string name="setup_services">Fonctionnalit\u00e9s d\'Astraloid</string>
     <string name="update_recovery_title">Mettre \u00e0 jour la r\u00e9cup\u00e9ration Astraloid</string>
     <string name="update_recovery_description">Met \u00e0 jour la r\u00e9cup\u00e9ration Astraloid au premier d\u00e9marrage suivant chaque mise \u00e0 jour.</string>
     <string name="update_recovery_setting">Mettre \u00e0 jour la r\u00e9cup\u00e9ration Astraloid avec l\'OS</string>
