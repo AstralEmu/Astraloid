@@ -39,14 +39,36 @@ apksigner=${APKSIGNER:-$out/../../../host/linux-x86/bin/apksigner}
 # JDK the runner may not have. The tree carries one, so use it; a missing JDK stops the check
 # loudly instead of reading "no certificate" (exit 127 with the message swallowed, run
 # 50168082972: the verify step failed six seconds in with no output at all).
+# A prebuilt JDK can be incomplete: its launcher loads libjli.so from its own lib directory,
+# and a stale or partly fetched one dies with "libjli.so: cannot open shared object file"
+# (run 50352785931). Every candidate is started once; a broken one is named on stderr and
+# skipped, so the newest JDK that actually runs is the one apksigner gets.
+java_start_error() { # <java> -> prints the first line of its failure and returns that failure
+    "$1" -version 2>&1 | head -n 1
+}
 if [ -n "${APKSIGNER_JAVA:-}" ]; then
     [ -x "$APKSIGNER_JAVA" ] || die "APKSIGNER_JAVA is not an executable: $APKSIGNER_JAVA"
+    error=$(java_start_error "$APKSIGNER_JAVA") \
+        || die "APKSIGNER_JAVA cannot start: $APKSIGNER_JAVA: $error"
 else
-    APKSIGNER_JAVA=$(printf '%s\n' "$out"/../../../../prebuilts/jdk/jdk*/linux-x86/bin/java \
-        | sort -V | tail -n 1)
-    if [ ! -x "$APKSIGNER_JAVA" ]; then
-        APKSIGNER_JAVA=$(command -v java) \
-            || die "apksigner needs a java: none on PATH and no prebuilts/jdk under $(cd "$out/../../../.." && pwd)"
+    APKSIGNER_JAVA=
+    rejected=
+    while read -r candidate; do
+        [ -x "$candidate" ] || continue
+        if error=$(java_start_error "$candidate"); then
+            APKSIGNER_JAVA=$candidate
+            break
+        fi
+        printf 'warning: skipping the JDK prebuilt %s: %s\n' "$candidate" "$error" >&2
+        rejected="$rejected $candidate: $error;"
+    done <<< "$(printf '%s\n' "$out"/../../../../prebuilts/jdk/jdk*/linux-x86/bin/java | sort -V -r)"
+    if [ -z "$APKSIGNER_JAVA" ]; then
+        path_java=$(command -v java) || path_java=
+        if [ -n "$path_java" ] && error=$(java_start_error "$path_java"); then
+            APKSIGNER_JAVA=$path_java
+        else
+            die "apksigner needs a java that starts: none on PATH${path_java:+ ($path_java: $error)} and no usable prebuilts/jdk under $(cd "$out/../../../.." && pwd)${rejected:+:$rejected}"
+        fi
     fi
 fi
 PATH=$(cd "$(dirname "$APKSIGNER_JAVA")" && pwd):$PATH

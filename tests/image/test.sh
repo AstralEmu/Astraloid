@@ -190,11 +190,34 @@ case $(command -v java) in
     */prebuilts/jdk/*) ;;
     *) echo 'java: not the JDK of the tree' >&2; exit 127 ;;
 esac
+java -version >/dev/null 2>&1 || {
+    echo 'java: cannot start' >&2
+    exit 127
+}
 printf 'V3.0 Signer: certificate SHA-256 digest: %s\n' "$(sha256sum "$3" | cut -d' ' -f1)"
 SH
 chmod +x "$tmp/apksigner-java"
 APKSIGNER=$tmp/apksigner-java "$check" "$deep" "$fixture" >/dev/null \
     || die "the certificate check does not run apksigner with the JDK of the tree"
+
+# The newest JDK prebuilt is tried first; one that cannot start is skipped and named. A stale
+# tree carries a launcher whose lib directory is missing, which is exactly what run 50352785931
+# printed; the stub below prints that message and fails the way the loader does.
+broken=$tmp/synced/prebuilts/jdk/jdk25/linux-x86/bin
+mkdir -p "$broken"
+cat > "$broken/java" <<'SH'
+#!/bin/sh
+echo 'java: error while loading shared libraries: libjli.so: cannot open shared object file: No such file or directory' >&2
+exit 127
+SH
+chmod +x "$broken/java"
+APKSIGNER=$tmp/apksigner-java "$check" "$deep" "$fixture" >/dev/null 2>"$tmp/skip.log" \
+    || die "a prebuilt JDK that cannot start stops the check instead of being skipped"
+grep -q 'skipping the JDK prebuilt .*/jdk25/.*libjli.so' "$tmp/skip.log" \
+    || die "the skipped JDK prebuilt is not named: $(cat "$tmp/skip.log")"
+expect_failure "unusable APKSIGNER_JAVA" "APKSIGNER_JAVA cannot start" \
+    env APKSIGNER="$tmp/apksigner-java" APKSIGNER_JAVA="$broken/java" "$check" "$deep" "$fixture"
+rm -rf "$tmp/synced/prebuilts/jdk/jdk25"
 
 # A runner without java and without the tree JDK stops the check with a reason, never with a
 # silent "no certificate" (run 50168082972: exit 127, no output at all).
