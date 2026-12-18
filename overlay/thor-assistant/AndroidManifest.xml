@@ -41,6 +41,8 @@
     <uses-permission android:name="android.permission.MODIFY_USER_PREFERRED_DISPLAY_MODE" />
     <!-- Config packs (tk-98547f): resolves the mirror releases and downloads them. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- A pack check that ran before the console was online runs again. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Pack files are read and written by the pack writer. -->
     <uses-permission android:name="com.astraloid.permission.PACK_WRITE" />
 

@@ -406,7 +406,8 @@ javac -Xlint:all -Werror -J-Dpack.repo="$root" -d "$pack_work" \
     "$pack_src/Json.java" "$pack_src/PackManifest.java" "$pack_src/PackDiff.java" \
     "$pack_src/PackMerge.java" "$pack_src/PackApply.java" \
     "$pack_src/PackArchive.java" "$pack_src/PackSources.java" "$pack_src/PackClient.java" \
-    "$pack_src/PackStore.java" \
+    "$pack_src/PackStore.java" "$pack_src/PackRefresh.java" \
+    "$root/tests/assistant/PackRefreshTest.java" \
     "$app/pack-writer/src/com/thor/assistant/PackPolicy.java" \
     "$root/tests/assistant/PackPolicyTest.java" \
     "$root/tests/assistant/PackManifestTest.java" "$root/tests/assistant/PackDiffTest.java" \
@@ -415,10 +416,46 @@ javac -Xlint:all -Werror -J-Dpack.repo="$root" -d "$pack_work" \
     "$root/tests/assistant/PackClientTest.java" \
     || die 'the config pack classes do not compile on the host'
 for pack_test in PackManifestTest PackDiffTest PackMergeTest PackApplyTest PackArchiveTest \
-        PackStoreTest PackClientTest PackPolicyTest; do
-    java -cp "$pack_work" -Dpack.repo="$root" "com.thor.assistant.$pack_test"
+        PackStoreTest PackClientTest PackPolicyTest PackRefreshTest; do
+    java -cp "$pack_work" -Dpack.repo="$root" "com.thor.assistant.$pack_test" \
+        || die "$pack_test failed"
 done
 rm -rf "$pack_work"
+
+# The service side of the packs (tk-211b50), on the real ConfigPacks class with
+# host stand-ins for the platform: the list is loaded at service start, stays
+# readable while the mirrors answer, and is checked again when the network
+# comes up after boot.
+service_work=$(mktemp -d "${TMPDIR:-/tmp}/thor-config-packs.XXXXXX")
+mapfile -t stub_srcs < <(find "$root/tests/assistant/stubs" -name '*.java')
+javac -d "$service_work" "${stub_srcs[@]}" \
+    "$pack_src/Json.java" "$pack_src/PackManifest.java" "$pack_src/PackDiff.java" \
+    "$pack_src/PackMerge.java" "$pack_src/PackApply.java" \
+    "$pack_src/PackArchive.java" "$pack_src/PackSources.java" "$pack_src/PackClient.java" \
+    "$pack_src/PackStore.java" "$pack_src/PackRefresh.java" \
+    "$pack_src/ConfigPacks.java" \
+    "$root/tests/assistant/ConfigPacksTest.java" \
+    || die 'ConfigPacks does not compile on the host'
+java -cp "$service_work" com.thor.assistant.ConfigPacksTest || die 'the config pack service test fails'
+rm -rf "$service_work"
+
+# The bottom panel's WebView is built after boot, before the first AYN press
+# (tk-211b50). It is only built: the page still loads once the window is attached.
+python3 - "$ov" "$svc" <<'PY'
+import re, sys
+overlay = open(sys.argv[1]).read()
+service = open(sys.argv[2]).read()
+prepare = re.search(r'public void prepare\(\) \{(.*?)\n    \}', overlay, re.S)
+assert prepare and 'init();' in prepare.group(1), 'ThorOverlay.prepare() does not build the view'
+assert 'addView' not in prepare.group(1) and 'loadUrl' not in prepare.group(1), \
+    'ThorOverlay.prepare() must not show or load the panel'
+start = service[service.find('public int onStartCommand'):service.find('public void onDestroy')]
+helper = re.search(r'private void prepareOverlay\(\) \{(.*?)\n    \}', service, re.S)
+assert 'prepareOverlay();' in start and helper and 'overlay::prepare' in helper.group(1) \
+    and 'isUserUnlocked()' in helper.group(1), 'ThorAssistantService does not prepare the panel at start'
+assert 'overlay.release()' in service[service.find('public void onDestroy'):], \
+    'a prepared, never shown view is not released'
+PY
 
 # The pack writer is a separate APK: it sees only the thor-pack-storage-srcs
 # filegroup and its own sources. Compile exactly that set (its Android-free
@@ -458,6 +495,13 @@ has "$pack_src/ConfigPacks.java" 'if (!isLinked(pack.id)) {' 'ConfigPacks (a pac
 has "$js" 'downloadConfigPack' 'ThorJsBridge (download)'
 has "$js" 'unlinkConfigPack' 'ThorJsBridge (unlink)'
 has "$js" 'getSystemPalette' 'ThorJsBridge (system colours)'
+# Ready with the console (tk-211b50): the bottom WebView is built at service
+# start, and the pack list survives a start before the network is up.
+has "$ov" 'public void prepare()' 'ThorOverlay (WebView built ahead)'
+has "$svc" 'mainHandler.post(overlay::prepare)' 'ThorAssistantService (WebView built at start)'
+has "$pack_src/ConfigPacks.java" 'registerDefaultNetworkCallback(network)' 'ConfigPacks (retry once online)'
+has "$pack_src/ConfigPacks.java" 'if (pass.networkAvailable()) refresh();' 'ConfigPacks (retry once online)'
+has "$app/AndroidManifest.xml" 'android.permission.ACCESS_NETWORK_STATE' 'manifest (network callback)'
 has "$pack_src/ConfigPacks.java" 'registerCallback(callback)' 'ConfigPacks (install callback)'
 has "$pack_src/ConfigPacks.java" 'onPackageAdded' 'ConfigPacks (auto-apply on install)'
 # The merge keeps three versions per file: base (what the last pack applied,
@@ -1048,6 +1092,7 @@ globalThis.window = {
     getConfigPacks: () => JSON.stringify(packs),
     getConfigPack: () => 'null',
     getConfigPackAuto: () => true,
+    isConfigPacksLoading: () => false,
   },
 }
 const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
@@ -1067,6 +1112,15 @@ try {
   assert.ok(none.includes('items-center justify-center') && none.includes(empty),
     'the empty state does not show the translated message')
   assert.doesNotMatch(none, /mirror not found/, 'an app-less row is drawn on the empty tab')
+  // The first pass is still running: no verdict yet, so no empty message.
+  packs.splice(0, 1, { id: '', state: 'checking', error: '' })
+  const waiting = renderToStaticMarkup(createElement(ConfigPacksView))
+  assert.ok(!waiting.includes(empty), 'the empty message is shown while the first check runs')
+  // The first check is still running: an empty list is not an answer yet.
+  packs.length = 0
+  globalThis.window.ThorBridge.isConfigPacksLoading = () => true
+  const loading = renderToStaticMarkup(createElement(ConfigPacksView))
+  assert.ok(!loading.includes(empty), 'the empty message is shown while the list loads')
 } finally {
   await server.close()
 }
