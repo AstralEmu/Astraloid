@@ -140,6 +140,32 @@ public final class ConfigPacksTest {
         check(status(late).contains(PKG), "the list stays empty once the network is up");
         check(!status(late).contains("no network"), "the old error stays");
         late.stop();
+        // The service is destroyed during a check that a network event marked for
+        // a retry: nothing may be queued on the stopped loader.
+        Throwable[] crash = {null};
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> crash[0] = error);
+        Device dying = new Device(dir);
+        CountDownLatch fetching = new CountDownLatch(1);
+        ConfigPacks stopped = new ConfigPacks(dying, sources,
+            new PackClient("https://api.invalid", (url, max) -> {
+                fetching.countDown();
+                try {
+                    new CountDownLatch(1).await();
+                } catch (InterruptedException e) {
+                    throw new IOException(e);
+                }
+                return releases();
+            }));
+        stopped.start();
+        check(fetching.await(2, TimeUnit.SECONDS), "the check does not reach the mirror");
+        dying.network.callback.onAvailable(new Network());
+        stopped.stop();
+        for (int i = 0; crash[0] == null && stopped.isLoading() && i < 500; i++) Thread.sleep(10);
+        Thread.sleep(200);
+        // The handler would swallow this thread's own assertion.
+        Thread.setDefaultUncaughtExceptionHandler(null);
+        check(crash[0] == null, "a stopped service queued a new check: " + crash[0]);
+        check(!stopped.isLoading(), "the stopped service is still marked as loading");
         System.out.println("config packs: ok");
     }
 }
