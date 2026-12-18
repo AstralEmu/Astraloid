@@ -171,6 +171,9 @@ const child = spawn(browser, [
   '--user-data-dir=' + profile,
   '--no-first-run',
   '--disable-gpu',
+  // Runners that restrict unprivileged user namespaces (Ubuntu AppArmor) have
+  // no usable sandbox. The only page loaded is the bundle built from this tree.
+  '--no-sandbox',
   '--hide-scrollbars',
   '--allow-file-access-from-files',
 ])
