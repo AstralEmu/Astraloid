@@ -282,7 +282,9 @@ try {
   socket.close()
 } finally {
   child.kill()
-  await new Promise((done) => (child.exitCode === null ? child.on('exit', done) : done()))
+  // A browser killed by a signal keeps exitCode null and never emits 'exit' again.
+  if (child.exitCode === null && child.signalCode === null)
+    await new Promise((done) => child.on('exit', done))
   rmSync(profile, { recursive: true, force: true })
 }
 failures.sort((a, b) => a.where.localeCompare(b.where))
