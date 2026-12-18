@@ -196,4 +196,26 @@ chmod +x "$tmp/apksigner-java"
 APKSIGNER=$tmp/apksigner-java "$check" "$deep" "$fixture" >/dev/null \
     || die "the certificate check does not run apksigner with the JDK of the tree"
 
+# A runner without java and without the tree JDK stops the check with a reason, never with a
+# silent "no certificate" (run 50168082972: exit 127, no output at all).
+minbin=$tmp/minbin
+mkdir -p "$minbin"
+for tool in bash sh env dirname basename sed sort tail head cut tr wc sha256sum awk grep find cat python3; do
+    command -v "$tool" >/dev/null && ln -sf "$(command -v "$tool")" "$minbin/$tool"
+done
+expect_failure "no java anywhere" "apksigner needs a java" \
+    env PATH="$minbin" APKSIGNER="$tmp/apksigner-java" "$check" "$built" "$fixture"
+expect_failure "unusable APKSIGNER_JAVA" "APKSIGNER_JAVA is not an executable" \
+    env APKSIGNER_JAVA="$tmp/absent-java" "$check" "$built" "$fixture"
+
+# A failing apksigner is reported with its own message: no stderr to /dev/null.
+cat > "$tmp/apksigner-broken" <<'SH'
+#!/bin/sh
+echo 'java: not found' >&2
+exit 127
+SH
+chmod +x "$tmp/apksigner-broken"
+expect_failure "apksigner reports its failure" "apksigner cannot read" \
+    env APKSIGNER="$tmp/apksigner-broken" "$check" "$built" "$fixture"
+
 echo "image tests passed"
