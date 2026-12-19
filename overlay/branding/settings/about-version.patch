@@ -31,7 +31,7 @@ diff --git a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionD
      override fun getSummary(context: Context): CharSequence =
 -        SystemProperties.get(LINEAGE_VERSION_PROPERTY, context.getString(R.string.unknown));
 +        SystemProperties.get(ASTRALOID_RELEASE_PROPERTY).ifEmpty {
-+            SystemProperties.get(LINEAGE_VERSION_PROP, context.getString(R.string.unknown))
++            SystemProperties.get(LINEAGE_VERSION_PROPERTY, context.getString(R.string.unknown))
 +        }
  
      // return true swallows the click event, while return false will start the intent
