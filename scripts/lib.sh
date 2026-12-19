@@ -144,6 +144,31 @@ patch_launcher() { # <repository> <tree>
     done
 }
 
+# Undo the Settings patch, for the same reason as restore_recovery.
+restore_settings() { # <tree>
+    [ -e "$1/packages/apps/Settings/.git" ] || return 0
+    git -C "$1/packages/apps/Settings" checkout -q -- . \
+        || die "cannot restore packages/apps/Settings"
+    git -C "$1/packages/apps/Settings" clean -q -f -d \
+        || die "cannot remove the files added to packages/apps/Settings"
+}
+
+# Android Settings shows the LineageOS build string as the version; the release of this
+# repository is its own (ro.astraloid.release), so the preference is patched. Every patch of
+# overlay/branding/settings is applied in sorted order; one that no longer applies stops the
+# build rather than ship a version row that lies.
+patch_settings() { # <repository> <tree>
+    local tree=$2 settings=$2/packages/apps/Settings patches=$1/overlay/branding/settings patch
+    [ -e "$settings/.git" ] || die "packages/apps/Settings is missing from $tree: the sync did not complete"
+    set -- "$patches"/*.patch
+    [ -e "$1" ] || die "no Settings patch in $patches"
+    restore_settings "$tree"
+    for patch in "$@"; do
+        git -C "$settings" apply "$patch" \
+            || die "the Settings patch $patch no longer applies: regenerate it from the synced tree"
+    done
+}
+
 # Undo the diagnostics removal, for the same reason as restore_recovery.
 restore_diagnostics() { # <tree>
     if [ -e "$1/packages/apps/SetupWizard/.git" ]; then

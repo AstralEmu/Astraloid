@@ -297,6 +297,41 @@ done
     has "$root/scripts/in-container.sh" 'patch_launcher /astraloid /tree' 'build patches the launcher'
 )
 
+# About phone: the version row reads ro.astraloid.release, with the LineageOS build string as the
+# fallback, on a git checkout, repeatable, undone before a sync, loud when stale.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    settings=$tmp/settings/packages/apps/Settings
+    patches=$tmp/settingsrepo/overlay/branding/settings
+    mkdir -p "$settings" "$patches"
+    printf 'lineage\n' > "$settings/version.kt"
+    git -C "$settings" init -q
+    git -C "$settings" add .
+    git -C "$settings" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    printf -- '--- a/version.kt\n+++ b/version.kt\n@@ -1 +1 @@\n-lineage\n+release\n' > "$patches/about-version.patch"
+    patch_settings "$tmp/settingsrepo" "$tmp/settings"
+    patch_settings "$tmp/settingsrepo" "$tmp/settings"
+    [ "$(cat "$settings/version.kt")" = release ] || die 'the Settings patch was not applied'
+    restore_settings "$tmp/settings"
+    [ -z "$(git -C "$settings" status --porcelain)" ] || die 'restore_settings left changes behind'
+    printf -- '--- a/version.kt\n+++ b/version.kt\n@@ -1 +1 @@\n-other\n+release\n' > "$patches/about-version.patch"
+    if (patch_settings "$tmp/settingsrepo" "$tmp/settings") 2>/dev/null; then die 'a stale Settings patch was accepted'; fi
+    has "$root/scripts/in-container.sh" 'restore_settings /tree' 'sync restores Settings'
+    has "$root/scripts/in-container.sh" 'patch_settings /astraloid /tree' 'build patches Settings'
+)
+about=$b/settings/about-version.patch
+[ -s "$about" ] || die 'the Settings about-version patch is missing'
+[ "$(tail -c 1 "$about" | od -An -tx1 | tr -d ' \n')" = 0a ] \
+    || die 'the Settings patch has no final newline'
+has "$about" 'ro.astraloid.release' 'about-version.patch (the release property)'
+has "$about" 'KEY_LINEAGE_VERSION_PROP' 'about-version.patch (the build string stays the fallback)'
+settings_tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree/packages/apps/Settings
+if [ -e "$settings_tree/.git" ]; then
+    git -C "$settings_tree" apply --check "$about" \
+        || die 'the Settings patch no longer applies to the synced tree: regenerate it'
+fi
+
 # Boot animation refresh: the generated copy of upstream is dropped when ours changed, kept otherwise.
 (
     # shellcheck source=scripts/lib.sh

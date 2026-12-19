@@ -74,6 +74,7 @@ repo_sync() {
     remove_stale_locks /tree
     restore_recovery /tree
     restore_launcher /tree
+restore_settings /tree
     restore_diagnostics /tree
     restore_package_name /astraloid /tree
     restore_framework /astraloid /tree
@@ -165,6 +166,7 @@ do_prepare_build() {
     brand_recovery /astraloid /tree
     refresh_bootanimation /astraloid /tree
     patch_launcher /astraloid /tree
+patch_settings /astraloid /tree
     remove_diagnostics /astraloid /tree
     patch_package_name /astraloid /tree
     patch_framework /astraloid /tree
