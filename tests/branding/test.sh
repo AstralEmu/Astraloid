@@ -326,6 +326,12 @@ about=$b/settings/about-version.patch
     || die 'the Settings patch has no final newline'
 has "$about" 'ro.astraloid.release' 'about-version.patch (the release property)'
 has "$about" 'KEY_LINEAGE_VERSION_PROP' 'about-version.patch (the build string stays the fallback)'
+# The Kotlin file declares LINEAGE_VERSION_PROPERTY, not the Java class's KEY_LINEAGE_VERSION_PROP:
+# the fallback call with the wrong name compiled nowhere and failed ROM run 50442698251.
+has "$about" 'SystemProperties.get(LINEAGE_VERSION_PROPERTY,' 'about-version.patch (Kotlin fallback constant)'
+if grep -Fq -- 'SystemProperties.get(LINEAGE_VERSION_PROP,' "$about"; then
+    die 'about-version.patch: the Kotlin half calls the Java-only KEY_LINEAGE_VERSION_PROP'
+fi
 settings_tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree/packages/apps/Settings
 if [ -e "$settings_tree/.git" ]; then
     git -C "$settings_tree" apply --check "$about" \
