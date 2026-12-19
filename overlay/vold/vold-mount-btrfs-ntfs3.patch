@@ -1,8 +1,7 @@
 diff --git a/Android.bp b/Android.bp
-index 3e7cae7e5eff9d9c98b6e31fe0779e1eac8f8b74..938d0ad72063e5a22f8ec926e2790450626bbbe4 100644
 --- a/Android.bp
 +++ b/Android.bp
-@@ -145,6 +145,7 @@ cc_library_static {
+@@ -145,6 +145,7 @@
          "VolumeManager.cpp",
          "WriteBooster.cpp",
          "cryptfs.cpp",
@@ -11,10 +10,9 @@ index 3e7cae7e5eff9d9c98b6e31fe0779e1eac8f8b74..938d0ad72063e5a22f8ec926e2790450
          "fs/Ext4.cpp",
          "fs/F2fs.cpp",
 diff --git a/Utils.cpp b/Utils.cpp
-index c5f03fb0610df39d8f3fe892d38aba1d020b19d8..76422e12d1b2c0e7c2cf1ed33acc71bf6423540b 100644
 --- a/Utils.cpp
 +++ b/Utils.cpp
-@@ -1107,8 +1107,12 @@ bool IsFilesystemSupported(const std::string& fsType) {
+@@ -1107,8 +1107,12 @@
          return false;
      }
  
@@ -31,10 +29,9 @@ index c5f03fb0610df39d8f3fe892d38aba1d020b19d8..76422e12d1b2c0e7c2cf1ed33acc71bf
  }
 diff --git a/fs/Btrfs.cpp b/fs/Btrfs.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..944e17afb9db234493c5752f39a5ccc7c9855427
 --- /dev/null
 +++ b/fs/Btrfs.cpp
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,130 @@
 +/*
 + * Copyright (C) 2026 The Astraloid Project
 + *
@@ -51,9 +48,13 @@ index 0000000000000000000000000000000000000000..944e17afb9db234493c5752f39a5ccc7
 + * limitations under the License.
 + */
 +
++#include <dirent.h>
++#include <string.h>
 +#include <sys/mount.h>
 +#include <sys/stat.h>
 +#include <unistd.h>
++
++#include <string>
 +
 +#include <android-base/logging.h>
 +#include <private/android_filesystem_config.h>
@@ -64,6 +65,65 @@ index 0000000000000000000000000000000000000000..944e17afb9db234493c5752f39a5ccc7
 +namespace android {
 +namespace vold {
 +namespace btrfs {
++
++namespace {
++
++// btrfs keeps the ownership and modes written by whoever mounted it last, while the
++// FUSE daemon checks an app's access with that app's uid: a card formatted outside
++// Android answers EACCES on its own directories as soon as the MediaProvider uid
++// changes (measured on the Thor: directories left mode 700 owned by uid 10116, the
++// provider of an earlier install, now 10121). The mount therefore opens every entry
++// to the portable-storage owner exactly as a portable ext4 volume is opened: same
++// owner, group read and write, and the setgid bit on directories so files created
++// later keep the group. No bit is ever removed.
++struct Ownership {
++    int changed = 0;
++    int failed = 0;
++
++    void One(const std::string& path, const struct stat& st, bool dir) {
++        mode_t mode = st.st_mode | (dir ? (S_IRWXU | S_IRWXG | S_ISGID)
++                                        : (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP));
++        mode &= 07777;
++        if (st.st_uid == AID_MEDIA_RW && st.st_gid == AID_MEDIA_RW &&
++            (st.st_mode & 07777) == mode) {
++            return;
++        }
++        if (lchown(path.c_str(), AID_MEDIA_RW, AID_MEDIA_RW) != 0) {
++            failed++;
++            return;
++        }
++        // A symlink has no mode of its own; lchown is all it takes.
++        if (!S_ISLNK(st.st_mode) && chmod(path.c_str(), mode) != 0) {
++            failed++;
++            return;
++        }
++        changed++;
++    }
++
++    void Tree(const std::string& dir) {
++        DIR* d = opendir(dir.c_str());
++        if (d == nullptr) {
++            PLOG(WARNING) << "Cannot read " << dir;
++            failed++;
++            return;
++        }
++        while (const dirent* e = readdir(d)) {
++            if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
++            const std::string child = dir + "/" + e->d_name;
++            struct stat st;
++            if (lstat(child.c_str(), &st) != 0) {
++                failed++;
++                continue;
++            }
++            const bool subdir = S_ISDIR(st.st_mode);
++            One(child, st, subdir);
++            if (subdir) Tree(child);
++        }
++        closedir(d);
++    }
++};
++
++}  // namespace
 +
 +bool IsSupported() {
 +    return IsFilesystemSupported("btrfs");
@@ -83,12 +143,17 @@ index 0000000000000000000000000000000000000000..944e17afb9db234493c5752f39a5ccc7
 +        return -1;
 +    }
 +
-+    // The FUSE daemon reaches the volume through this directory; a portable ext4
-+    // volume gets the same ownership and mode (fs/Ext4.cpp).
-+    if (chown(target.c_str(), AID_MEDIA_RW, AID_MEDIA_RW) != 0 ||
-+        chmod(target.c_str(), 0775) != 0) {
-+        PLOG(WARNING) << "Cannot open " << target << " to media_rw";
++    Ownership ownership;
++    struct stat st;
++    if (lstat(target.c_str(), &st) != 0) {
++        PLOG(WARNING) << "Cannot stat " << target;
++        ownership.failed++;
++    } else {
++        ownership.One(target, st, true);
++        ownership.Tree(target);
 +    }
++    LOG(INFO) << "Ownership normalised: " << ownership.changed << " entries changed, "
++              << ownership.failed << " failures";
 +
 +    LOG(INFO) << "Mount OK";
 +    return 0;
@@ -99,7 +164,6 @@ index 0000000000000000000000000000000000000000..944e17afb9db234493c5752f39a5ccc7
 +}  // namespace android
 diff --git a/fs/Btrfs.h b/fs/Btrfs.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..3dea72194371edc80c3a491d60b7fad990ed42b3
 --- /dev/null
 +++ b/fs/Btrfs.h
 @@ -0,0 +1,35 @@
@@ -139,10 +203,9 @@ index 0000000000000000000000000000000000000000..3dea72194371edc80c3a491d60b7fad9
 +
 +#endif
 diff --git a/fs/Ntfs.cpp b/fs/Ntfs.cpp
-index 6be65bccf4186c28e2890572e53932a80492d1d3..29c390abd2f39f84fe19f27bd415558ece1317b6 100644
 --- a/fs/Ntfs.cpp
 +++ b/fs/Ntfs.cpp
-@@ -32,13 +32,11 @@ namespace ntfs {
+@@ -32,13 +32,11 @@
  
  static const char* kMkfsPath = "/system/bin/mkfs.ntfs";
  static const char* kFsckPath = "/system/bin/fsck.ntfs";
@@ -157,23 +220,13 @@ index 6be65bccf4186c28e2890572e53932a80492d1d3..29c390abd2f39f84fe19f27bd415558e
  }
  
  status_t Check(const std::string& source) {
-@@ -60,26 +58,23 @@ status_t Check(const std::string& source) {
+@@ -60,26 +58,23 @@
  
  status_t Mount(const std::string& source, const std::string& target, int ownerUid, int ownerGid,
                 int permMask) {
 -    auto mountData = android::base::StringPrintf("utf8,uid=%d,gid=%d,fmask=%o,dmask=%o,"
 -                                                 "shortname=mixed,nodev,nosuid,dirsync,noatime,"
 -                                                 "noexec", ownerUid, ownerGid, permMask, permMask);
--
--    std::vector<std::string> cmd;
--    cmd.push_back(kMountPath);
--    cmd.push_back("-o");
--    cmd.push_back(mountData.c_str());
--    cmd.push_back(source.c_str());
--    cmd.push_back(target.c_str());
--
--    int rc = ForkExecvp(cmd);
--    if (rc == 0) {
 +    // ntfs3 is the in-kernel driver (CONFIG_NTFS3_FS), not the fuse helper
 +    // /system/bin/mount.ntfs. It maps every inode to one owner and applies one umask,
 +    // so the helper's fmask/dmask pair becomes umask. "force" is deliberately not
@@ -183,7 +236,16 @@ index 6be65bccf4186c28e2890572e53932a80492d1d3..29c390abd2f39f84fe19f27bd415558e
 +    int mountFlags = MS_NOATIME | MS_NODEV | MS_NOSUID | MS_DIRSYNC | MS_NOEXEC;
 +    auto mountData = android::base::StringPrintf("iocharset=utf8,uid=%d,gid=%d,umask=%04o",
 +                                                  ownerUid, ownerGid, permMask);
-+
+ 
+-    std::vector<std::string> cmd;
+-    cmd.push_back(kMountPath);
+-    cmd.push_back("-o");
+-    cmd.push_back(mountData.c_str());
+-    cmd.push_back(source.c_str());
+-    cmd.push_back(target.c_str());
+-
+-    int rc = ForkExecvp(cmd);
+-    if (rc == 0) {
 +    if (mount(source.c_str(), target.c_str(), "ntfs3", mountFlags, mountData.c_str()) == 0) {
          LOG(INFO) << "Mount OK";
          return 0;
@@ -199,10 +261,9 @@ index 6be65bccf4186c28e2890572e53932a80492d1d3..29c390abd2f39f84fe19f27bd415558e
  
  status_t Format(const std::string& source) {
 diff --git a/main.cpp b/main.cpp
-index 8956cd56f17d65667fe982dc859e0629bb966795..fd2e90fe7866d0687c94353b3339ac36687b8b7f 100644
 --- a/main.cpp
 +++ b/main.cpp
-@@ -73,6 +73,7 @@ int main(int argc, char** argv) {
+@@ -73,6 +73,7 @@
      ATRACE_BEGIN("main");
  
      LOG(DEBUG) << "Detected support for:"
@@ -211,7 +272,6 @@ index 8956cd56f17d65667fe982dc859e0629bb966795..fd2e90fe7866d0687c94353b3339ac36
                 << (android::vold::IsFilesystemSupported("ext4") ? " ext4" : "")
                 << (android::vold::IsFilesystemSupported("f2fs") ? " f2fs" : "")
 diff --git a/model/PublicVolume.cpp b/model/PublicVolume.cpp
-index bf7aaa6b8bf3222e593c58a7437e328770056ed3..2d9a3aa85a176b5ea665fcc3ba4d868bbe7d86d7 100644
 --- a/model/PublicVolume.cpp
 +++ b/model/PublicVolume.cpp
 @@ -19,6 +19,7 @@
@@ -222,7 +282,7 @@ index bf7aaa6b8bf3222e593c58a7437e328770056ed3..2d9a3aa85a176b5ea665fcc3ba4d868b
  #include "fs/Exfat.h"
  #include "fs/Ext4.h"
  #include "fs/F2fs.h"
-@@ -151,7 +152,9 @@ status_t PublicVolume::doMount() {
+@@ -151,7 +152,9 @@
      }
  
      int ret = 0;
@@ -233,7 +293,7 @@ index bf7aaa6b8bf3222e593c58a7437e328770056ed3..2d9a3aa85a176b5ea665fcc3ba4d868b
          ret = exfat::Check(mDevPath);
      } else if (mFsType == "ext4") {
          ret = ext4::Check(mDevPath, mRawPath, false);
-@@ -171,7 +174,9 @@ status_t PublicVolume::doMount() {
+@@ -171,7 +174,9 @@
          return -EIO;
      }
  
