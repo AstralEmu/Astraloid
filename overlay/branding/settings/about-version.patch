@@ -1,0 +1,46 @@
+diff --git a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java
+--- a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java
++++ b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreferenceController.java
+@@ -43,6 +43,7 @@
+     private static final int ACTIVITY_TRIGGER_COUNT = 3;
+ 
+     private static final String KEY_LINEAGE_VERSION_PROP = "ro.lineage.version";
++    private static final String KEY_ASTRALOID_RELEASE_PROP = "ro.astraloid.release";
+ 
+     private static final String PLATLOGO_PACKAGE_NAME = "org.lineageos.lineageparts";
+     private static final String PLATLOGO_ACTIVITY_CLASS =
+@@ -77,6 +78,12 @@
+ 
+     @Override
+     public CharSequence getSummary() {
++        // Astraloid names its own release (ro.astraloid.release, baked by the release job);
++        // the LineageOS build string stays the fallback, since the Updater filters on it.
++        String release = SystemProperties.get(KEY_ASTRALOID_RELEASE_PROP);
++        if (!release.isEmpty()) {
++            return release;
++        }
+         return SystemProperties.get(KEY_LINEAGE_VERSION_PROP,
+                 mContext.getString(R.string.unknown));
+     }
+diff --git a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt
+--- a/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt
++++ b/src/com/android/settings/deviceinfo/firmwareversion/LineageVersionDetailPreference.kt
+@@ -66,7 +66,9 @@
+     }
+ 
+     override fun getSummary(context: Context): CharSequence =
+-        SystemProperties.get(LINEAGE_VERSION_PROPERTY, context.getString(R.string.unknown));
++        SystemProperties.get(ASTRALOID_RELEASE_PROPERTY).ifEmpty {
++            SystemProperties.get(LINEAGE_VERSION_PROP, context.getString(R.string.unknown))
++        }
+ 
+     // return true swallows the click event, while return false will start the intent
+     override fun onPreferenceClick(preference: Preference): Boolean {
+@@ -106,6 +108,7 @@
+         const val DELAY_TIMER_MILLIS = 500L
+ 
+         const val LINEAGE_VERSION_PROPERTY: String = "ro.lineage.version"
++        const val ASTRALOID_RELEASE_PROPERTY: String = "ro.astraloid.release"
+ 
+         const val PLATLOGO_PACKAGE_NAME: String = "org.lineageos.lineageparts"
+         const val PLATLOGO_ACTIVITY_CLASS: String = PLATLOGO_PACKAGE_NAME + ".logo.PlatLogoActivity"
