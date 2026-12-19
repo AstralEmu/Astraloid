@@ -8,6 +8,42 @@ name: build
 # schedule, and on demand for any branch:
 #   gh workflow run build --ref <branch>
 on:
+  # A reusable workflow: another repository's CI calls it and gets this overlay, its kernel
+  # fragment and its branding built into its own tree. A called workflow inherits no git context
+  # and no repository variable from this repository (the github and vars contexts belong to the
+  # caller), so everything that must be this overlay is an input here.
+  workflow_call:
+    inputs:
+      astraloid_repository:
+        description: Repository holding the overlay to build
+        required: false
+        type: string
+        default: AstralEmu/Astraloid
+      astraloid_ref:
+        description: Branch, tag or commit of that repository; empty builds the event's own ref
+        required: false
+        type: string
+        default: ''
+      runner_labels:
+        description: JSON array of the self-hosted runner's labels
+        required: false
+        type: string
+        default: '["self-hosted","linux","x64"]'
+      astraloid_home:
+        description: Persistent build directory on the runner; empty uses the repository variable
+        required: false
+        type: string
+        default: ''
+      astraloid_keys_dir:
+        description: Signing keys directory on the runner; empty uses the repository variable
+        required: false
+        type: string
+        default: ''
+      signing:
+        description: release signs with the keys of the runner; test is a development build, never published
+        required: false
+        type: string
+        default: release
   workflow_dispatch:
     inputs:
       signing:
@@ -37,6 +73,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # A called run (workflow_call) builds this overlay, never the caller's sources.
+          repository: ${{ inputs.astraloid_repository || github.repository }}
+          ref: ${{ inputs.astraloid_ref }}
           persist-credentials: false
       # The Thor Assistant UI test builds the bundle with Vite 8.
       - uses: actions/setup-node@v4
@@ -62,6 +101,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          repository: ${{ inputs.astraloid_repository || github.repository }}
+          ref: ${{ inputs.astraloid_ref }}
           persist-credentials: false
       - name: shellcheck and actionlint
         run: scripts/lint.sh
@@ -73,6 +114,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The overlay's history, not the caller's: this job reads its commit range.
+          repository: ${{ inputs.astraloid_repository || github.repository }}
+          ref: ${{ inputs.astraloid_ref }}
           fetch-depth: 0
           persist-credentials: false
       - id: scope
@@ -90,27 +134,32 @@ jobs:
     concurrency:
       group: rom-build
       cancel-in-progress: false
-    # The runner's labels come from the ASTRALOID_RUNNER_LABELS repository variable (a JSON
-    # array); the default matches a runner registered with its default labels.
-    runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
+    # The runner's labels: the workflow_call input first, else the ASTRALOID_RUNNER_LABELS
+    # repository variable (a JSON array); the default matches a runner with its default labels.
+    runs-on: ${{ fromJSON(inputs.runner_labels || vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
     timeout-minutes: 1440
     env:
-      ASTRALOID_HOME: ${{ vars.ASTRALOID_HOME }}
+      ASTRALOID_HOME: ${{ inputs.astraloid_home || vars.ASTRALOID_HOME }}
       ASTRALOID_REQUIRE_PERSISTENT_HOME: "1"
       # Private signing keys live on the runner (default $HOME/.android-certs), never in the
       # repository or in a secret. Set the variable to a path the container engine sees.
-      ASTRALOID_KEYS_DIR: ${{ vars.ASTRALOID_KEYS_DIR }}
+      ASTRALOID_KEYS_DIR: ${{ inputs.astraloid_keys_dir || vars.ASTRALOID_KEYS_DIR }}
       ASTRALOID_SIGNING: ${{ inputs.signing || 'release' }}
     steps:
       - uses: actions/checkout@v7
         with:
+          repository: ${{ inputs.astraloid_repository || github.repository }}
+          ref: ${{ inputs.astraloid_ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Wiki checkout
         # ../Astraloid.wiki does not exist on the runner and docs/ is a symlink to it (run 48904303161).
+        env:
+          # The overlay's wiki, never the caller's: docs/ of the overlay lives there.
+          SRC_REPO: ${{ inputs.astraloid_repository || github.repository }}
         run: |
           rm -rf ../Astraloid.wiki
-          git clone --depth 1 "https://github.com/${GITHUB_REPOSITORY}.wiki.git" ../Astraloid.wiki
+          git clone --depth 1 "https://github.com/${SRC_REPO}.wiki.git" ../Astraloid.wiki
       - name: Resolve ASTRALOID_HOME
         # The repository variable wins. Without it the tree goes next to the runner's checkout
         # directory: it persists between runs and the container engine sees that path (the home
@@ -202,8 +251,10 @@ jobs:
     # Only refs/heads/main publishes (owner decision, security): on flow, any other ref and a
     # dispatch from them the job is skipped, not failed.
     needs: rom
+    # Never from a called run: it would publish into the caller's repository.
     if: >-
-      ${{ github.ref == 'refs/heads/main' && vars.ASTRALOID_RELEASE_PUBLISH != 'false' && (github.event_name == 'schedule' ||
+      ${{ github.event_name != 'workflow_call' && github.ref == 'refs/heads/main' &&
+      vars.ASTRALOID_RELEASE_PUBLISH != 'false' && (github.event_name == 'schedule' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_dispatch' && inputs.signing == 'release')) }}
     runs-on: ${{ fromJSON(vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
@@ -271,7 +322,8 @@ jobs:
     # After the release, so the feed never advertises a file that is not there yet.
     # Repository setting (done by the owner): Pages source = GitHub Actions.
     needs: release
-    if: github.ref == 'refs/heads/main'
+    # Never from a called run: it would deploy into the caller's repository.
+    if: github.event_name != 'workflow_call' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       pages: write

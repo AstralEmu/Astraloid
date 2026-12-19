@@ -317,11 +317,27 @@ grep -Fq "github.event_name == 'schedule' ||" "$wf" \
 # dispatch from another ref); push on main publishes; the monthly build does not run off main.
 rel_if=$(awk '/^  release:/{r=1} r&&/^    if:/{f=1} f{print} f&&/\}\}$/{exit}' "$wf")
 case $rel_if in
-    *"github.ref == 'refs/heads/main' && vars.ASTRALOID_RELEASE_PUBLISH != 'false'"*) ;;
+    *"github.ref == 'refs/heads/main'"*) ;;
     *) die "the release job is not gated on refs/heads/main" ;;
 esac
+case $rel_if in
+    *"vars.ASTRALOID_RELEASE_PUBLISH != 'false'"*) ;;
+    *) die "the release job lost its publish switch" ;;
+esac
+# A called run (workflow_call) publishes nothing: it would act in the caller's repository.
+case $rel_if in
+    *"github.event_name != 'workflow_call'"*) ;;
+    *) die "the release job does not refuse a workflow_call" ;;
+esac
 pages_if=$(awk '/^  pages:/{p=1} p&&/^    if:/{print; exit}' "$wf")
-[ "$pages_if" = "    if: github.ref == 'refs/heads/main'" ] || die "the pages job is not gated on refs/heads/main"
+case $pages_if in
+    *"github.ref == 'refs/heads/main'"*) ;;
+    *) die "the pages job is not gated on refs/heads/main" ;;
+esac
+case $pages_if in
+    *"github.event_name != 'workflow_call'"*) ;;
+    *) die "the pages job does not refuse a workflow_call" ;;
+esac
 rom_if=$(awk '/^  rom:/{r=1} r&&/^    if:/{f=1} f{print} f&&/\}\}$/{exit}' "$wf")
 case $rom_if in
     *"github.event_name != 'schedule'"*"github.ref == 'refs/heads/main'"*) ;;

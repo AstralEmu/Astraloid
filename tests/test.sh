@@ -303,6 +303,31 @@ grep -q 'manifest-synced.xml' "$root/.github/workflows/build.yml" \
 grep -q 'cron:' "$root/.github/workflows/build.yml" \
     || die "the scheduled upstream follow-up is missing"
 
+# The same workflow runs on its own and, called from another repository (a shared workflow),
+# builds this overlay into that repository's CI. A called run carries the caller's git context
+# and variables, so every job must name the sources it builds and publish nothing.
+wf=$root/.github/workflows/build.yml
+dollar=$(printf '\044')
+grep -Eq '^  workflow_call:' "$wf" || die "build.yml is not a reusable workflow: no workflow_call"
+for want in astraloid_repository astraloid_ref runner_labels astraloid_home astraloid_keys_dir; do
+    grep -Eq "^ +$want:" "$wf" || die "workflow_call does not declare the input $want"
+done
+sources="repository: ${dollar}{{ inputs.astraloid_repository || github.repository }}"
+checkouts=$(grep -Fc "$sources" "$wf")
+[ "$checkouts" -ge 4 ] || die "only $checkouts checkout(s) name the sources: test, lint, scope and rom build the overlay"
+grep -Fq "ref: ${dollar}{{ inputs.astraloid_ref }}" "$wf" \
+    || die "the checkout cannot build another ref of the overlay"
+grep -Fq 'fromJSON(inputs.runner_labels ||' "$wf" \
+    || die "the runner labels cannot be given by the caller"
+# A called run publishes nothing: these jobs would act in the caller's repository.
+for job in release pages; do
+    block=$(sed -n "/^  $job:/,/runs-on/p" "$wf")
+    case $block in
+        *"github.event_name != 'workflow_call'"*) ;;
+        *) die "the $job job does not refuse a workflow_call" ;;
+    esac
+done
+
 # Auto-merge (owner order): tk opens the pull request, the next step merges it.
 tk_workflow=$root/.github/workflows/tk.yml
 grep -q 'TK_AUTO_MERGE' "$tk_workflow" || die "the auto-merge job lost its switch"
