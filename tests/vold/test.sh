@@ -34,6 +34,15 @@ has "$patch" 'ret = btrfs::Mount(mDevPath, mRawPath);' 'patch (PublicVolume disp
 has "$patch" 'supported.append("ntfs\n")' 'patch (ntfs3 answers the ntfs type)'
 has "$patch" '"fs/Btrfs.cpp",' 'patch (Android.bp)'
 has "$patch" '-static const char* kMountPath' 'patch (the fuse ntfs helper is no longer a mounter)'
+# btrfs keeps the ownership written outside Android, and the FUSE daemon checks an
+# app's access with the app's uid: opening the volume root alone leaves the earlier
+# install's mode 700 directories unreadable (measured on the Thor). The mount
+# normalises every entry, adds the group bits without removing any, and keeps the
+# group on directories so files created later stay reachable.
+has "$patch" 'lchown(path.c_str(), AID_MEDIA_RW, AID_MEDIA_RW)' 'patch (every entry gets the portable owner)'
+has "$patch" 'S_ISGID' 'patch (directories carry the group to new files)'
+has "$patch" 'opendir(dir.c_str())' 'patch (the whole volume is walked, not only its root)'
+lacks "$patch" 'chown(target.c_str()' 'patch (the root alone is not enough)'
 
 # btrfs takes the portable-storage label of a portable ext4 volume (fs/Ext4.cpp):
 # platform policy maps btrfs to labeledfs (fs_use) and the device policy grants vold
