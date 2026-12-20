@@ -16,10 +16,13 @@ fi
 [ -n "$engine" ] || die "podman or docker is required for the lint"
 
 cd "$repo_dir"
-"$engine" run --rm -v "$PWD:/mnt:ro" -w /mnt docker.io/koalaman/shellcheck:v0.12.0 -x \
+# the shellcheck image is pinned by manifest digest (v0.12.0, tk-b62c0a): a retagged image cannot run
+"$engine" run --rm -v "$PWD:/mnt:ro" -w /mnt docker.io/koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 -x \
     astraloid scripts/*.sh tests/test.sh tests/ci/test.sh tests/devloop/test.sh tests/release/test.sh \
     tests/kernel/test.sh tests/vold/test.sh \
     tests/ota/test.sh tests/signing/test.sh tests/prune/test.sh tests/i18n/test.sh \
+    tests/pins/test.sh \
     tests/linux-modules/test.sh \
     scripts/prune-merged.sh
-"$engine" run --rm -v "$PWD:/mnt:ro" -w /mnt docker.io/rhysd/actionlint:1.7.12 -color=false
+# actionlint 1.7.12 by manifest digest (tk-b62c0a)
+"$engine" run --rm -v "$PWD:/mnt:ro" -w /mnt docker.io/rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color=false

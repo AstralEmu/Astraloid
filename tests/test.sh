@@ -348,6 +348,9 @@ for wf in "$root"/.github/workflows/*.yml; do
         END { end_step(); exit bad }' "$wf" || die "a checkout keeps the token in .git/config"
 done
 
+# The mutable build inputs stay pinned (tk-b62c0a).
+bash "$root/tests/pins/test.sh"
+
 for script in "$root/astraloid" "$root"/scripts/*.sh; do bash -n "$script"; done
 if command -v shellcheck >/dev/null; then
     shellcheck -x "$root/astraloid" "$root"/scripts/*.sh "$root/tests/test.sh" \
@@ -359,6 +362,7 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/branding/*.sh "$root"/tests/ime-pin/*.sh "$root"/tests/performance/*.sh \
         "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh \
         "$root"/tests/prune/*.sh "$root"/tests/shizuku/*.sh "$root"/tests/i18n/*.sh \
+        "$root"/tests/pins/*.sh \
         "$root"/tests/linux-modules/*.sh
 fi
 
