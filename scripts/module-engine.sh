@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# CONTAINER_ENGINE of a linux_modules build (L31, tk-ef3ed0): every call is passed
+# through to the real container engine unchanged. The only intercepted call is the
+# prepare run of a ROM build (in-container.sh prepare build or prepare all), which
+# is followed by the Linux Android module integration, run once with the prepare
+# run's own options (the keyless shape: no signing keys, no writable ccache), the
+# module stack mounted read-only at /stack and use_linux_android.py of the pinned
+# stack with --no-sync (the Astraloid sync already fetched the projects, whose
+# local manifests the workflow action wrote before the build) and --no-verify
+# (the workflow runs the final verify of the applied module after the build).
+#
+# Without LINUX_ANDROID_MODULES the engine is a plain passthrough: linux_modules
+# is off and every run is byte-today. 'none' (lower or upper case) also disables
+# the injection, matching the workflow guard. A module deploy, a sync, an image
+# check and the stop path are never intercepted.
+#
+# CONTAINER_ENGINE_BASE names the engine under this wrapper (tests, CI); without
+# it the engine is detected as ./astraloid detects it: podman, then docker.
+set -euo pipefail
+repo_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=scripts/lib.sh
+source "$repo_dir/scripts/lib.sh"
+
+base=${CONTAINER_ENGINE_BASE:-}
+if [ -z "$base" ]; then
+    for candidate in podman docker; do
+        command -v "$candidate" >/dev/null && { base=$candidate; break; }
+    done
+fi
+[ -n "$base" ] || die "podman or docker is required for the module engine"
+
+modules=${LINUX_ANDROID_MODULES:-}
+case ${modules,,} in
+    ''|none) exec "$base" "$@" ;;
+esac
+
+args=("$@")
+inner=-1
+for i in "${!args[@]}"; do
+    if [ "${args[i]}" = /astraloid/scripts/in-container.sh ]; then inner=$i; fi
+done
+inject=0
+if [ "${args[0]:-}" = run ] && [ "$inner" -ge 2 ]; then
+    phase=${args[$((inner + 1))]:-}
+    step=${args[$((inner + 2))]:-}
+    case $phase:$step in
+        prepare:build|prepare:all) inject=1 ;;
+    esac
+fi
+if [ "$inject" = 0 ]; then
+    exec "$base" "$@"
+fi
+
+[ -n "${LINUX_ANDROID_STACK:-}" ] \
+    || die "LINUX_ANDROID_STACK is empty: the workflow action wrote no stack path"
+stack=$LINUX_ANDROID_STACK
+[ -d "$stack" ] || die "the Linux Android stack checkout is missing: $stack"
+image=${args[inner - 1]:-}
+[ -n "$image" ] || die "cannot read the image of the prepare run: $*"
+
+# The prepare run passes through byte-identical, then the integration follows.
+rc=0
+"$base" "$@" || rc=$?
+if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+exec "$base" run "${args[@]:1:inner - 2}" -v "$stack:/stack:ro" "$image" \
+    python3 /stack/tools/use_linux_android.py --tree /tree --stack /stack \
+    --engine host --no-sync --no-verify --modules "$modules"
