@@ -643,7 +643,36 @@ expect_failure "download failure" "cannot download" \
     env APPS_PIN="$tmp/pin" CURL="$tmp/curl-fail" FIXTURE_DIR="$fixtures" \
     bash "$fetch" "$tmp/dest-fail"
 [ ! -e "$tmp/dest-fail/Obtainium.apk" ] || die "a failed download installed an APK"
+# The resolver refuses a download URL carrying a control character or a shell
+# metacharacter: the pin line is sourced unquoted by fetch-apps.sh, so no such
+# character may survive into the pin. The refused pin is never written.
+cp "$fixtures/release-ImranR98-Obtainium.json" "$tmp/obtainium-keep.json"
+poison_url() { # <tail appended to the still-valid download URL>
+    python3 - "$fixtures/release-ImranR98-Obtainium.json" "$tag" "$arm_asset" "$apk_sha" "$1" <<'PY'
+import json
+import sys
 
+out, tagr, asset, sha, tail = sys.argv[1:6]
+url = "https://github.com/ImranR98/Obtainium/releases/download/%s/%s%s" % (tagr, asset, tail)
+json.dump({"tag_name": tagr, "assets": [
+    {"name": asset, "browser_download_url": url, "digest": "sha256:" + sha}
+]}, open(out, "w", encoding="utf-8"))
+PY
+}
+poison_url $'\n;injected'
+expect_failure "URL with a control character" "must not have" run_resolver "$tmp/pin-url-nl"
+[ ! -e "$tmp/pin-url-nl" ] || die "the refused URL was written to the pin"
+poison_url ';injected'
+expect_failure "URL with a shell metacharacter" "must not have" run_resolver "$tmp/pin-url-semi"
+[ ! -e "$tmp/pin-url-semi" ] || die "the refused URL was written to the pin"
+cp "$tmp/obtainium-keep.json" "$fixtures/release-ImranR98-Obtainium.json"
+# A reused pin whose URL could become a command is refused before anything is downloaded.
+grep -v '^OBTAINIUM_URL=' "$tmp/pin" > "$tmp/pin-evil"
+printf 'OBTAINIUM_URL=https://github.com/ImranR98/Obtainium/releases/download/%s/%s\\;injected\n' "$tag" "$arm_asset" >> "$tmp/pin-evil"
+expect_failure "metacharacters in a pin URL" "must not have" \
+    env APPS_PIN="$tmp/pin-evil" CURL="$tmp/curl" FIXTURE_DIR="$fixtures" \
+    bash "$fetch" "$tmp/dest-evil"
+[ ! -e "$tmp/dest-evil/Obtainium.apk" ] || die "a poisoned pin installed an APK"
 # No digest: the release's checksum file is used and verified.
 write_release "$fixtures/release-ImranR98-Obtainium.json" ImranR98/Obtainium \
     "$tag" "$arm_asset" - "$x86_asset" - "$arm_asset.sha256"

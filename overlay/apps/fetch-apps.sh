@@ -129,9 +129,16 @@ check_pin() { # <pin file>
     done
     for url in "$OBTAINIUM_URL" "$OBTAINIUM_LICENSE_URL" "$PACK_URL" \
         "$PACK_LICENSE_URL" "$ARGOSY_URL" "$SHIZUKU_URL" "$SHIZUKU_LICENSE_URL"; do
+        # A reused pin can come from an earlier build: the same character check the
+        # resolver applies. A control character or a shell metacharacter would
+        # otherwise survive the read of the line this file just sourced.
         case $url in
             https://*) ;;
             *) printf 'error: %s is not an HTTPS URL: %s\n' "$pin" "$url" >&2; return 1 ;;
+        esac
+        case $url in
+            *[!A-Za-z0-9._~/:#%=@+,-]*)
+                printf 'error: %s carries a character a URL must not have: %s\n' "$pin" "$url" >&2; return 1 ;;
         esac
     done
 }

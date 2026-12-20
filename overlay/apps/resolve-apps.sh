@@ -61,6 +61,21 @@ check_file_path() { # <path inside the repository>
     esac
 }
 
+# A URL is written unquoted into the pin and the pin is sourced by fetch-apps.sh: only the
+# characters a plain download URL needs are accepted, so a control character or a shell
+# metacharacter from a hostile API answer can never become a command there.
+check_url() { # <thing> <url>
+    local thing=$1 url=$2
+    case $url in
+        https://*) ;;
+        *) die "$thing is not an HTTPS download URL: $url" ;;
+    esac
+    case $url in
+        *[!A-Za-z0-9._~/:#%=@+,-]*)
+            die "$thing carries a character a download URL must not have: $url" ;;
+    esac
+}
+
 for prefix in OBTAINIUM PACK ARGOSY SHIZUKU; do
     for field in REPO ASSET_PATTERN; do
         var=${prefix}_${field}
@@ -188,6 +203,9 @@ asset = selected[0]
 url = asset.get("browser_download_url")
 if not isinstance(url, str) or not url.startswith("https://"):
     sys.exit("%s: asset %s has no HTTPS download URL" % (repo, name))
+if not re.fullmatch(r"https://[A-Za-z0-9._~/:#%=@+,-]*", url):
+    sys.exit("%s: asset %s download URL carries a character a URL must not have: %r"
+             % (repo, name, url))
 digest = asset.get("digest")
 sha = "-"
 if digest is not None:
@@ -203,18 +221,24 @@ if sha == "-":
         hit = by_name.get(candidate)
         if hit is not None:
             address = hit.get("browser_download_url")
-            if isinstance(address, str) and address.startswith("https://"):
-                checksum = address
-                break
+            if not isinstance(address, str) or not address.startswith("https://"):
+                sys.exit("%s: checksum asset %s has no HTTPS download URL" % (repo, candidate))
+            if not re.fullmatch(r"https://[A-Za-z0-9._~/:#%=@+,-]*", address):
+                sys.exit("%s: checksum asset %s download URL carries a character a URL must not have: %r"
+                         % (repo, candidate, address))
+            checksum = address
+            break
 print("\t".join((tag, name, sha, url, checksum)))
 PY
 ) || die "cannot resolve the release of $repo"
 
     IFS=$'\t' read -r tag asset digest url checksum <<< "$release"
+    check_url "the download URL of $repo $tag" "$url"
     if [ "$digest" = - ]; then
         if [ "$checksum" = - ]; then
             die "release $tag of $repo publishes no digest for $asset and no checksum asset: the owner must decide whether to trust that download"
         fi
+        check_url "the checksum file of $repo $tag" "$checksum"
         curl_to "$checksum" "$work/checksum" \
             || die "cannot download the checksum file $checksum"
         digest=$("$PYTHON" -I - "$work/checksum" "$asset" <<'PY'
@@ -258,6 +282,7 @@ PY
 import binascii
 import hashlib
 import json
+import re
 import sys
 
 try:
@@ -277,10 +302,13 @@ if data.get("sha") != blob:
 url = data.get("download_url")
 if not isinstance(url, str) or not url.startswith("https://"):
     sys.exit("the license API returns no HTTPS download URL")
+if not re.fullmatch(r"https://[A-Za-z0-9._~/:#%=@+,-]*", url):
+    sys.exit("the license download URL carries a character a URL must not have: %r" % (url,))
 print("\t".join((hashlib.sha256(content).hexdigest(), url, blob)))
 PY
 ) || die "cannot verify $license at $tag in $repo"
     IFS=$'\t' read -r license_sha license_url license_blob <<< "$licence"
+    check_url "the license URL of $repo $tag" "$license_url"
 
     printf 'resolved %s %s: %s git-blob-sha1:%s sha256:%s\n' \
         "$repo" "$tag" "$license" "$license_blob" "$license_sha"
