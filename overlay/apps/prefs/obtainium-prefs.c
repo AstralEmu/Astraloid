@@ -14,7 +14,7 @@
  *   4. merges only the missing keys and renames a temporary file over the old
  *      one, so a failure never truncates the user's preferences.
  *
- * The build exempts the mlstrustedsubject class from the app-data neverallows
+ * The build exempts astraloid_obtainium_prefs from the app-data neverallows
  * (overlay/apps/sepolicy/domain-applist.patch); docs/apps.md records this as a
  * security compromise.
  */

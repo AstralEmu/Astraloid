@@ -10,18 +10,8 @@ service astraloid-parity /system/bin/sh /system_ext/bin/astraloid-parity user
     oneshot
     stdio_to_kmsg
 
-# The wifi shell command of the scan throttle is root only
-# (WifiShellCommand, NON_PRIVILEGED_COMMANDS). No capability is kept.
-service astraloid-parity-wifi /system/bin/sh /system_ext/bin/astraloid-parity wifi
-    class late_start
-    user root
-    group root
-    capabilities
-    seclabel u:r:shell:s0
-    disabled
-    oneshot
-    stdio_to_kmsg
-
+# The Wi-Fi scan throttle default is applied by ThorAssistant itself: the shell
+# user cannot call the root-only cmd wifi shell command, and the platform-signed
+# app holds NETWORK_SETTINGS for the WifiManager API. See docs/defaults.md.
 on property:sys.boot_completed=1 && property:sys.user.0.ce_available=true
     start astraloid-parity
-    start astraloid-parity-wifi

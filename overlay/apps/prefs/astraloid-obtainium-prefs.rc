@@ -2,8 +2,8 @@
 # Obtainium's settings live in its private shared_prefs, which the platform
 # neverallows reserve to app domains. This helper runs at Obtainium's own UID,
 # takes the data directory's SELinux context and creates the file with it, so
-# the app's later writes are not denied by MLS. The build exempts the
-# mlstrustedsubject class from those neverallows
+# the app's later writes are not denied by MLS. The build exempts
+# astraloid_obtainium_prefs from those neverallows
 # (overlay/apps/sepolicy/domain-applist.patch); docs/apps.md records the
 # security compromise.
 service astraloid-obtainium-prefs /system_ext/bin/astraloid-obtainium-prefs /product/etc/obtainium/obtainium-prefs.xml dev.imranr.obtainium

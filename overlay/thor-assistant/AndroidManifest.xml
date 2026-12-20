@@ -23,6 +23,10 @@
     <!-- Enables the AYN key accessibility service through Settings.Secure. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
+    <!-- Applies the first-boot Wi-Fi scan throttle default: the old module ran a
+         root-only shell command for it; the WifiManager API needs NETWORK_SETTINGS. -->
+    <uses-permission android:name="android.permission.NETWORK_SETTINGS" />
+
     <!-- Display mode: black window over the disabled panel. It also keeps the
          system's "displaying over other apps" notification away, which the
          module silenced with a global setting. -->

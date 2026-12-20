@@ -5,7 +5,7 @@
 # again, so a later choice of the user stays. A factory reset clears the records
 # with the settings. A failed step is retried at the next boot.
 #
-# Usage: astraloid-parity <user|wifi>
+# Usage: astraloid-parity <user>
 set -u
 
 status=0
@@ -25,7 +25,6 @@ once() { # <step name> <function>
 screen_off_timeout() { settings put system screen_off_timeout 300000; }
 dark_theme() { cmd uimode night yes; }
 no_lockscreen() { locksettings set-disabled true; }
-wifi_scan_throttle() { cmd wifi set-scan-throttling-enabled disabled; }
 
 # customize.sh "SURGICAL DEBLOAT", without the com.odin packages, which are not
 # part of LineageOS. A package this image does not have is skipped.
@@ -52,9 +51,6 @@ user)
     once dark_theme dark_theme
     once no_lockscreen no_lockscreen
     once debloat debloat
-    ;;
-wifi)
-    once wifi_scan_throttle wifi_scan_throttle
     ;;
 *)
     echo "usage: astraloid-parity <user|wifi>" >&2
