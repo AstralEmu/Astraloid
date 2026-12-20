@@ -20,5 +20,6 @@ cd "$repo_dir"
     astraloid scripts/*.sh tests/test.sh tests/ci/test.sh tests/devloop/test.sh tests/release/test.sh \
     tests/kernel/test.sh tests/vold/test.sh \
     tests/ota/test.sh tests/signing/test.sh tests/prune/test.sh tests/i18n/test.sh \
+    tests/linux-modules/test.sh \
     scripts/prune-merged.sh
 "$engine" run --rm -v "$PWD:/mnt:ro" -w /mnt docker.io/rhysd/actionlint:1.7.12 -color=false
