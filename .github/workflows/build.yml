@@ -44,6 +44,14 @@ on:
         required: false
         type: string
         default: release
+      linux_modules:
+        # L31: the lineage-linux extension modules (contract/interfaces.json) added to
+        # the tree of this build. Empty: nomodule, the ROM of today (the guard is on
+        # every module step below; the action itself would read empty as "all").
+        description: Space-separated lineage-linux module names (e.g. linux); empty builds today's ROM
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       signing:
@@ -51,6 +59,13 @@ on:
         type: choice
         options: [release, test]
         default: release
+      linux_modules:
+        # Same input as workflow_call, so "gh workflow run build -f linux_modules=linux"
+        # reaches the ROM job; empty or none keeps the dispatch byte-today.
+        description: Space-separated lineage-linux module names (e.g. linux); empty or none builds today's ROM
+        required: false
+        type: string
+        default: ''
   schedule:
     - cron: "0 3 1 * *"
   push:
@@ -188,10 +203,38 @@ jobs:
           tag=$(sed -n 's/^TAG=//p' "$plan")
           [ -n "$tag" ] || { echo "::error::no release tag for this commit"; exit 1; }
           echo "ASTRALOID_RELEASE_VERSION=$tag" >> "$GITHUB_ENV"
+      - name: Prepare the Linux Android modules
+        # L31: the action runs in manifest-only mode before the sync, so the local
+        # manifest of each module lands in the tree and the ordinary repo sync of
+        # ./astraloid fetches the module projects too. The integration itself rides
+        # the keyless prepare container through scripts/module-engine.sh, after the
+        # prepare phase; two verify steps below check the result before collection.
+        # The event check matters: on push and schedule the inputs context is empty,
+        # where != '' would be true and would inject every declared module.
+        if: >-
+          ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
+          inputs.linux_modules != '' && inputs.linux_modules != 'none' }}
+        # Pinned to the lineage-linux flow merge sha (L31 delta 4): a future action
+        # change bumps this pin in its own ticket; @flow would let a dispatch meet
+        # an action without --manifest-only and lose the module silently.
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@357b25d1a7e44cf4390a4132d2fd92d73025313a
+        with:
+          tree: ${{ env.ASTRALOID_HOME }}/tree
+          modules: ${{ inputs.linux_modules }}
+          manifest_only: 'true'
+          sync: 'false'
+          verify: 'false'
       - name: Sync, build and package
         env:
           # Authenticates the app resolver's GitHub API calls (read-only token of the job).
           GITHUB_TOKEN: ${{ github.token }}
+          # Only a linux_modules run walks the engine through the wrapper that
+          # injects the module integration after the prepare phase; empty keeps
+          # the engine choice of ./astraloid and the run byte-today.
+          CONTAINER_ENGINE: >-
+            ${{ (github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch')
+            && inputs.linux_modules != '' && inputs.linux_modules != 'none'
+            && format('{0}/scripts/module-engine.sh', github.workspace) || '' }}
         run: ./astraloid all
       - name: Stop the build container of a cancelled job
         if: cancelled()
@@ -200,6 +243,32 @@ jobs:
         # Fails the build when a module's installed file is absent or the branding
         # override did not apply, instead of shipping an image without the overlay.
         run: ./astraloid check
+      - name: Check the Linux Android module outputs
+        # A build that lost the module environment (the action wrote no stack path
+        # or no module list) must fail loudly here, not ship a ROM without the
+        # Linux stack it was dispatched with.
+        if: >-
+          ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
+          inputs.linux_modules != '' && inputs.linux_modules != 'none' }}
+        run: |
+          [ -n "${LINUX_ANDROID_STACK:-}" ] \
+              || { echo "::error::LINUX_ANDROID_STACK is empty: the action wrote no stack path"; exit 1; }
+          [ -n "${LINUX_ANDROID_MODULES:-}" ] \
+              || { echo "::error::LINUX_ANDROID_MODULES is empty: the action wrote no module list"; exit 1; }
+          for module in $LINUX_ANDROID_MODULES; do
+              [ -f "$ASTRALOID_HOME/tree/.repo/local_manifests/$module.xml" ] \
+                  || { echo "::error::no local manifest for module $module in $ASTRALOID_HOME/tree"; exit 1; }
+          done
+      - name: Verify the Linux Android integration
+        # The apply inside the prepare container ran with --no-verify: the final
+        # verify of the applied module runs here, before the outputs are collected.
+        if: >-
+          ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
+          inputs.linux_modules != '' && inputs.linux_modules != 'none' }}
+        run: |
+          python3 "$LINUX_ANDROID_STACK/tools/use_linux_android.py" \
+              --tree "$ASTRALOID_HOME/tree" --stack "$LINUX_ANDROID_STACK" \
+              --engine host --no-sync --modules "$LINUX_ANDROID_MODULES"
       - name: Collect the outputs
         if: always()
         run: |

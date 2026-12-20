@@ -22,6 +22,7 @@ cd "$repo_dir"
     tests/kernel/test.sh tests/vold/test.sh \
     tests/ota/test.sh tests/signing/test.sh tests/prune/test.sh tests/i18n/test.sh \
     tests/pins/test.sh \
+    tests/linux-modules/test.sh \
     scripts/prune-merged.sh
 # actionlint 1.7.12 by manifest digest (tk-b62c0a)
 "$engine" run --rm -v "$PWD:/mnt:ro" -w /mnt docker.io/rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color=false

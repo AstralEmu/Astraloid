@@ -255,6 +255,17 @@ the shared source tree (the sync and the overlay need it), so a compromised
 dependency can plant files the later `m` step reads; the split removes the direct
 key read, not that shared-tree path.
 
+A dispatch of the build workflow takes `linux_modules`: the space-separated names
+of the [lineage-linux](https://github.com/AstralEmu/lineage-linux) extension
+modules to add to the ROM (`linux` adds the PcWayland compositor and the
+PcTerminal container daemon). An empty value builds the ROM of today. With a
+value, the build calls the shared action of lineage-linux before the sync (it
+prepares the local manifest of each module and writes the module list for the
+later steps), `scripts/module-engine.sh` wraps the container engine so the
+integration of the modules runs in the keyless prepare container, right after the
+prepare phase, and the build runs two additional verify steps before the outputs
+are collected.
+
 ## Back up the console
 
 Before flashing, back up the console with [bkerler/edl](https://github.com/bkerler/edl):

@@ -1,0 +1,300 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MPL-2.0
+# The linux_modules pipeline (L31, tk-ef3ed0): scripts/module-engine.sh is a
+# passthrough container engine that injects the module integration only after the
+# prepare phase of a ROM build, and .github/workflows/build.yml declares
+# linux_modules on both trigger maps, pins the shared action to a full
+# lineage-linux sha and guards its three module steps.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
+mkdir -p "$TMPDIR"
+export TMPDIR
+tmp=$(mktemp -d "$TMPDIR/linux-modules.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+tmp=$(realpath "$tmp")
+
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
+hasv() { grep -Fq -- "$2" <<<"$1" || die "$3: missing '$2' in: $1"; }
+lacks() { if grep -Fq -- "$2" "$1"; then die "$3: unexpected '$2' in $1"; fi; }
+check() { [ "$2" = "$3" ] || die "$1: expected $3, got $2"; }
+expect_failure() { # <label> <expected message> <command...>
+    local label=$1 want=$2 out rc
+    shift 2
+    set +e
+    out=$("$@" 2>&1)
+    rc=$?
+    set -e
+    (( rc != 0 )) || die "$label: expected a failure"
+    [[ $out == *"$want"* ]] || die "$label: missing '$want' in: $out"
+}
+
+wrapper=$root/scripts/module-engine.sh
+[ -x "$wrapper" ] || die "scripts/module-engine.sh is not executable"
+
+# The fake base engine records every invocation as one file of arguments
+# (BASE_ARGS is the prefix of those files), with BASE_FAIL_AT naming the
+# invocation (1-based) that must fail with BASE_FAIL.
+base=$tmp/base
+cat > "$base" <<'SH'
+#!/usr/bin/env bash
+n=0
+[ ! -f "$BASE_COUNT" ] || read -r n < "$BASE_COUNT"
+n=$((n + 1))
+printf '%d\n' "$n" > "$BASE_COUNT"
+printf '%s\n' "$@" > "$BASE_ARGS.$n"
+if [ -n "$BASE_FAIL_AT" ] && [ "$n" = "$BASE_FAIL_AT" ]; then
+    exit "$BASE_FAIL"
+fi
+SH
+chmod +x "$base"
+
+args=$tmp/args          # prefix of the argv files of the unit cases
+e2e_args=$tmp/base-args # prefix of the argv files of the launcher runs
+count=$tmp/count
+BASE_ARGS="$args" BASE_COUNT="$count" CONTAINER_ENGINE_BASE=$base
+export BASE_ARGS BASE_COUNT CONTAINER_ENGINE_BASE
+reset() { printf '0\n' > "$count"; }
+runs() { cat "$count"; }
+argfile() { # <prefix> <n> - the argv file of the n-th invocation with that prefix
+    printf '%s.%s\n' "$1" "$2"
+}
+same() { diff "$1" "$2" >/dev/null || die "argv differs ($1 vs $2): $(diff "$1" "$2" | head -4)"; }
+write_argv() { # <file> <args...>
+    printf '%s\n' "${@:2}" > "$1"
+}
+read_rc() { # <command...>: run it, keep the exit code in rc
+    set +e
+    "$@" >/dev/null 2>&1
+    rc=$?
+    set -e
+}
+
+prepare_argv=(run --rm --init --name ctr -v /repo:/astraloid:ro -v /tree:/tree
+    -e ASTRALOID_DEVICE=dev astraloid-build
+    /astraloid/scripts/in-container.sh prepare build)
+compile_argv=(run --rm --init --name ctr2 --user 1000:1000 -v /tree:/tree
+    astraloid-build /astraloid/scripts/in-container.sh compile build)
+# The argv of the integration run: the prepare run unchanged plus the stack
+# mount, then the pinned tool with --no-sync --no-verify.
+expected_injection() { # <stack> <modules> <prepare argv...> -> stdout
+    local stack=$1 mods=$2 len
+    shift 2
+    local -a src=("$@")
+    len=${#src[@]}
+    {
+        printf '%s\n' "${src[0]}"
+        printf '%s\n' "${src[@]:1:$(( len - 5 ))}"
+        printf '%s\n' -v "$stack:/stack:ro" "${src[$(( len - 4 ))]}"
+        printf '%s\n' python3 /stack/tools/use_linux_android.py \
+            --tree /tree --stack /stack --engine host --no-sync --no-verify \
+            --modules "$mods"
+    }
+}
+
+# Passthrough: anything that is not a run reaches the base engine unchanged.
+reset
+"$wrapper" build -t astraloid-build "$tmp/ctx"
+"$wrapper" rm -f ctr
+check "passthrough calls" "$(runs)" 2
+write_argv "$tmp/want1" build -t astraloid-build "$tmp/ctx"
+same "$tmp/want1" "$(argfile "$args" 1)"
+write_argv "$tmp/want2" rm -f ctr
+same "$tmp/want2" "$(argfile "$args" 2)"
+
+# The prepare run of a ROM build: byte-today first, then the integration run.
+mkdir -p "$tmp/stack/tools"
+reset
+env LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/stack" "$wrapper" "${prepare_argv[@]}"
+check "injected runs" "$(runs)" 2
+write_argv "$tmp/want3" "${prepare_argv[@]}"
+same "$tmp/want3" "$(argfile "$args" 1)"
+expected_injection "$tmp/stack" linux "${prepare_argv[@]}" > "$tmp/expected"
+same "$tmp/expected" "$(argfile "$args" 2)"
+
+# Two modules travel as one --modules value.
+reset
+env LINUX_ANDROID_MODULES='linux filesystems' LINUX_ANDROID_STACK="$tmp/stack" "$wrapper" "${prepare_argv[@]}"
+expected_injection "$tmp/stack" 'linux filesystems' "${prepare_argv[@]}" > "$tmp/expected"
+same "$tmp/expected" "$(argfile "$args" 2)"
+
+# A failed prepare run stops the build and never starts the integration.
+reset
+read_rc env BASE_FAIL_AT=1 BASE_FAIL=7 LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/stack" \
+    "$wrapper" "${prepare_argv[@]}"
+check "prepare failure code" "$rc" 7
+check "prepare failure runs" "$(runs)" 1
+
+# A failed integration propagates its code after the prepare run.
+reset
+read_rc env BASE_FAIL_AT=2 BASE_FAIL=9 LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/stack" \
+    "$wrapper" "${prepare_argv[@]}"
+check "integration failure code" "$rc" 9
+check "integration failure runs" "$(runs)" 2
+
+# Without modules: one run, byte-today.
+reset
+env -u LINUX_ANDROID_MODULES -u LINUX_ANDROID_STACK "$wrapper" "${prepare_argv[@]}"
+write_argv "$tmp/want4" "${prepare_argv[@]}"
+same "$tmp/want4" "$(argfile "$args" 1)"
+
+# 'none' disables the injection like the workflow guard does.
+reset
+env LINUX_ANDROID_MODULES=none LINUX_ANDROID_STACK="$tmp/stack" "$wrapper" "${prepare_argv[@]}"
+check "none runs" "$(runs)" 1
+reset
+env LINUX_ANDROID_MODULES=NONE LINUX_ANDROID_STACK="$tmp/stack" "$wrapper" "${prepare_argv[@]}"
+check "NONE runs" "$(runs)" 1
+
+# A sync, a module prepare, a module compile, an image check: never intercepted.
+reset
+LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/stack" \
+    "$wrapper" run --rm astraloid-build /astraloid/scripts/in-container.sh prepare sync
+    "$wrapper" run --rm astraloid-build /astraloid/scripts/in-container.sh prepare module ThorAssistant
+    "$wrapper" "${compile_argv[@]}"
+    "$wrapper" run --rm astraloid-build /astraloid/scripts/in-container.sh check check
+check "non-ROM runs" "$(runs)" 4
+write_argv "$tmp/want5" run --rm astraloid-build /astraloid/scripts/in-container.sh prepare sync
+same "$tmp/want5" "$(argfile "$args" 1)"
+write_argv "$tmp/want6" "${compile_argv[@]}"
+same "$tmp/want6" "$(argfile "$args" 3)"
+
+# A linux_modules value without a stack checkout fails before anything runs.
+reset
+expect_failure "missing stack" "the Linux Android stack checkout is missing" \
+    env LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/absent" "$wrapper" "${prepare_argv[@]}"
+expect_failure "empty stack var" "LINUX_ANDROID_STACK is empty" \
+    env LINUX_ANDROID_MODULES=linux CONTAINER_ENGINE_BASE= BASE_ARGS="$args" BASE_COUNT="$count" \
+    "$wrapper" "${prepare_argv[@]}"
+check "no engine call without a stack" "$(runs)" 0
+
+# The engine under the wrapper is detected like ./astraloid detects it.
+mkdir -p "$tmp/minbin" "$tmp/onlybase"
+ln -sf "$(command -v env)" "$tmp/minbin/env"
+ln -sf "$(command -v bash)" "$tmp/minbin/bash"
+ln -sf "$(command -v dirname)" "$tmp/minbin/dirname"
+expect_failure "no wrapper engine" "podman or docker is required" \
+    env CONTAINER_ENGINE_BASE= PATH="$tmp/minbin" "$wrapper" rm -f ctr
+
+# End to end through the launcher: prepare, integration, compile - in this order.
+e2e() { # <module value, empty for off> <expected engine calls>
+    local modules=$1 want=$2
+    local stack=$tmp/e2e-stack keys=$tmp/e2e-keys home=$tmp/e2e-home
+    rm -rf "$home" "$stack" "$tmp/base-count" "$e2e_args".*
+    mkdir -p "$home" "$stack/tools" "$keys"
+    local f
+    for f in keys.mk releasekey.pk8 releasekey.x509.pem; do printf 'placeholder\n' > "$keys/$f"; done
+    local -a envs=("ASTRALOID_HOME=$home" ASTRALOID_MIN_DISK_GIB=0 "ASTRALOID_KEYS_DIR=$keys"
+        "CONTAINER_ENGINE=$wrapper" "CONTAINER_ENGINE_BASE=$base"
+        "BASE_ARGS=$e2e_args" "BASE_COUNT=$tmp/base-count")
+    if [ -n "$modules" ]; then
+        envs+=("LINUX_ANDROID_MODULES=$modules" "LINUX_ANDROID_STACK=$stack")
+        env "${envs[@]}" "$root/astraloid" build >/dev/null
+    else
+        env -u LINUX_ANDROID_MODULES -u LINUX_ANDROID_STACK "${envs[@]}" "$root/astraloid" build >/dev/null
+    fi
+    check "launcher runs ($modules on)" "$(cat "$tmp/base-count")" "$want"
+    local prep inj comp name_prep name_inj
+    if [ -n "$modules" ]; then
+        prep=$(argfile "$e2e_args" 4)
+        inj=$(argfile "$e2e_args" 5)
+        comp=$(argfile "$e2e_args" 6)
+        grep -Fqx -- prepare "$prep" || die "entry 4 is not the prepare phase"
+        lacks "$prep" 'use_linux_android.py' 'entry 4 passthrough'
+        lacks "$prep" ':/stack:ro' 'entry 4 passthrough stack mount'
+        grep -Fq -- use_linux_android.py "$inj" \
+            || die "entry 5 is not the integration run (lines $(wc -l < "$inj")): $(tail -4 "$inj" | tr '\n' '~')"
+        grep -Fq -- ':/stack:ro' "$inj" || die 'entry 5 does not mount the module stack'
+        grep -Fqx -- --no-sync "$inj" || die 'entry 5 does not skip the sync'
+        grep -Fqx -- --no-verify "$inj" \
+            || die 'entry 5 must not run the verify beside the shared source tree'
+        grep -Fqx -- --modules "$inj" || die 'entry 5 does not name the module option'
+        grep -Fqx -- "$modules" "$inj" || die 'entry 5 does not name the module value'
+        lacks "$inj" 'vendor/lineage-priv/keys' 'the integration run carries the signing keys'
+        lacks "$inj" ':/ccache' 'the integration run carries a writable ccache'
+        name_prep=$(awk 'prev == "--name" { print; exit } { prev = $0 }' "$prep")
+        name_inj=$(awk 'prev == "--name" { print; exit } { prev = $0 }' "$inj")
+        [ -n "$name_prep" ] && [ "$name_prep" = "$name_inj" ] \
+            || die "the integration run lost the container name ($name_prep vs $name_inj)"
+    else
+        prep=$(argfile "$e2e_args" 4)
+        comp=$(argfile "$e2e_args" 5)
+    fi
+    grep -Fqx -- /astraloid/scripts/in-container.sh "$prep" \
+        || die 'the prepare run does not execute in-container.sh'
+    grep -Fqx -- compile "$comp" || die 'the last run is not the compile phase'
+    grep -Fq -- 'vendor/lineage-priv/keys:ro' "$comp" \
+        || die 'the compile run lost the signing keys'
+    grep -Fq -- ':/ccache' "$comp" || die 'the compile run lost the ccache'
+}
+e2e linux 6
+e2e 'linux filesystems' 6
+e2e '' 5
+
+# The workflow: both trigger maps, the guarded action step, the two verify steps.
+wf=$root/.github/workflows/build.yml
+dollar=$(printf '\044')
+call=$(sed -n '/^  workflow_call:/,/^  workflow_dispatch:/p' "$wf")
+dispatch=$(sed -n '/^  workflow_dispatch:/,/^  schedule:/p' "$wf")
+hasv "$call" '      linux_modules:' 'workflow_call input'
+hasv "$call" '        type: string' 'workflow_call input type'
+hasv "$call" "        default: ''" 'workflow_call input default'
+hasv "$dispatch" '      linux_modules:' 'workflow_dispatch input'
+hasv "$dispatch" "        default: ''" 'workflow_dispatch input default'
+
+# The guard text, and the event check for the schedule and push events where the
+# inputs context is empty (their linux_modules reads as null, never as '').
+guard="inputs.linux_modules != '' && inputs.linux_modules != 'none'"
+eventcheck="github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch'"
+check "event check occurrences" "$(grep -Fc -- "$eventcheck" "$wf")" 4
+check "linux_modules guard occurrences" "$(grep -Fc -- "$guard" "$wf")" 4
+
+# The pin carries the full lineage-linux sha, never a moving branch.
+grep -Eq '^        uses: AstralEmu/lineage-linux/\.github/actions/linux-android@[0-9a-f]{40}$' "$wf" \
+    || die 'the action is not pinned to a full lineage-linux sha'
+lacks "$wf" 'linux-android@flow' 'moving branch pin'
+
+action=$(sed -n '/name: Prepare the Linux Android modules/,/name: Sync, build and package/p' "$wf")
+hasv "$action" 'uses: AstralEmu/lineage-linux/.github/actions/linux-android@' 'the action step'
+hasv "$action" "manifest_only: 'true'" 'manifest-only mode'
+hasv "$action" "tree: ${dollar}{{ env.ASTRALOID_HOME }}/tree" 'the tree of the runner home'
+hasv "$action" "modules: ${dollar}{{ inputs.linux_modules }}" 'the module list is the input'
+hasv "$action" "sync: 'false'" 'the Astraloid sync owns the sync'
+hasv "$action" "verify: 'false'" 'the verify runs as a post-build step'
+check "pinned action uses" "$(grep -Fc 'linux-android@' "$wf")" 1 \
+    || die 'only the one guarded step may call the pinned action'
+
+syncenv=$(sed -n '/name: Sync, build and package/,/run: .\/astraloid all/p' "$wf")
+hasv "$syncenv" 'CONTAINER_ENGINE:' 'the engine wiring'
+hasv "$syncenv" 'scripts/module-engine.sh' 'the wrapper path'
+
+# The steps sit where the build needs them.
+order() {
+    local a b
+    a=$(grep -n -- "$1" "$wf" | head -1 | cut -d: -f1)
+    b=$(grep -n -- "$2" "$wf" | head -1 | cut -d: -f1)
+    [ "$a" -lt "$b" ] || die "$1 must come before $2"
+}
+order 'name: Check the runner environment' 'name: Prepare the Linux Android modules'
+order 'name: Prepare the Linux Android modules' 'name: Sync, build and package'
+order 'run: ./astraloid check' 'name: Check the Linux Android module outputs'
+order 'name: Check the Linux Android module outputs' 'name: Verify the Linux Android integration'
+order 'name: Verify the Linux Android integration' 'name: Collect the outputs'
+
+# The module outputs assert is extractable and valid bash.
+checkenv=$tmp/checkenv
+awk '
+  grab && /^      - name:/ { exit }
+  /name: Check the Linux Android module outputs/ { grab = 1 }
+  grab && /^        run: \|/ { on = 1; next }
+  on { print }
+' "$wf" > "$checkenv"
+[ -s "$checkenv" ] || die 'the module outputs assert did not extract'
+bash -n "$checkenv" || die 'the module outputs assert is not valid bash'
+
+# The harness knows this family.
+has "$root/tests/test.sh" 'tests/linux-modules/test.sh' 'tests/test.sh registration'
+has "$root/scripts/lint.sh" 'tests/linux-modules/test.sh' 'lint.sh registration'
+
+echo 'linux modules tests passed'

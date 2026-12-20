@@ -362,7 +362,8 @@ if command -v shellcheck >/dev/null; then
         "$root"/tests/branding/*.sh "$root"/tests/ime-pin/*.sh "$root"/tests/performance/*.sh \
         "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh \
         "$root"/tests/prune/*.sh "$root"/tests/shizuku/*.sh "$root"/tests/i18n/*.sh \
-        "$root"/tests/pins/*.sh
+        "$root"/tests/pins/*.sh \
+        "$root"/tests/linux-modules/*.sh
 fi
 
 # Gamepad mapping engine (L8-L10).
@@ -373,6 +374,9 @@ bash "$root/tests/kernel/test.sh"
 
 # vold mounting of btrfs and ntfs3 volumes (tk-dd0d7d).
 bash "$root/tests/vold/test.sh"
+
+# Linux Android modules of a dispatch build (L31 / tk-ef3ed0).
+bash "$root/tests/linux-modules/test.sh"
 
 # Thor Assistant system app (L11).
 bash "$root/tests/assistant/test.sh"
