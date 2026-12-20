@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 # Build environment shared by local builds and CI (package list: LineageOS wiki).
-FROM docker.io/library/ubuntu:24.04
+# Exact pin (tk-b62c0a): the moving ubuntu:24.04 tag never changes between two
+# builds; bump the digest deliberately when an update must flow in.
+FROM docker.io/library/ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
 
 # The Thor Assistant UI needs Node.js >= 22.12 (Vite 8); Ubuntu 24.04 ships an
 # older release, so take the NodeSource 22.x LTS line and verify the version in
@@ -19,4 +21,8 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends nodejs \
  && rm -rf /var/lib/apt/lists/*
 
-ADD --chmod=755 https://storage.googleapis.com/git-repo-downloads/repo /usr/local/bin/repo
+# The launcher is verified against this checksum at image build: an upstream
+# change fails the build instead of silently replacing the sync tool (tk-b62c0a).
+RUN curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o /tmp/repo-launcher \
+ && echo 'd5a78beb87231cadcab6cf40a4db7ea563db70e67a21c249c99090fed6b448a7  /tmp/repo-launcher' | sha256sum -c - \
+ && install -m 0755 /tmp/repo-launcher /usr/local/bin/repo

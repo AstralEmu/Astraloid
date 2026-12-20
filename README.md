@@ -204,6 +204,11 @@ dated ROM zip to it, and the first and four newest zips are kept. The Updater fe
 (`scripts/release-stage.sh`, `scripts/release-publish.sh`, `scripts/ota-feed.sh`, `docs/Technique-OTA.md`). The
 Pages feed needs Settings > Pages > Source = GitHub Actions once.
 
+The build tooling is the owner-decided exact pin (tk-b62c0a): the base image and the lint images by
+manifest digest, the `repo` launcher by checksum, the GitHub actions by commit SHA (`tests/pins/test.sh`
+refuses a floating tag). Refreshing one is a deliberate edit of its value; everything else keeps resolving
+at build time (`docs/Technique-Rolling-Release.md`).
+
 ## Not done
 
 - Most of the above was not run on a console. What was: the wallpaper offset (ROM
