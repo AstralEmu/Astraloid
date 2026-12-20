@@ -115,7 +115,7 @@ def fresh():
 
 
 if method == "GET" and path == api + "/releases":
-    done([{k: r.get(k) for k in ("id", "tag_name", "draft", "body")} for r in releases])
+    done([{k: r.get(k) for k in ("id", "tag_name", "draft", "body", "target_commitish")} for r in releases])
 if method == "GET" and path.startswith(api + "/git/matching-refs/tags/"):
     prefix = path.rsplit("/", 1)[1]
     done([{"ref": "refs/tags/" + t} for t in tags if t.startswith(prefix)])
@@ -256,7 +256,40 @@ run_release "$c2" 20261302 8
 [ "$MODE $STAMP" = "append 20261302.8" ] || die "same-day rebuild: $MODE $STAMP"
 [ "$(digest_of v1.1 "$next_zip")" = "$first" ] || die "the first zip changed"
 [[ $(assets v1.1) == *20261302.8-* ]] || die "the same-day rebuild is missing"
+# A draft another run staged for a different commit is never taken over: its assets and
+# its text belong to that commit, so a publication of this build under its tag would
+# clobber them, add nothing of its own and leave the tag resolving there.
+foreign() { # <state file> <argument...>: one publication against its own repository state
+    ( cd "$tmp/relrepo" && PATH=$tmp/bin:$PATH GH_LOG="$tmp/foreign.log" GH_STATE="$1" \
+        "$publish" "${@:2}" )
+}
+printf '{"last": 30, "tags": {}, "releases": [{"id": 21, "tag_name": "v1.3", "draft": true,
+"target_commitish": "%s", "assets": [{"id": 22, "name": "boot.img", "digest": ""},
+{"id": 23, "name": "astraloid-1.3-20261401-UNOFFICIAL-odin2thor.zip", "digest": "sha256:earlier"}],
+"body": "theirs <!-- astraloid-release commit=%s -->"}]}' "$c1" "$c1" > "$tmp/foreign.json"
+make_build "$tmp/foreign" 20261402
+"$stage" "$tmp/foreign" "$tmp/foreign-s" 1.3 > /dev/null
+expect_failure "draft of another commit" "not a draft of this commit" \
+    foreign "$tmp/foreign.json" publish "$tmp/foreign-s" v1.3 new "$c2" -
+grep -q '"boot.img"' "$tmp/foreign.json" || die "the refused draft lost an image"
+grep -q 'astraloid-1.3-20261401-UNOFFICIAL-odin2thor.zip' "$tmp/foreign.json" \
+    || die "the refused draft lost its zip"
+if grep -q 'assets?name=' "$tmp/foreign.log"; then die "the refused draft was uploaded to"; fi
+# The same refusal when the draft carries no footer proving it is this commit's, even
+# though its target is this one: a publication would silently keep its body.
+printf '{"last": 31, "tags": {}, "releases": [{"id": 24, "tag_name": "v1.3", "draft": true,
+"target_commitish": "%s", "assets": [{"id": 25, "name": "boot.img", "digest": ""}],
+"body": "theirs, without the commit footer"}]}' "$c2" > "$tmp/nofooter.json"
+expect_failure "draft without a footer" "not a draft of this commit" \
+    foreign "$tmp/nofooter.json" publish "$tmp/foreign-s" v1.3 new "$c2" -
+# The same-commit draft itself is still filled again: that is the release-job retry.
+printf '{"last": 32, "tags": {}, "releases": [{"id": 26, "tag_name": "v1.3", "draft": true,
+"target_commitish": "%s", "assets": [], "body": "ours <!-- astraloid-release commit=%s -->"}]}' "$c2" "$c2" > "$tmp/ours.json"
+foreign "$tmp/ours.json" publish "$tmp/foreign-s" v1.3 new "$c2" - > /dev/null
+[ "$(GH_STATE="$tmp/ours.json" q "releases['v1.3']['draft'], len(releases['v1.3']['assets'])")" = "(False, 6)" ] \
+    || die "the same-commit draft was not filled"
 # A new major starts at minor 0.
+
 echo 2 > "$ASTRALOID_MAJOR_FILE"
 run_release "$c2" 20261303 9
 [ "$MODE $TAG" = "new v2.0" ] || die "new major: $MODE $TAG"

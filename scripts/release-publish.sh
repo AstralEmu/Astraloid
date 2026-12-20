@@ -218,16 +218,26 @@ plan() { # <commit> <build dir> <run number>
 }
 
 # The id of the draft of a new release, created when an earlier run left none. A release stays a
-# draft until every file is there: a failed publication never becomes the latest release.
+# draft until every file is there: a failed publication never becomes the latest release. A draft
+# an earlier run staged for a different commit, or one whose commit the body footer and target
+# do not prove is this commit, is refused: its assets and its text belong to that attempt, and a
+# publication of this build under its tag would clobber them and leave the tag on the wrong commit.
 draft_release() { # <tag> <commit> <version> <day> <body>
     local releases id data body=$5
     releases=$(api_list /releases) || return 1
-    id=$(printf '%s' "$releases" | "$PYTHON" -I -c 'import json, sys
+    id=$(printf '%s' "$releases" | "$PYTHON" -I -c 'import json, re, sys
+tag, commit = sys.argv[1:3]
 for line in sys.stdin:
     release = json.loads(line)
-    if release["draft"] and release["tag_name"] == sys.argv[1]:
+    if release["draft"] and release["tag_name"] == tag:
+        footer = re.search(r"astraloid-release commit=([0-9a-f]{40})", release.get("body") or "")
+        if release.get("target_commitish") != commit or not footer or footer.group(1) != commit:
+            sys.exit(3)
         print(release["id"])
-        break' "$1") || return 1
+        break' "$1" "$2") || {
+        printf 'error: the draft release %s is not a draft of this commit: its assets and its text are never taken over\n' "$1" >&2
+        return 1
+    }
     if [ -z "$id" ]; then
         data=$("$PYTHON" -I -c 'import json, sys
 tag, commit, version, day, body = sys.argv[1:]
