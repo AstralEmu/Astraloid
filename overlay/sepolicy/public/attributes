@@ -2,3 +2,9 @@
 # Domains reading the GPU load and clock. Public so that vendor policy, which
 # owns the kgsl types, can grant them.
 attribute thor_gpu_reader;
+
+# Domains that reach their nodes through the same vendor tree: the parent
+# directories of the panel, hwmon and gpu nodes are labelled
+# vendor_sysfs_graphics, and the platform policy cannot name that type, so the
+# vendor policy grants them the traversal (astraloid_sysfs.te).
+attribute thor_sysfs_reader;

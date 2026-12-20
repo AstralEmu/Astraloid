@@ -5,9 +5,10 @@
 # more specific Astraloid genfs entries label the panel nodes
 # thor_sysfs_backlight, but resolving their canonical paths still searches the
 # parent directory. No vendor rule grants that search, and the platform policy
-# cannot name a vendor-private type, so this grants traversal only (no read, no
-# write) to every domain. The same shape exists in the vendor policy for
-# the GPU nodes (device/qcom/sepolicy_vndr/sm8550/generic/vendor/test/domain.te:39,
-# allow domain vendor_sysfs_kgsl:dir search), but that copy lives in the test
-# policy, which is not what this build includes, so the rule is repeated here.
-allow domain vendor_sysfs_graphics:dir search;
+# cannot name a vendor-private type, so the traversal is granted to the Thor
+# domains that need it only: the public attribute thor_sysfs_reader
+# (overlay/sepolicy/public/attributes) is attached in thor_assistant.te and
+# thor_hardware.te. thor_gpu_reader keeps its own traversal, on the file it
+# reads, in astraloid_gpu.te. Every other domain keeps the SELinux default
+# denial on this tree.
+allow thor_sysfs_reader vendor_sysfs_graphics:dir search;

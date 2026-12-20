@@ -44,10 +44,8 @@ run user
 rm "$work/db"/*
 : > "$STUB_LOG"
 run user
-run wifi
 for want in 'settings put system screen_off_timeout 300000' 'cmd uimode night yes' \
-    'locksettings set-disabled true' 'cmd wifi set-scan-throttling-enabled disabled' \
-    'pm disable-user --user 0 com.android.deskclock'; do
+    'locksettings set-disabled true' 'pm disable-user --user 0 com.android.deskclock'; do
     grep -Fq -- "$want" "$STUB_LOG" || die "missing command: $want"
 done
 grep -Fq -- 'pm disable-user --user 0 org.lineageos.twelve' "$STUB_LOG" || die "the LineageOS music player is not disabled"
@@ -60,6 +58,23 @@ for want in com.android.calculator2 org.lineageos.jelly; do
     grep -Fq -- "pm disable-user --user 0 $want" "$STUB_LOG" || die "not disabled: $want"
 done
 run bogus 2>/dev/null && die "an unknown group must be refused"
+# The Wi-Fi scan throttle default is no root service and no root-only command:
+# the platform-signed assistant applies it with NETWORK_SETTINGS after the
+# unlock (docs/defaults.md); the parity script keeps only what the shell can do.
+grep -Fq 'wifi_scan_throttle' "$d/astraloid-parity.sh" \
+    && die "the scan throttle moved to ThorAssistant: no root-only step may remain"
+grep -Eq 'astraloid-parity-wifi|user root' "$root/overlay/module-parity/astraloid-parity.rc" \
+    && die "the root parity service is gone"
+app=$root/overlay/thor-assistant
+grep -Fq 'android.permission.NETWORK_SETTINGS' "$app/AndroidManifest.xml" \
+    || die "assistant manifest: NETWORK_SETTINGS missing"
+grep -Fq 'android.permission.NETWORK_SETTINGS' "$app/permissions/privapp-permissions-thor-assistant.xml" \
+    || die "assistant privapp allowlist: NETWORK_SETTINGS missing"
+svc=$app/src/com/thor/assistant/ThorAssistantService.java
+grep -Fq 'setScanThrottleEnabled(false)' "$svc" \
+    || die "ThorAssistantService: the scan throttle default is not applied"
+grep -Fq 'astraloid_default_wifi_scan_throttle' "$svc" \
+    || die "ThorAssistantService: the parity once-key is not kept"
 
 grep -Fq 'vendor/extra/module-parity/product.mk' "$root/overlay/product.mk" || die "product wiring"
 records=$(python3 "$root/scripts/module-info.py" "$root" astraloid-parity)

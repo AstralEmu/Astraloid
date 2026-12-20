@@ -9,6 +9,7 @@ import android.app.Service;
 import android.app.TaskStackListener;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -17,6 +18,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.net.wifi.WifiManager;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.UserManager;
@@ -34,6 +36,10 @@ public class ThorAssistantService extends Service {
     private static final String PREFS_NAME            = "thor_assistant";
     /** Set once this app has added the key service to the accessibility list. */
     private static final String PREF_KEY_ENABLED      = "key_service_enabled_by_app";
+    /** The once-record of the module parity: the Wi-Fi scan throttle default is
+     *  applied (settings global, written with WRITE_SECURE_SETTINGS). */
+    private static final String PREF_KEY_SCAN_THROTTLE =
+        "astraloid_default_wifi_scan_throttle";
 
     private static final String ACTION_DEBUG =
         "com.thor.assistant.DEBUG_CMD";
@@ -112,6 +118,7 @@ public class ThorAssistantService extends Service {
         // on every start: the BOOT_COMPLETED start after the direct-boot one
         // performs the real write.
         enableKeyService();
+        applyWifiScanThrottleDefault();
         prepareOverlay();
         if (intent != null && ACTION_AYN_BUTTON.equals(intent.getAction())) {
             handleAynButton();
@@ -237,6 +244,29 @@ public class ThorAssistantService extends Service {
             prefs.edit().putBoolean(PREF_KEY_ENABLED, true).apply();
         } catch (Exception e) {
             Log.w("ThorAssistantService", "cannot enable the AYN key service", e);
+        }
+    }
+
+    /** Applies the first-boot default of the Wi-Fi scan throttling, which the
+     *  old module set with a root-only shell command: the shell user cannot
+     *  call it, and a separate root service existed only for this settings
+     *  write. The platform-signed app holds NETWORK_SETTINGS and applies the
+     *  default itself on the first start with unlocked storage; the module
+     *  parity once-key records it, so a later user change stays. */
+    private void applyWifiScanThrottleDefault() {
+        try {
+            // Global settings live in credential-encrypted storage: the
+            // direct-boot start reads nothing yet and skips, like
+            // enableKeyService().
+            if (!getSystemService(UserManager.class).isUserUnlocked()) return;
+            ContentResolver cr = getContentResolver();
+            if (Settings.Global.getInt(cr, PREF_KEY_SCAN_THROTTLE, 0) == 1) return;
+            getSystemService(WifiManager.class).setScanThrottleEnabled(false);
+            // Recorded only after the call succeeded: a failed step is retried
+            // at the next start, as in the module parity script.
+            Settings.Global.putInt(cr, PREF_KEY_SCAN_THROTTLE, 1);
+        } catch (Exception e) {
+            Log.w("ThorAssistantService", "cannot disable the Wi-Fi scan throttling", e);
         }
     }
 

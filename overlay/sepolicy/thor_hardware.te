@@ -11,6 +11,11 @@ type thor_hardware_exec, exec_type, file_type, system_file_type;
 
 init_daemon_domain(thor_hardware)
 
+# The hwmon and backlight nodes sit under the labelled mdss_mdp tree: the
+# vendor policy grants the traversal of its parent directories to this
+# attribute (vendor/astraloid_sysfs.te).
+typeattribute thor_hardware thor_sysfs_reader;
+
 # List /sys/class/hwmon and /sys/class/backlight. Both class directories are
 # labelled by genfs_contexts: enumerating them reads the class inode, and the
 # class entries are symlinks followed while identifying a node. Generic sysfs

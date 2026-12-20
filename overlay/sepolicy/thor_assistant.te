@@ -22,6 +22,11 @@ net_domain(thor_assistant_app)
 # GPU load and clock: granted by vendor/astraloid_gpu.te.
 typeattribute thor_assistant_app thor_gpu_reader;
 
+# Panel and hardware nodes sit under the labelled mdss_mdp tree: the vendor
+# policy grants the traversal of its parent directories to this attribute
+# (vendor/astraloid_sysfs.te).
+typeattribute thor_assistant_app thor_sysfs_reader;
+
 # Trigger mode: hardware/ayn labels the joystick nodes with a public attribute
 # and grants the same access to AynParts.
 rw_dir_file(thor_assistant_app, vendor_sysfs_joystick_type)

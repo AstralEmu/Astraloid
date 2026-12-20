@@ -48,6 +48,7 @@ for name in (
     'android.permission.REBOOT',
     'android.permission.MANAGE_ACTIVITY_TASKS',
     'android.permission.WRITE_SECURE_SETTINGS',
+    'android.permission.NETWORK_SETTINGS',
     'android.permission.MODIFY_AUDIO_SETTINGS',
 ):
     assert name in uses, 'missing uses-permission ' + name
@@ -94,6 +95,7 @@ assert {p.get('name') for p in pp.findall('permission')} == {
     'android.permission.SYSTEM_ALERT_WINDOW',
     'android.permission.WRITE_SECURE_SETTINGS',
     'android.permission.WRITE_SETTINGS',
+    'android.permission.NETWORK_SETTINGS',
 }
 dflt = ET.parse(app + '/permissions/default-permissions-thor-assistant.xml').getroot()
 exc = dflt.find('exception')
@@ -761,6 +763,7 @@ has "$src/ThorBottomVolume.java" 'getAllRootTaskInfosOnDisplay' 'bottom volume'
 has "$src/ThorAssistantService.java" 'onTasksChanged()' 'bottom volume'
 # GPU ring.
 has "$root/overlay/sepolicy/public/attributes" 'attribute thor_gpu_reader;' 'GPU policy'
+has "$root/overlay/sepolicy/public/attributes" 'attribute thor_sysfs_reader;' 'panel sysfs policy'
 has "$root/overlay/BoardConfigExtra.mk" 'SYSTEM_EXT_PUBLIC_SEPOLICY_DIRS += vendor/extra/sepolicy/public' 'GPU policy'
 has "$root/overlay/sepolicy/thor_assistant.te" 'typeattribute thor_assistant_app thor_gpu_reader;' 'GPU policy'
 has "$root/overlay/sepolicy/vendor/astraloid_gpu.te" 'r_dir_file(thor_gpu_reader, vendor_sysfs_kgsl)' 'GPU policy'
@@ -772,12 +775,14 @@ for perm in INTERNAL_SYSTEM_WINDOW ASSOCIATE_INPUT_DEVICE_TO_DISPLAY MODIFY_DAY_
     MODIFY_AUDIO_ROUTING MODIFY_USER_PREFERRED_DISPLAY_MODE; do
     has "$app/AndroidManifest.xml" "android.permission.$perm" 'manifest'
 done
-for perm in MODIFY_DAY_NIGHT_MODE MODIFY_AUDIO_ROUTING; do
+for perm in MODIFY_DAY_NIGHT_MODE MODIFY_AUDIO_ROUTING NETWORK_SETTINGS; do
     has "$app/permissions/privapp-permissions-thor-assistant.xml" "android.permission.$perm" 'privapp'
 done
 has "$js" 'BatteryManager.BATTERY_PROPERTY_CAPACITY' 'ThorJsBridge (L14)'
 has "$js" 'BatteryManager.EXTRA_VOLTAGE' 'ThorJsBridge (L14)'
 has "$js" 'ACTION_BATTERY_CHANGED' 'ThorJsBridge (L14)'
+has "$svc" 'setScanThrottleEnabled(false)' 'ThorAssistantService (wifi scan throttle default)'
+has "$svc" 'astraloid_default_wifi_scan_throttle' 'ThorAssistantService (wifi scan throttle once-key)'
 has "$js" '/sys/class/drm/sde-crtc-0/measured_fps' 'ThorJsBridge (module FPS readout)'
 has "$root/overlay/sepolicy/vendor/astraloid_gpu.te" 'allow thor_gpu_reader vendor_sysfs_graphics:file r_file_perms;' 'FPS readout'
 lacks "$js" '/sys/class/power_supply' 'ThorJsBridge (L14)'
@@ -822,6 +827,7 @@ for want in \
     'allow thor_assistant_app sysfs_leds:lnk_file read;'; do
     has "$appte" "$want" 'thor_assistant.te'
 done
+has "$appte" 'typeattribute thor_assistant_app thor_sysfs_reader;' 'thor_assistant.te (panel sysfs traversal)'
 lacks "$appte" 'sysfs:dir r_dir_perms' 'thor_assistant.te'
 lacks "$appte" 'typeattribute thor_assistant_app mlstrustedsubject;' 'thor_assistant.te'
 lacks "$appte" 'allow thor_assistant_app system_app_data_file' 'thor_assistant.te'
@@ -830,6 +836,7 @@ has "$root/overlay/sepolicy/thor_hardware.te" 'init_daemon_domain(thor_hardware)
 has "$root/overlay/sepolicy/thor_hardware.te" 'r_dir_file(thor_hardware, thor_sysfs_hwmon)' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'r_dir_file(thor_hardware, thor_sysfs_backlight)' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware sysfs:dir search;' 'thor_hardware.te'
+has "$root/overlay/sepolicy/thor_hardware.te" 'typeattribute thor_hardware thor_sysfs_reader;' 'thor_hardware.te (panel sysfs traversal)'
 has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware sysfs_leds:dir r_dir_perms;' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware thor_sysfs_backlight:file setattr;' 'thor_hardware.te'
 has "$root/overlay/sepolicy/thor_hardware.te" 'allow thor_hardware vendor_sysfs_ayn_leds_type:file setattr;' 'thor_hardware.te'
@@ -866,7 +873,8 @@ for section in aids:
     assert 7500 <= int(config[section]['value'], 0) <= 7999, section
 PY
 has "$root/overlay/BoardConfigExtra.mk" 'TARGET_FS_CONFIG_GEN += vendor/extra/config.fs' 'BoardConfigExtra.mk'
-has "$root/overlay/sepolicy/vendor/astraloid_sysfs.te" 'allow domain vendor_sysfs_graphics:dir search;' 'astraloid_sysfs.te'
+has "$root/overlay/sepolicy/vendor/astraloid_sysfs.te" 'allow thor_sysfs_reader vendor_sysfs_graphics:dir search;' 'astraloid_sysfs.te'
+lacks "$root/overlay/sepolicy/vendor/astraloid_sysfs.te" 'allow domain ' 'astraloid_sysfs.te'
 if grep -RFq 'sysfs:file' "$root/overlay/sepolicy"; then
     die 'a generic sysfs:file allow reappeared: the app writes labelled nodes only'
 fi
