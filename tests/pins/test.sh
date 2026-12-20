@@ -11,8 +11,12 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 floating_refs() { # <file>: every action ref that is not a 40-hex commit SHA
-    grep -Eo 'uses: actions/[a-z0-9_-]+@[a-zA-Z0-9_.+-]+' "$1" \
-        | grep -Ev '@[0-9a-f]{40}($| #)' || true
+    awk '{
+        if (match($0, /uses: actions\/[a-z0-9_-]+@[A-Za-z0-9_.+-]+/)) {
+            ref = substr($0, RSTART, RLENGTH)
+            if (ref !~ /@[0-9a-f]{40}$/) print ref
+        }
+    }' "$1"
 }
 
 for wf in build.yml tk.yml cleanup.yml; do
