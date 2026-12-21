@@ -139,8 +139,19 @@ patch_launcher() { # <repository> <tree>
     [ -e "$1" ] || die "no launcher patch in $patches"
     restore_launcher "$tree"
     for patch in "$@"; do
-        git -C "$launcher" apply "$patch" \
-            || die "the launcher patch $patch no longer applies: regenerate it from the synced tree"
+        # The two launchers the build can sync (the LineageOS one and the PC Launcher3 of
+        # the linux module, marker src/com/android/launcher3/model/LinuxApps.kt) may
+        # diverge inside the region of a patch. A copy under overlay/branding/launcher-fork/
+        # with the same name then carries the fork-shaped context and replaces it for the
+        # fork; a stale fork copy stops the build like any other patch.
+        fork=$patches/../launcher-fork/${patch##*/}
+        if [ -e "$fork" ] && [ -f "$launcher/src/com/android/launcher3/model/LinuxApps.kt" ]; then
+            git -C "$launcher" apply "$fork" \
+                || die "the launcher fork patch $fork no longer applies: regenerate it from the fork tree"
+        else
+            git -C "$launcher" apply "$patch" \
+                || die "the launcher patch $patch no longer applies: regenerate it from the synced tree"
+        fi
     done
 }
 
