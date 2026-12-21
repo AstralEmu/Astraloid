@@ -214,10 +214,10 @@ jobs:
         if: >-
           ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
           inputs.linux_modules != '' && inputs.linux_modules != 'none' }}
-        # Pinned to the lineage-linux flow merge sha (L31 delta 4): a future action
+        # Pinned to the lineage-linux flow merge sha (L35): a future action
         # change bumps this pin in its own ticket; @flow would let a dispatch meet
         # an action without --manifest-only and lose the module silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@20a35d36e917fe82e2a1ca7bc210536b1f5e73f0
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@a05ccd674dff00d49db95c028f9e2556a6b0ffe5
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
           modules: ${{ inputs.linux_modules }}

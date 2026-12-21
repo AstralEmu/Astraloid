@@ -297,7 +297,88 @@ done
     has "$root/scripts/in-container.sh" 'patch_launcher /astraloid /tree' 'build patches the launcher'
 )
 
-# About phone: the version row reads ro.astraloid.release, with the LineageOS build string as the
+
+# The build can sync either launcher: the LineageOS one, or the PC Launcher3 of the linux
+# module, which replaces LineageOS/android_packages_apps_Launcher3 in the lineage-linux
+# contract (modules/linux/manifest.xml, Launcher3 commit
+# 0d4b98ed5b7e2119c4b4d27f319302d39945be09). The fixtures are the QuickstepLauncher.java
+# of both trees at the revisions the patches were written for; refresh them whenever the
+# patch or its fork copy is regenerated.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    qstep=quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
+    for side in lineage pc; do
+        fixture=$root/tests/branding/fixtures/$side-QuickstepLauncher.java
+        [ -f "$fixture" ] || die "missing launcher fixture: $side"
+        dir=$tmp/launch-$side/packages/apps/Launcher3
+        mkdir -p "$dir/$(dirname "$qstep")"
+        cp "$fixture" "$dir/$qstep"
+        git -C "$dir" init -q
+        case $side in
+            lineage) patchfile=$b/launcher/screen-choice.patch ;;
+            pc)      patchfile=$b/launcher-fork/screen-choice.patch ;;
+        esac
+        git -C "$dir" apply --include="$qstep" "$patchfile" \
+            || die "the $side launcher does not take $patchfile"
+        grep -Fq "                TOP_SCREEN, BOTTOM_SCREEN," "$dir/$qstep" \
+            || die "the screen-choice entries are not in the $side shortcut list"
+    done
+    # The PC patch must keep the Linux jump list of the fork behind our entries.
+    forkfile=$tmp/launch-pc/packages/apps/Launcher3/$qstep
+    first=$(grep -n 'TOP_SCREEN, BOTTOM_SCREEN,' "$forkfile" | head -1 | cut -d: -f1)
+    jump=$(grep -n 'shortcuts.addAll(0, LinuxApps' "$forkfile" | head -1 | cut -d: -f1)
+    [ -n "$jump" ] && [ "$first" -lt "$jump" ] \
+        || die 'the PC launcher Linux jump list is broken by the patch'
+)
+
+# The routing of patch_launcher: the launcher with the fork marker takes the fork copy,
+# the stock launcher never sees it, and a stale fork copy stops the build like the others.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    repo=$tmp/routrepo
+    for variant in stock pc; do
+        tree=$tmp/route-$variant
+        rm -rf "$repo" "$tree"
+        mkdir -p "$tree/packages/apps/Launcher3/src/com/android/launcher3/model" \
+            "$repo/overlay/branding/launcher" "$repo/overlay/branding/launcher-fork"
+        launcher=$tree/packages/apps/Launcher3
+        printf 'tap\n' > "$launcher/menu"
+        if [ "$variant" = pc ]; then
+            printf 'module\n' > "$launcher/src/com/android/launcher3/model/LinuxApps.kt"
+        fi
+        git -C "$launcher" init -q
+        git -C "$launcher" add .
+        git -C "$launcher" -c user.name=t -c user.email=t@localhost commit -qm upstream
+        printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-tap\n+stock\n' > "$repo/overlay/branding/launcher/screen-choice.patch"
+        printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-tap\n+fork\n' > "$repo/overlay/branding/launcher-fork/screen-choice.patch"
+        patch_launcher "$repo" "$tree"
+        exp=stock
+        [ "$variant" = pc ] && exp=fork
+        [ "$(cat "$launcher/menu")" = "$exp" ] \
+            || die "patch_launcher routed the $variant launcher to: $(cat "$launcher/menu")"
+        restore_launcher "$tree"
+        [ -z "$(git -C "$launcher" status --porcelain)" ] || die 'restore_launcher left changes behind'
+    done
+    # A stale fork copy stops the PC launcher build too.
+    stale=$tmp/routstale
+    stree=$tmp/route-stale
+    rm -rf "$stale" "$stree"
+        mkdir -p "$stree/packages/apps/Launcher3/src/com/android/launcher3/model" \
+            "$stale/overlay/branding/launcher" "$stale/overlay/branding/launcher-fork"
+    launcher=$stree/packages/apps/Launcher3
+    printf 'tap\n' > "$launcher/menu"
+    printf 'module\n' > "$launcher/src/com/android/launcher3/model/LinuxApps.kt"
+    git -C "$launcher" init -q
+    git -C "$launcher" add .
+    git -C "$launcher" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-tap\n+stock\n' > "$stale/overlay/branding/launcher/screen-choice.patch"
+    printf -- '--- a/menu\n+++ b/menu\n@@ -1 +1 @@\n-gone\n+fork\n' > "$stale/overlay/branding/launcher-fork/screen-choice.patch"
+    if (patch_launcher "$stale" "$stree") 2>/dev/null; then
+        die 'a stale launcher fork patch was accepted'
+    fi
+)
 # fallback, on a git checkout, repeatable, undone before a sync, loud when stale.
 (
     # shellcheck source=scripts/lib.sh
