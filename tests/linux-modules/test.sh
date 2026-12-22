@@ -288,6 +288,12 @@ undo=$(sed -n '/name: Undo the launcher patches of the previous build/,/name: Pr
 hasv "$undo" 'restore_launcher' 'the launcher restore step'
 hasv "$undo" 'ASTRALOID_HOME' 'the tree of the runner home'
 
+# The final verify restores the module patches too: the Astraloid launcher patches that the engine
+# applied after the integration are undone just before it (ROM run 51079133014).
+beforeverify=$(sed -n '/name: Undo the launcher patches before the integration verify/,/name: Verify the Linux Android integration/p' "$wf")
+hasv "$beforeverify" 'restore_launcher' 'the launcher restore before the verify'
+hasv "$beforeverify" 'ASTRALOID_HOME' 'the tree of the runner home before the verify'
+
 syncenv=$(sed -n '/name: Sync, build and package/,/run: .\/astraloid all/p' "$wf")
 hasv "$syncenv" 'CONTAINER_ENGINE:' 'the engine wiring'
 hasv "$syncenv" 'scripts/module-engine.sh' 'the wrapper path'
