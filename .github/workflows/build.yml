@@ -203,6 +203,16 @@ jobs:
           tag=$(sed -n 's/^TAG=//p' "$plan")
           [ -n "$tag" ] || { echo "::error::no release tag for this commit"; exit 1; }
           echo "ASTRALOID_RELEASE_VERSION=$tag" >> "$GITHUB_ENV"
+      - name: Undo the launcher patches of the previous build
+        # The runner tree persists. A build that failed after patch_launcher leaves those patches
+        # in packages/apps/Launcher3, and the module restore of the next action step refuses a
+        # project with changes it does not own. restore_launcher is the same undo the sync does.
+        # No condition: restore_launcher does nothing when the tree has no launcher checkout, and the
+        # sync of ./astraloid undoes the same patches anyway.
+        run: |
+          # shellcheck source=scripts/lib.sh
+          source scripts/lib.sh
+          restore_launcher "$ASTRALOID_HOME/tree"
       - name: Prepare the Linux Android modules
         # L31: the action runs in manifest-only mode before the sync, so the local
         # manifest of each module lands in the tree and the ordinary repo sync of
