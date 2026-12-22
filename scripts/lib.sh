@@ -132,12 +132,13 @@ restore_launcher() { # <tree>
 # The launcher has no hook to add a menu entry or to hide a component from outside, so its
 # sources are patched. Every patch of overlay/branding/launcher is applied in sorted order; one
 # that no longer applies stops the build rather than ship a launcher without the change.
-patch_launcher() { # <repository> <tree>
+# apply_launcher_patches only applies: a linux_modules build puts the module patches on the same
+# project first, and an undo here would take them off (scripts/module-engine.sh).
+apply_launcher_patches() { # <repository> <tree>
     local tree=$2 launcher=$2/packages/apps/Launcher3 patches=$1/overlay/branding/launcher patch
     [ -e "$launcher/.git" ] || die "packages/apps/Launcher3 is missing from $tree: the sync did not complete"
     set -- "$patches"/*.patch
     [ -e "$1" ] || die "no launcher patch in $patches"
-    restore_launcher "$tree"
     for patch in "$@"; do
         # The two launchers the build can sync (the LineageOS one and the PC Launcher3 of
         # the linux module, marker src/com/android/launcher3/model/LinuxApps.kt) may
@@ -153,6 +154,11 @@ patch_launcher() { # <repository> <tree>
                 || die "the launcher patch $patch no longer applies: regenerate it from the synced tree"
         fi
     done
+}
+
+patch_launcher() { # <repository> <tree>
+    restore_launcher "$2"
+    apply_launcher_patches "$1" "$2"
 }
 
 # Undo the Settings patch, for the same reason as restore_recovery.

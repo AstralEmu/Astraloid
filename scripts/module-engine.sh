@@ -63,6 +63,15 @@ image=${args[inner - 1]:-}
 rc=0
 "$base" "$@" || rc=$?
 if [ "$rc" -ne 0 ]; then exit "$rc"; fi
-exec "$base" run "${args[@]:1:inner - 2}" -v "$stack:/stack:ro" "$image" \
+# The prepare run applied the Astraloid launcher patches. The module restore refuses a project
+# with changes it does not own (ROM run 51012983864: "changes remain after the restore"), and
+# the Astraloid patches must sit on the module's own launcher, so the order is: undo them, run
+# the module integration, apply them again on top.
+opts=("${args[@]:1:inner - 2}")
+"$base" run "${opts[@]}" "$image" \
+    bash -c 'source /astraloid/scripts/lib.sh && restore_launcher /tree'
+"$base" run "${opts[@]}" -v "$stack:/stack:ro" "$image" \
     python3 /stack/tools/use_linux_android.py --tree /tree --stack /stack \
     --engine host --no-sync --no-verify --modules "$modules"
+exec "$base" run "${opts[@]}" "$image" \
+    bash -c 'source /astraloid/scripts/lib.sh && apply_launcher_patches /astraloid /tree'
