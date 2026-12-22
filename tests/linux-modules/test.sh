@@ -265,6 +265,13 @@ hasv "$action" "verify: 'false'" 'the verify runs as a post-build step'
 check "pinned action uses" "$(grep -Fc 'linux-android@' "$wf")" 1 \
     || die 'only the one guarded step may call the pinned action'
 
+# The runner tree persists: a failed build leaves the launcher patches of the previous run applied,
+# and the module restore of the action refuses a project with changes it does not own (ROM run
+# 51008894267: "changes remain after the restore"). The Astraloid patches are undone first.
+undo=$(sed -n '/name: Undo the launcher patches of the previous build/,/name: Prepare the Linux Android modules/p' "$wf")
+hasv "$undo" 'restore_launcher' 'the launcher restore step'
+hasv "$undo" 'ASTRALOID_HOME' 'the tree of the runner home'
+
 syncenv=$(sed -n '/name: Sync, build and package/,/run: .\/astraloid all/p' "$wf")
 hasv "$syncenv" 'CONTAINER_ENGINE:' 'the engine wiring'
 hasv "$syncenv" 'scripts/module-engine.sh' 'the wrapper path'
