@@ -107,17 +107,33 @@ same "$tmp/want2" "$(argfile "$args" 2)"
 mkdir -p "$tmp/stack/tools"
 reset
 env LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/stack" "$wrapper" "${prepare_argv[@]}"
-check "injected runs" "$(runs)" 2
+# Four runs: the prepare run, the undo of the Astraloid launcher patches, the module integration
+# (restore refuses a project with changes it does not own: ROM run 51012983864), then the
+# Astraloid launcher patches on top of the module ones.
+check "injected runs" "$(runs)" 4
 write_argv "$tmp/want3" "${prepare_argv[@]}"
 same "$tmp/want3" "$(argfile "$args" 1)"
 expected_injection "$tmp/stack" linux "${prepare_argv[@]}" > "$tmp/expected"
-same "$tmp/expected" "$(argfile "$args" 2)"
+same "$tmp/expected" "$(argfile "$args" 3)"
+expected_script() { # <script> <prepare argv...> -> stdout
+    local script=$1 len
+    shift
+    local -a src=("$@")
+    len=${#src[@]}
+    printf '%s\n' "${src[0]}"
+    printf '%s\n' "${src[@]:1:$(( len - 5 ))}"
+    printf '%s\n' "${src[$(( len - 4 ))]}" bash -c "$script"
+}
+expected_script 'source /astraloid/scripts/lib.sh && restore_launcher /tree' "${prepare_argv[@]}" > "$tmp/expected-undo"
+same "$tmp/expected-undo" "$(argfile "$args" 2)"
+expected_script 'source /astraloid/scripts/lib.sh && apply_launcher_patches /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-apply"
+same "$tmp/expected-apply" "$(argfile "$args" 4)"
 
 # Two modules travel as one --modules value.
 reset
 env LINUX_ANDROID_MODULES='linux filesystems' LINUX_ANDROID_STACK="$tmp/stack" "$wrapper" "${prepare_argv[@]}"
 expected_injection "$tmp/stack" 'linux filesystems' "${prepare_argv[@]}" > "$tmp/expected"
-same "$tmp/expected" "$(argfile "$args" 2)"
+same "$tmp/expected" "$(argfile "$args" 3)"
 
 # A failed prepare run stops the build and never starts the integration.
 reset
@@ -128,10 +144,10 @@ check "prepare failure runs" "$(runs)" 1
 
 # A failed integration propagates its code after the prepare run.
 reset
-read_rc env BASE_FAIL_AT=2 BASE_FAIL=9 LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/stack" \
+read_rc env BASE_FAIL_AT=3 BASE_FAIL=9 LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/stack" \
     "$wrapper" "${prepare_argv[@]}"
 check "integration failure code" "$rc" 9
-check "integration failure runs" "$(runs)" 2
+check "integration failure runs" "$(runs)" 3
 
 # Without modules: one run, byte-today.
 reset
@@ -198,19 +214,19 @@ e2e() { # <module value, empty for off> <expected engine calls>
     local prep inj comp name_prep name_inj
     if [ -n "$modules" ]; then
         prep=$(argfile "$e2e_args" 4)
-        inj=$(argfile "$e2e_args" 5)
-        comp=$(argfile "$e2e_args" 6)
+        inj=$(argfile "$e2e_args" 6)
+        comp=$(argfile "$e2e_args" 8)
         grep -Fqx -- prepare "$prep" || die "entry 4 is not the prepare phase"
         lacks "$prep" 'use_linux_android.py' 'entry 4 passthrough'
         lacks "$prep" ':/stack:ro' 'entry 4 passthrough stack mount'
         grep -Fq -- use_linux_android.py "$inj" \
-            || die "entry 5 is not the integration run (lines $(wc -l < "$inj")): $(tail -4 "$inj" | tr '\n' '~')"
-        grep -Fq -- ':/stack:ro' "$inj" || die 'entry 5 does not mount the module stack'
-        grep -Fqx -- --no-sync "$inj" || die 'entry 5 does not skip the sync'
+            || die "entry 6 is not the integration run (lines $(wc -l < "$inj")): $(tail -4 "$inj" | tr '\n' '~')"
+        grep -Fq -- ':/stack:ro' "$inj" || die 'entry 6 does not mount the module stack'
+        grep -Fqx -- --no-sync "$inj" || die 'entry 6 does not skip the sync'
         grep -Fqx -- --no-verify "$inj" \
-            || die 'entry 5 must not run the verify beside the shared source tree'
-        grep -Fqx -- --modules "$inj" || die 'entry 5 does not name the module option'
-        grep -Fqx -- "$modules" "$inj" || die 'entry 5 does not name the module value'
+            || die 'entry 6 must not run the verify beside the shared source tree'
+        grep -Fqx -- --modules "$inj" || die 'entry 6 does not name the module option'
+        grep -Fqx -- "$modules" "$inj" || die 'entry 6 does not name the module value'
         lacks "$inj" 'vendor/lineage-priv/keys' 'the integration run carries the signing keys'
         lacks "$inj" ':/ccache' 'the integration run carries a writable ccache'
         name_prep=$(awk 'prev == "--name" { print; exit } { prev = $0 }' "$prep")
@@ -228,8 +244,8 @@ e2e() { # <module value, empty for off> <expected engine calls>
         || die 'the compile run lost the signing keys'
     grep -Fq -- ':/ccache' "$comp" || die 'the compile run lost the ccache'
 }
-e2e linux 6
-e2e 'linux filesystems' 6
+e2e linux 8
+e2e 'linux filesystems' 8
 e2e '' 5
 
 # The workflow: both trigger maps, the guarded action step, the two verify steps.
