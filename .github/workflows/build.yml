@@ -269,6 +269,15 @@ jobs:
               [ -f "$ASTRALOID_HOME/tree/.repo/local_manifests/$module.xml" ] \
                   || { echo "::error::no local manifest for module $module in $ASTRALOID_HOME/tree"; exit 1; }
           done
+      - name: Undo the launcher patches before the integration verify
+        # The build is finished. The final verify below restores the module patches, and that
+        # restore refuses a project with changes it does not own: the Astraloid launcher patches
+        # applied after the module integration (scripts/module-engine.sh) are undone first (ROM run
+        # 51079133014: built, then "changes remain after the restore"). No condition, as above.
+        run: |
+          # shellcheck source=scripts/lib.sh
+          source scripts/lib.sh
+          restore_launcher "$ASTRALOID_HOME/tree"
       - name: Verify the Linux Android integration
         # The apply inside the prepare container ran with --no-verify: the final
         # verify of the applied module runs here, before the outputs are collected.
