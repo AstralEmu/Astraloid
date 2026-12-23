@@ -274,10 +274,15 @@ jobs:
         # restore refuses a project with changes it does not own: the Astraloid launcher patches
         # applied after the module integration (scripts/module-engine.sh) are undone first (ROM run
         # 51079133014: built, then "changes remain after the restore"). No condition, as above.
+        # frameworks/base is patched by both sides: the verify refuses a change that no patch of the
+        # module makes (ROM run 51253338446: built, then "carries a change that no patch of this
+        # repository makes" for the Astraloid framework patches), so those are undone too. Only the
+        # files of the Astraloid patches are restored: the module's framework patch stays.
         run: |
           # shellcheck source=scripts/lib.sh
           source scripts/lib.sh
           restore_launcher "$ASTRALOID_HOME/tree"
+          restore_framework "$PWD" "$ASTRALOID_HOME/tree"
       - name: Verify the Linux Android integration
         # The apply inside the prepare container ran with --no-verify: the final
         # verify of the applied module runs here, before the outputs are collected.
