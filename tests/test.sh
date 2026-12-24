@@ -328,14 +328,17 @@ for job in release pages; do
     esac
 done
 
-# Auto-merge (owner order): tk opens the pull request, the next step merges it.
+# Auto-merge (owner order 2026-12-24): no pull request at all -- a pull request
+# authored by github-actions[bot] leaves its pull_request runs waiting for an
+# approval click. The tested sha merges into flow through the merges API inside
+# the vendored tk, and tk deletes the merged branch (a token merge starts no cleanup run).
 tk_workflow=$root/.github/workflows/tk.yml
 grep -q 'TK_AUTO_MERGE' "$tk_workflow" || die "the auto-merge job lost its switch"
-grep -q 'open&head=' "$tk_workflow" || die "auto-merge does not look up the pull request of the branch"
-grep -q 'merge_method' "$tk_workflow" || die "auto-merge does not call the merge API"
-grep -q 'no open pull request for' "$tk_workflow" || die "a missing pull request would pass silently"
-grep -q 'merge of #' "$tk_workflow" || die "a refused merge would pass silently"
-grep -q 'git/refs/heads/' "$tk_workflow" || die "the merged branch is never deleted (token pushes start no cleanup run)"
+grep -q 'no pull request' "$tk_workflow" || die "auto-merge still opens a pull request"
+! grep -qF 'pull-requests: write' "$tk_workflow" || die "the merge job still holds pull-requests:write"
+grep -q '"/merges"' "$root/.tk/bin/tk" || die "the vendored tk does not merge through the merges API"
+grep -q 'commit_message' "$root/.tk/bin/tk" || die "the merge commit does not cite the branch and ticket"
+grep -q 'git/refs/heads/' "$root/.tk/bin/tk" || die "the vendored tk never deletes the merged branch"
 
 # No checkout may leave the token in .git/config, where the tests of a branch could read it
 # (tk-24b128); cleanup.yml authenticates its deletions with an environment header instead.
