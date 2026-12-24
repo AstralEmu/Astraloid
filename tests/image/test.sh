@@ -52,6 +52,10 @@ mkdir -p "$built/system_ext/etc" "$built/product/media" "$built/product/etc"
 cp "$fixture/overlay/widget/configs/widget.conf" "$built/system_ext/etc/widget.conf"
 cp "$fixture/overlay/branding/bootanimation.zip" "$built/product/media/bootanimation.zip"
 printf 'ro.astraloid.version=test\n' > "$built/product/etc/build.prop"
+# The launcher the image carries: the regular Launcher3QuickStep (the Go variants
+# crash loop, see the launcher cases below).
+mkdir -p "$built/system_ext/priv-app/Launcher3QuickStep"
+printf 'apk\n' > "$built/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk"
 mkdir -p "$fixture/overlay/branding/recovery/res-xxhdpi" "$built/recovery/root/res/images"
 printf 'logo\n' > "$fixture/overlay/branding/recovery/res-xxhdpi/logo_image.png"
 cp "$fixture/overlay/branding/recovery/res-xxhdpi/logo_image.png" "$built/recovery/root/res/images/logo_image.png"
@@ -136,6 +140,26 @@ expect_failure "overlay not applied" "ro.astraloid.version is missing" "$check" 
 mv "$tmp/build.prop" "$built/product/etc/build.prop"
 
 expect_failure "no product output" "no such product output directory" "$check" "$tmp/absent" "$fixture"
+
+# Launcher: the Linux module stack once installed every Soong app the Launcher3 fork
+# declares (ROM run 51079133014); both Go APKs carry overrides: [Launcher3QuickStep], so
+# the Go launcher took its place on the image and HOME crash looped: the Go
+# device_profiles.xml holds only the 4x4 "Go Device" grid while the launcher rewrites
+# pref_fixed_landscape_mode from the LineageOS overlay default (tk-56d5fd, console
+# 156ea02). No Go APK may reach system_ext/priv-app of an image again.
+mkdir -p "$built/system_ext/priv-app/Launcher3QuickStepGo"
+printf 'apk\n' > "$built/system_ext/priv-app/Launcher3QuickStepGo/Launcher3QuickStepGo.apk"
+expect_failure "go quickstep installed" "the Go launcher replaced the regular Launcher3QuickStep" \
+    "$check" "$built" "$fixture"
+rm -rf "$built/system_ext/priv-app/Launcher3QuickStepGo"
+mkdir -p "$built/system_ext/priv-app/Launcher3Go"
+printf 'apk\n' > "$built/system_ext/priv-app/Launcher3Go/Launcher3Go.apk"
+expect_failure "launcher3 go installed" "the Go launcher replaced the regular Launcher3QuickStep" \
+    "$check" "$built" "$fixture"
+rm -rf "$built/system_ext/priv-app/Launcher3Go"
+mv "$built/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk" "$tmp/kept.launcher"
+expect_failure "regular launcher missing" "the image has no regular launcher" "$check" "$built" "$fixture"
+mv "$tmp/kept.launcher" "$built/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk"
 
 # The module list comes from the overlay, not from a list in the script.
 cat > "$fixture/overlay/widget/Android.bp" <<'BP'

@@ -2,8 +2,11 @@
 # SPDX-License-Identifier: MPL-2.0
 # Verify a built product tree against the overlay (L26): every file an overlay
 # module installs, as derived from its Android.bp by scripts/module-info.py, must
-# be present at the derived path, and the branded boot animation must have
-# replaced the upstream one. Nothing here names a module or a path by hand.
+# be present at the derived path, the branded boot animation must have replaced
+# the upstream one, and the launcher of the image must be the regular
+# Launcher3QuickStep, never a Go variant (tk-56d5fd). Nothing derived from an
+# overlay module is named by hand; the launcher paths are the only exception, and
+# they are named with the comment that justifies them.
 # Usage: check-product.sh <product-out-dir> [repository]
 set -euo pipefail
 repo_dir=$(cd "${2:-$(dirname "${BASH_SOURCE[0]}")/..}" && pwd)
@@ -125,6 +128,24 @@ for built_picture in "$images"/*.png; do
     branded=$((branded + 1))
 done
 (( branded > 0 )) || die "the build installed no Astraloid recovery picture"
+
+# Launcher: the image carries the regular Launcher3QuickStep and never a Go variant of it.
+# The Linux module stack once installed every Soong app the Launcher3 fork declares, and both
+# Go APKs declare overrides: [Launcher3QuickStep] (Android.bp of packages/apps/Launcher3), so
+# the Go launcher took the place of the regular one and became HOME. Its device_profiles.xml
+# holds only the 4x4 "Go Device" grid while the launcher rewrites pref_fixed_landscape_mode
+# from the LineageOS overlay default config_defaultFixedLandscape, so every grid is dropped by
+# the fixed-landscape filter and HOME crash loops ("No display option with canBeDefault=true";
+# ROM 7ac11c4 = run 51079133014, console 156ea02, tk-56d5fd). The module contract excludes both
+# Go Soong modules from the product now (lineage-linux L47); a build that lost that exclusion
+# fails here. These are the only install paths of the check that no overlay module derives: the
+# launcher ships from packages/apps/Launcher3.
+for go_launcher in Launcher3Go Launcher3QuickStepGo; do
+    [ ! -e "$out/system_ext/priv-app/$go_launcher/$go_launcher.apk" ] \
+        || die "$go_launcher.apk is installed: the Go launcher replaced the regular Launcher3QuickStep and crash loops (tk-56d5fd)"
+done
+[ -e "$out/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk" ] \
+    || die "system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk is missing: the image has no regular launcher"
 
 aapt2=${AAPT2:-$out/../../../host/linux-x86/bin/aapt2}
 [ -x "$aapt2" ] || die "aapt2 not found at $aapt2: set AAPT2"
