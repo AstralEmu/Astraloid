@@ -175,12 +175,12 @@ done
     # shellcheck source=scripts/lib.sh
     source "$root/scripts/lib.sh"
     has "$root/scripts/in-container.sh" 'open_apps_after_setup /astraloid /tree' 'in-container.sh'
-    has "$root/overlay/apps/setupwizard.patch" '+        openAppList(context)' 'wizard patch'
+    has "$root/overlay/apps-ast/setupwizard.patch" '+        openAppList(context)' 'wizard patch'
     wizard=$tmp/open/packages/apps/SetupWizard
-    mkdir -p "$wizard" "$tmp/openrepo/overlay/apps"
+    mkdir -p "$wizard" "$tmp/openrepo/overlay/apps-ast"
     printf 'finish\n' > "$wizard/utils.kt"
     git -C "$wizard" init -q
-    printf -- '--- a/utils.kt\n+++ b/utils.kt\n@@ -1 +1 @@\n-finish\n+open\n' > "$tmp/openrepo/overlay/apps/setupwizard.patch"
+    printf -- '--- a/utils.kt\n+++ b/utils.kt\n@@ -1 +1 @@\n-finish\n+open\n' > "$tmp/openrepo/overlay/apps-ast/setupwizard.patch"
     open_apps_after_setup "$tmp/openrepo" "$tmp/open"
     [ "$(cat "$wizard/utils.kt")" = open ] || die 'the app list wizard patch was not applied'
     if (open_apps_after_setup "$tmp/openrepo" "$tmp/open") 2>/dev/null; then die 'a stale app list patch was accepted'; fi

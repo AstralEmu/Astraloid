@@ -1,42 +1,28 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Pixel shift (L16): the walk on the host JVM, then the packaging contract.
+# Pixel shift (L16) is a lineage-linux extension module since tk-fdb604: the ROM
+# installs it through the shared linux-android action with the other baseline
+# modules (build.yml, linux_modules; see tests/linux-modules/test.sh). This check
+# refuses the hard-coded copy and its inherit line in the overlay.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
-mkdir -p "$TMPDIR"
-export TMPDIR
-work=$(mktemp -d "$TMPDIR/pixel-shift-test.XXXXXX")
-trap 'rm -rf "$work"' EXIT
 
 die() { echo "FAIL: $*" >&2; exit 1; }
 has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
 
-d=$root/overlay/pixel-shift
-src=$d/src/org/astraloid/server/pixelshift
-command -v javac >/dev/null || die "a JDK (javac) is required for the pixel shift tests"
-javac -d "$work" "$src/PixelShiftPath.java" "$src/PixelShiftSchedule.java" \
-    "$root/tests/pixel-shift/PathTest.java" "$root/tests/pixel-shift/ScheduleTest.java"
-java -cp "$work" org.astraloid.server.pixelshift.PathTest
-java -cp "$work" org.astraloid.server.pixelshift.ScheduleTest
-
+[ ! -e "$root/overlay/pixel-shift" ] \
+    || die "overlay/pixel-shift hard-codes the pixel-shift module: the ROM takes it from lineage-linux"
 # shellcheck disable=SC2016
-has "$root/overlay/product.mk" '$(call inherit-product, vendor/extra/pixel-shift/product.mk)' 'product wiring'
-has "$d/product.mk" 'PRODUCT_SYSTEM_SERVER_JARS_EXTRA += system_ext:astraloid-pixelshift-service' 'system_server classpath'
-has "$d/Android.bp" 'installable: true' 'Android.bp'
-has "$d/AndroidManifest.xml" 'android:isStatic="true"' 'overlay manifest'
-class=$(sed -n 's:.*<item>\(.*\)</item>.*:\1:p' "$d/res/values/config.xml")
-[ -f "$d/src/${class//.//}.java" ] || die "the registered class '$class' has no source"
-# Every enumerated display, never an id.
-if grep -En 'DEFAULT_DISPLAY|setDisplayOffsets\([0-9]' "$src/PixelShiftService.java"; then
-    die "no display id may be written in the service"
+if grep -F -- 'vendor/extra/pixel-shift/product.mk' "$root/overlay/product.mk"; then
+    die "overlay/product.mk must not inherit the pixel-shift copy: the module integration wires it"
 fi
-has "$src/PixelShiftService.java" 'apply(0, 0)' 'reset on stop'
-
-records=$(python3 "$root/scripts/module-info.py" "$root" astraloid-pixelshift-service)
-for want in /system_ext/framework/astraloid-pixelshift-service.jar \
-    /system_ext/overlay/AstraloidPixelShiftOverlay.apk; do
-    grep -Fq -- "$want" <<< "$records" || die "module-info: missing $want"
-done
+wf=$root/.github/workflows/build.yml
+has "$wf" 'apps defaults pixel-shift' 'build.yml (the baseline module list names pixel-shift)'
+grep -Fq -- 'uses: AstralEmu/lineage-linux/.github/actions/linux-android' "$wf" \
+    || die 'the baseline modules are not installed through the shared linux-android action'
+if grep -F 'AstralEmu/lineage-linux/.github/actions/linux-android@flow' "$wf"; then
+    die 'the action is pinned to a full lineage-linux sha, never to a moving ref'
+fi
 
 echo "pixel shift tests passed"
+

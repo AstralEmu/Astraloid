@@ -45,7 +45,7 @@ if grep -Eq 'permissive|capability|[[:space:]]sysfs:' "$te"; then
     die "the governor domain must have no capability and no generic sysfs access"
 fi
 has "$root/overlay/sepolicy/vendor/file_contexts" 'astraloid_perfd_exec' 'file_contexts'
-# Swappiness belongs to overlay/defaults (L20): no second writer.
-if grep -rn 'swappiness' "$d"; then die "swappiness is already set by overlay/defaults"; fi
+# Swappiness belongs to the defaults module (tk-fdb604): no second writer.
+if grep -rn 'swappiness' "$d"; then die "swappiness is already set by the defaults module"; fi
 
 echo "performance tests passed"

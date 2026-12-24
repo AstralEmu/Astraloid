@@ -1,31 +1,40 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Contract tests for the system defaults (L20): swappiness through a vendor
-# init service, screensaver defaults through a static RRO, and the documented
-# reason for every old default that is not reproduced. A public ROM forces no
-# country and no locale.
+# Contract tests for the framework defaults (L20, tk-fdb604): the first-boot
+# settings keys and the swappiness service are the lineage-linux defaults module
+# (installed by the ROM build, tests/linux-modules/test.sh); what stays in the
+# overlay is the framework RRO that seeds the settings database and the palette.
+# A public ROM forces no country and no locale.
 # Run from tests/test.sh or directly.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-d=$root/overlay/defaults
+d=$root/overlay/defaults-rro
 doc=$root/docs/defaults.md
+wf=$root/.github/workflows/build.yml
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
 lacks() { ! grep -Fq -- "$2" "$1" || die "$3: unexpected '$2' in $1"; }
 
-[ -d "$d" ] || die "overlay/defaults is missing"
+[ -d "$d" ] || die "overlay/defaults-rro is missing"
 [ -f "$doc" ] || die "docs/defaults.md is missing"
 
-# Product fragment: package and the two vendor files, with the inherit line.
+# The swappiness init pair and the settings script are the module's now.
+[ ! -e "$root/overlay/defaults" ] \
+    || die "overlay/defaults hard-codes the defaults module: the ROM takes it from lineage-linux"
+lacks "$d/Android.bp" 'sh_binary' 'overlay/defaults-rro/Android.bp (the settings script is the module only)'
+
+# Product fragment: only the RRO, inherited from overlay/product.mk.
 mk=$d/product.mk
 has "$mk" 'PRODUCT_PACKAGES += AstraloidDefaultsOverlay' 'product fragment'
-has "$mk" 'vendor/extra/defaults/product.mk' 'product fragment'
-# The make variable is literal in the fragment, not a shell expansion.
 # shellcheck disable=SC2016
-has "$mk" 'vendor/extra/defaults/init/astraloid-defaults.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/astraloid-defaults.rc' 'product fragment'
-# shellcheck disable=SC2016
-has "$mk" 'vendor/extra/defaults/init/astraloid-defaults.sh:$(TARGET_COPY_OUT_VENDOR)/bin/astraloid-defaults.sh' 'product fragment'
+has "$root/overlay/product.mk" '\$(call inherit-product-if-exists, vendor/extra/defaults-rro/product.mk)' 'product wiring'
+if grep -F -- 'vendor/extra/defaults/product.mk' "$root/overlay/product.mk"; then
+    die "overlay/product.mk must not inherit the defaults copy: the module integration wires it"
+fi
+
+# The module list of the ROM build carries the baseline.
+has "$wf" 'apps defaults pixel-shift' 'build.yml (the baseline module list names defaults)'
 
 # Soong: static vendor RRO, no system_ext app and no signing certificate.
 bp=$d/Android.bp
@@ -34,22 +43,6 @@ has "$bp" 'name: "AstraloidDefaultsOverlay"' 'Android.bp'
 has "$bp" 'vendor: true' 'Android.bp'
 lacks "$bp" 'system_ext_specific' 'Android.bp'
 lacks "$bp" 'certificate:' 'Android.bp'
-
-# Init: service after the vendor post-boot oneshot, same shell form.
-rc=$d/init/astraloid-defaults.rc
-has "$rc" 'service astraloid-swappiness /vendor/bin/sh /vendor/bin/astraloid-defaults.sh' 'init rc'
-has "$rc" 'user root' 'init rc'
-has "$rc" 'disabled' 'init rc'
-has "$rc" 'oneshot' 'init rc'
-has "$rc" 'on property:init.svc.kernel-post-boot=stopped' 'init rc'
-has "$rc" 'start astraloid-swappiness' 'init rc'
-lacks "$rc" 'on property:sys.boot_completed' 'init rc'
-
-# Helper: only the documented sysctl, guarded by writability.
-sh=$d/init/astraloid-defaults.sh
-has "$sh" '[ -w /proc/sys/vm/swappiness ]' 'swappiness helper'
-has "$sh" 'echo 0 > /proc/sys/vm/swappiness' 'swappiness helper'
-lacks "$sh" 'echo 100' 'swappiness helper'
 
 # The overlay forces no country, no locale and no user preference.
 if grep -REn -I \
@@ -60,7 +53,7 @@ if grep -REn -I \
     -e '/data/adb' \
     -e '/home/' \
     -e '/tmp/' "$d" >/dev/null; then
-    die "overlay/defaults forces a country, locale or user preference"
+    die "overlay/defaults-rro forces a country, locale or user preference"
 fi
 
 # One resource file only: no leftover stock-only keys.
@@ -113,11 +106,16 @@ services = [s for s in dream.iter('service') if s.get(A + 'name') == '.ThorDream
 assert len(services) == 1, len(services)
 PY
 
-# Documentation: each mechanism, each dropped family and the wiring are written.
+# Documentation: the RRO stays here, the settings keys and the swappiness come
+# from the module, and the dropped families keep their reasons.
 for want in \
+    'defaults-rro' \
+    'AstraloidDefaultsOverlay' \
+    'theming_defaults' \
+    'lineage-linux' \
+    'defaults-settings' \
     'swappiness' \
     'config_dreamsDefaultComponent' \
-    'init.svc.kernel-post-boot=stopped' \
     'ro.boot.wificountrycode' \
     'show_ime_with_hard_keyboard' \
     'wifi_scan_throttle_enabled' \
@@ -130,3 +128,4 @@ lacks "$doc" '/home/' 'docs/defaults.md'
 lacks "$doc" '/tmp/' 'docs/defaults.md'
 
 echo "defaults tests passed"
+
