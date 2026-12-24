@@ -9,7 +9,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 apps=$root/overlay/apps-ast
 wf=$root/.github/workflows/build.yml
-TMPDIR=\${TMPDIR:-\$HOME/.cache/astraloid/tmp}
+TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
 mkdir -p "$TMPDIR"
 export TMPDIR
 tmp=$(mktemp -d "$TMPDIR/shizuku-test.XXXXXX")
@@ -57,27 +57,43 @@ if grep -Eq 'user root|user system' "$apps/astraloid-shizuku.rc"; then
 fi
 has "$apps/astraloid-shizuku.rc" 'user shell' 'astraloid-shizuku.rc'
 has "$apps/Android.bp" 'name: "astraloid-shizuku"' 'overlay/apps-ast/Android.bp'
+info() { python3 -I "$root/scripts/module-info.py" "$root" "$1"; }
+installs_of() { sed -n 's/^INSTALL\t[0-9]*\t//p' <<< "$(info "$1")"; }
 has "$apps/product.mk" 'astraloid-shizuku' 'overlay/apps-ast/product.mk'
 
 # The libraries are extracted from the APK the module ships. The extraction is a
-# build step of scripts/lib.sh; a fixture proves it, its refusals included.
-python3 -I - "$tmp" <<'PY'
-import hashlib
-import json
+# build step of scripts/lib.sh; a fixture proves it, its refusals included. The
+# module lock is the pin of this era, written by the same helper name.
+rewrite_shizuku_apk() { # <destination> <member>...
+    python3 -I - "$1" "${@:2}" <<'PY'
 import sys
 import zipfile
 
-tmp = sys.argv[1]
-with zipfile.ZipFile(tmp + "/Shizuku.apk", "w") as archive:
-    for lib in ("libadb.so", "librish.so", "libshizuku.so"):
-        archive.writestr("lib/arm64-v8a/" + lib, b"\x7fELF fixture " + lib.encode())
-with open(tmp + "/Shizuku.apk", "rb") as handle:
+out, *members = sys.argv[1:]
+names = members or ["lib/arm64-v8a/libadb.so", "lib/arm64-v8a/librish.so",
+                    "lib/arm64-v8a/libshizuku.so", "classes.dex"]
+with zipfile.ZipFile(out, "w") as archive:
+    for member in names:
+        archive.writestr(member, b"\x7fELF fixture " + member.rsplit("/", 1)[-1].encode())
+PY
+}
+pin_with_shizuku_sha() { # <lock> <apk>
+    python3 -I - "$1" "$2" <<'PY'
+import hashlib
+import json
+import sys
+
+out, apk = sys.argv[1:3]
+with open(apk, "rb") as handle:
     digest = hashlib.sha256(handle.read()).hexdigest()
 lock = {"apps": [{"declared": {"name": "moe.shizuku.privileged.api",
                               "package": "moe.shizuku.privileged.api"}, "sha256": digest}]}
-with open(tmp + "/lock.json", "w") as handle:
+with open(out, "w") as handle:
     json.dump(lock, handle)
 PY
+}
+rewrite_shizuku_apk "$tmp/Shizuku.apk"
+pin_with_shizuku_sha "$tmp/lock.json" "$tmp/Shizuku.apk"
 
 mkdir -p "$tmp/tree/vendor/extra/apps" "$tmp/tree/vendor/extra/apps-ast"
 cp "$tmp/Shizuku.apk" "$tmp/tree/vendor/extra/apps/moe.shizuku.privileged.api.apk"
@@ -86,19 +102,20 @@ cp "$tmp/lock.json" "$tmp/tree/vendor/extra/apps/apps.lock.json"
 source "$root/scripts/lib.sh"
 extract_shizuku_libs "$tmp/tree" arm64-v8a
 for lib in libadb.so librish.so libshizuku.so; do
-    cmp -s <(printf '\\x7fELF fixture %s' "$lib") "$tmp/tree/vendor/extra/apps-ast/shizuku-libs/$lib" \
+    cmp -s <(printf '\x7fELF fixture %s' "$lib") "$tmp/tree/vendor/extra/apps-ast/shizuku-libs/$lib" \
         || die "extract_shizuku_libs did not install $lib unchanged"
 done
-python3 -I - "$tmp" <<'PY'
+python3 -I - "$tmp/tree/vendor/extra/apps/apps.lock.json" <<'PY'
 import hashlib
 import json
 import sys
 
-tmp = sys.argv[1]
+# A digest that cannot be the APK's: the lock the module wrote and the APK it
+# downloaded must agree, and the extraction refuses anything else.
 lock = {"apps": [{"declared": {"name": "moe.shizuku.privileged.api",
-                              "package": "moe.shizuku.privileged.api"},
-                  "sha256": "0" * 64}]}
-with open(tmp + "/lock.json", "w") as handle:
+                               "package": "moe.shizuku.privileged.api"},
+                  "sha256": hashlib.sha256(b"not the Shizuku APK").hexdigest()}]}
+with open(sys.argv[1], "w") as handle:
     json.dump(lock, handle)
 PY
 expect_failure 'lib digest' 'not the SHA-256' extract_shizuku_libs "$tmp/tree" arm64-v8a
@@ -117,6 +134,11 @@ with open(tmp + "/lock.json", "w") as handle:
 PY
 rm "$tmp/tree/vendor/extra/apps/moe.shizuku.privileged.api.apk"
 expect_failure 'absent apk' 'the apps module did not download' extract_shizuku_libs "$tmp/tree" arm64-v8a
+
+# The init script installs where Soong derives it from its Android.bp.
+got=$(installs_of astraloid-shizuku | head -n 1)
+[ "$got" = /system/bin/astraloid-shizuku ] \
+    || die "the boot script installs at '$got'"
 
 # The committed MIT API license and notice stay redistributable artifacts.
 [ -f "$apps/Shizuku-API-LICENSE.txt" ] || die 'Shizuku-API-LICENSE.txt is missing'

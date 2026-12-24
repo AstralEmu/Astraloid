@@ -338,7 +338,10 @@ case $url in
         repo=${url#https://api.github.com/repos/}
         repo=${repo%%/contents/*}
         api_answer "$FIXTURE_DIR/contents-${repo//\//-}.json" ;;
-    *obtainium-emulation-pack-*.json)    *Obtainium-Emulation-Pack*LICENSE*)
+    *obtainium-emulation-pack-*.json.sha256)
+        bump download
+        cp "$FIXTURE_DIR/pack.sha256" "$out" ;;
+    *Obtainium-Emulation-Pack*LICENSE*)
         bump download
         cp "$FIXTURE_DIR/pack-license.txt" "$out" ;;
     *obtainium-emulation-pack-*.json)
@@ -535,7 +538,7 @@ expect_failure "download failure" "cannot download" \
 # The resolver refuses a download URL carrying a control character or a shell
 # metacharacter: the pin line is sourced unquoted by fetch-apps.sh, so no such
 # character may survive into the pin. The refused pin is never written.
-pack_url() { # <tail appended to the still-valid download URL>
+poison_url() { # <tail appended to the still-valid download URL>
     python3 - "$fixtures/release-RJNY-Obtainium-Emulation-Pack.json" "$pack_tag" "$pack_asset" "$pack_sha" "$1" <<'PY'
 import json
 import sys
@@ -547,10 +550,10 @@ json.dump({"tag_name": tagr, "assets": [
 ]}, open(out, "w", encoding="utf-8"))
 PY
 }
-pack_url $'\n;injected'
+poison_url $'\n;injected'
 expect_failure "URL with a control character" "must not have" run_resolver "$tmp/pin-url-nl"
 [ ! -e "$tmp/pin-url-nl" ] || die "the refused URL was written to the pin"
-pack_url ';injected'
+poison_url ';injected'
 expect_failure "URL with a shell metacharacter" "must not have" run_resolver "$tmp/pin-url-semi"
 [ ! -e "$tmp/pin-url-semi" ] || die "the refused URL was written to the pin"
 # A reused pin whose URL could become a command is refused before anything is downloaded.
@@ -629,7 +632,7 @@ grep -Fq '/product/' <<< "$records" || die "obtainium-emulation-pack is not inst
 # Boot script filling Obtainium's list, run against a fake storage.
 applist=$apps/applist
 has "$frag" 'astraloid-applist' "overlay/apps/product.mk"
-has "$frag" 'vendor/extra/apps/apps/*.json' "overlay/apps/product.mk"
+has "$frag" 'vendor/extra/apps-ast/apps/*.json' "overlay/apps-ast/product.mk"
 has "$apps/fetch-apps.sh" 'split-pack.py' "fetch-apps.sh"
 for want in 'user media_rw' 'group media_rw ext_data_rw package_info' 'capabilities CHOWN' \
     'on property:sys.boot_completed=1 && property:sys.user.0.ce_available=true'; do
@@ -654,7 +657,7 @@ fi
 if grep -q '^+  -mlstrustedsubject$' "$patch"; then
     die "the neverallow patch must not exempt the whole mlstrustedsubject class"
 fi
-has "$root/scripts/lib.sh" 'overlay/apps/sepolicy/domain-applist.patch' "scripts/lib.sh"
+has "$root/scripts/lib.sh" 'overlay/apps-ast/sepolicy/domain-applist.patch' "scripts/lib.sh"
 has "$root/scripts/lib.sh" 'clean -q -f -- private/astraloid_applist.te' \
     "scripts/lib.sh (the created policy file is removed)"
 has "$root/scripts/lib.sh" 'private/astraloid_obtainium_prefs.te' \

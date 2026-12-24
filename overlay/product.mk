@@ -14,8 +14,10 @@ $(call inherit-product, vendor/extra/input/product.mk)
 $(call inherit-product, vendor/extra/thor-dream/product.mk)
 $(call inherit-product, vendor/extra/thor-eq/product.mk)
 
-# Obtainium and its emulation pack, fetched by the build.
-$(call inherit-product, vendor/extra/apps/product.mk)
+# The preinstalled app pack: Obtainium and Shizuku are the lineage-linux apps
+# module (declared in .github/workflows/build.yml, linux_modules); the Astraloid
+# remainder around them is the apps-ast fragment.
+$(call inherit-product-if-exists, vendor/extra/apps-ast/product.mk)
 
 # Stick LEDs, fan and backlight helpers.
 $(call inherit-product, vendor/extra/hardware/product.mk)
@@ -23,14 +25,12 @@ $(call inherit-product, vendor/extra/hardware/product.mk)
 # Boot animation and logos.
 $(call inherit-product, vendor/extra/branding/product.mk)
 
-# Memory and screensaver defaults.
-$(call inherit-product, vendor/extra/defaults/product.mk)
+# The framework defaults RRO. The first-boot settings keys and the swappiness
+# service are the lineage-linux defaults module; the palette-seed RRO stays ours.
+$(call inherit-product-if-exists, vendor/extra/defaults-rro/product.mk)
 
 # CPU and GPU performance governor.
 $(call inherit-product, vendor/extra/performance/product.mk)
-
-# Pixel shift of the OLED panels.
-$(call inherit-product, vendor/extra/pixel-shift/product.mk)
 
 # First-boot defaults of the old module.
 $(call inherit-product, vendor/extra/module-parity/product.mk)

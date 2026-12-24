@@ -59,6 +59,13 @@ stack=$LINUX_ANDROID_STACK
 image=${args[inner - 1]:-}
 [ -n "$image" ] || die "cannot read the image of the prepare run: $*"
 
+# The apps declaration and the module options ride the integration run by env
+# name (tk-fdb604): the build step declares them and 'podman -e NAME' passes the
+# value through; unset, the module runs on its own defaults.
+env_args=()
+if [ -n "${LINUX_ANDROID_APPS:-}" ]; then env_args+=(-e LINUX_ANDROID_APPS); fi
+if [ -n "${LINUX_ANDROID_OPTIONS:-}" ]; then env_args+=(-e LINUX_ANDROID_OPTIONS); fi
+
 # The prepare run passes through byte-identical, then the integration follows.
 rc=0
 "$base" "$@" || rc=$?
@@ -70,7 +77,7 @@ if [ "$rc" -ne 0 ]; then exit "$rc"; fi
 opts=("${args[@]:1:inner - 2}")
 "$base" run "${opts[@]}" "$image" \
     bash -c 'source /astraloid/scripts/lib.sh && restore_launcher /tree'
-"$base" run "${opts[@]}" -v "$stack:/stack:ro" "$image" \
+"$base" run "${opts[@]}" "${env_args[@]}" -v "$stack:/stack:ro" "$image" \
     python3 /stack/tools/use_linux_android.py --tree /tree --stack /stack \
     --engine host --no-sync --no-verify --modules "$modules"
 exec "$base" run "${opts[@]}" "$image" \

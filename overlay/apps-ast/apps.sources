@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: MPL-2.0
-# Upstream release sources of the preinstalled apps, resolved at build time by
-# resolve-apps.sh. No version, tag, asset name or checksum is written here: the
-# resolver asks the GitHub releases API for the latest release, derives the
-# asset name, and verifies the digest the API publishes. ${tag} and ${abi} in
-# an asset pattern are replaced by the resolved release tag and by APPS_ABI
-# (the target's TARGET_CPU_ABI, set by scripts/in-container.sh).
+# Upstream release sources of the Obtainium list entries this overlay fills,
+# resolved at build time by resolve-apps.sh. Obtainium and Shizuku themselves
+# are the lineage-linux apps module (declared in .github/workflows/build.yml,
+# tests/linux-modules/test.sh): their APKs, licenses and permission grants are
+# not resolved or pinned here. No version, tag, asset name or checksum is
+# written here: the resolver asks the GitHub releases API for the latest
+# release, derives the asset name, and verifies the digest the API publishes.
+# ${tag} in an asset pattern is replaced by the resolved release tag.
 #
 # When a release publishes no digest for the selected asset, the resolver uses
 # an "<asset>.sha256" or "SHA256SUMS" asset of the same release; with neither it
 # stops instead of trusting the download.
-OBTAINIUM_REPO=ImranR98/Obtainium
-OBTAINIUM_ASSET_PATTERN='app-{abi}-release.apk'
-OBTAINIUM_LICENSE_PATH=LICENSE.txt
 PACK_REPO=RJNY/Obtainium-Emulation-Pack
 PACK_ASSET_PATTERN='obtainium-emulation-pack-{tag}.json'
 PACK_LICENSE_PATH=LICENSE
@@ -62,16 +61,3 @@ MICROG_COMPANION_CATEGORY=Utilities
 # would be reinstalled at every update check.
 MICROG_COMPANION_TRACK=release
 MICROG_COMPANION_ABOUT='Optional microG Companion. Do not install if Google apps were added by hand.'
-
-# Shizuku (thedjchi fork) is the ROM's privileged-ADB service: its server runs as
-# the shell user from an init service and apps reach it through binder. The fork
-# publishes one universal APK per release under an asset named after the tag; the
-# APK is redistributed (Apache-2.0), so its license is verified like the others.
-# The server loads its native libraries from a plain app_process class loader,
-# which cannot read the APK or the priv-app directory, so the three DT_SONAME
-# libraries are extracted from the APK for the target ABI and installed in
-# /system/lib64 (proven on the Thor, tk-f9f972).
-SHIZUKU_REPO=thedjchi/Shizuku
-SHIZUKU_ASSET_PATTERN='shizuku-{tag}.apk'
-SHIZUKU_LICENSE_PATH=LICENSE
-SHIZUKU_NATIVE_LIBS='libadb.so librish.so libshizuku.so'

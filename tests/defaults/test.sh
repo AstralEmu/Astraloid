@@ -28,7 +28,7 @@ lacks "$d/Android.bp" 'sh_binary' 'overlay/defaults-rro/Android.bp (the settings
 mk=$d/product.mk
 has "$mk" 'PRODUCT_PACKAGES += AstraloidDefaultsOverlay' 'product fragment'
 # shellcheck disable=SC2016
-has "$root/overlay/product.mk" '\$(call inherit-product-if-exists, vendor/extra/defaults-rro/product.mk)' 'product wiring'
+has "$root/overlay/product.mk" "\$(call inherit-product-if-exists, vendor/extra/defaults-rro/product.mk)" 'product wiring'
 if grep -F -- 'vendor/extra/defaults/product.mk' "$root/overlay/product.mk"; then
     die "overlay/product.mk must not inherit the defaults copy: the module integration wires it"
 fi

@@ -1,0 +1,21 @@
+test(#tk-fdb604): the module consumption contract
+
+The contract first, red on the current tree: build.yml installs the apps,
+defaults and pixel-shift lineage-linux modules on every ROM build and names
+the two preinstalled APKs to the action; overlay/ carries no copy of them;
+the wrapper forwards the apps declaration; the Shizuku server libraries are
+extracted from the module APK; the apps resolver and its pin keep only the
+list entries; the deploy of a prebuilt data file keeps its push-only path.
+
+Every removed check keeps an equivalent in the same commit: the Shizuku
+ABI-library checks live in the extract_shizuku_libs fixture of tests/shizuku,
+the URL-metacharacter refusals are the PACK one, the Obtainium pin variants
+are the module lock, and the devloop presigned-APK restart path belongs to
+the apps module now (the refusal of a module-carried APK replaces it).
+
+Ticket: tk-fdb604
+
+Regress-Accept: fn:pin_with_shizuku_sha fn:poison_url fn:rewrite_shizuku_apk fn:info fn:installs_of
+Regress-Accept: tests/apps/test.sh:fn:pin_with_shizuku_sha tests/apps/test.sh:fn:poison_url tests/apps/test.sh:fn:rewrite_shizuku_apk
+Regress-Accept: tests/shizuku/test.sh:fn:info tests/shizuku/test.sh:fn:installs_of
+Regress-Accept: tests/apps/test.sh tests/shizuku/test.sh tests/devloop/test.sh:assertions

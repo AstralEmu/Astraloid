@@ -48,13 +48,13 @@ It does not mean the stock ROM lacks the feature.
 | Stick LEDs, backlights, fan from the app | Not documented | Nodes exist (`/sys/class/leds`, `pwm1`, backlights) but nothing drives them | `overlay/hardware/thor-hardware`, supplementary group, SELinux policy in `overlay/sepolicy` | backlight brightness verified on the console (module pushed); LEDs and fan built, not yet verified on device |
 | Gamepad remap and touch mapping per game | Stock touch injection through `/dev/rstouch` (what the module assumed) | `/dev/rstouch` absent; the module's mapping broke (`LINEAGE-BASELINE.md`) | `overlay/input` (`thor-inputd`, `thor-input`) on `uinput`, mirrors the real gamepad | built, not yet verified on device |
 | Performance governor | Not documented | Default governors; idle CPU floors and GPU 680 MHz awake measured in `LINEAGE-BASELINE.md` | `overlay/performance` (`astraloid-perfd`), port of the module governor | built, not yet verified on device |
-| OLED pixel shift | Not documented | None (`config_enableBurnInProtection` is false, `docs/pixel-shift.md`) | `overlay/pixel-shift`, service in system_server | built, not yet verified on device |
+| OLED pixel shift | Not documented | None (`config_enableBurnInProtection` is false, `docs/pixel-shift.md`) | lineage-linux pixel-shift module, service in system_server (`build.yml` baseline modules, `tests/pixel-shift`) | built, not yet verified on device |
 | Top screen is the primary display | Top, "stock AYN behaviour" (`docs/Handoff-Decisions.md`) | Top is the default display, the bottom one hosts its own launcher (`docs/Technique-Displays.md`) | Not changed: the cause of "the bottom feels primary" is not proven (`docs/Technique-Displays.md`) | open |
 | Launch menu for top or bottom screen | Not documented | None | Long press entries "Top screen" / "Bottom screen" (`overlay/branding/launcher/screen-choice.patch`) | built, not yet verified on device |
 | Wallpaper centred on the bottom screen | Not documented | Offset defaults to the left edge on display 1 (`docs/branding.md`) | `overlay/branding/framework/wallpaper-offset.patch` | verified on the console, ROM `c02e22c` |
-| Preinstalled Obtainium and emulation pack | Not documented | None | `overlay/apps` (latest release resolved at build time, checksum verified) | built, not yet verified on device |
-| Argosy launcher preinstalled | Not documented | None | Entry in the Obtainium list, resolved to the latest stable release at build time (`overlay/apps/apps.sources`, `docs/apps.md`); the APK is fetched and verified by Obtainium on the device | built, not yet verified on device |
-| First-boot wizard | Not documented | LineageOS wizard, upstream colours, diagnostics page | `overlay/branding/setupwizard` and `overlay/branding/diagnostics`: Astraloid name, logo and colours, no diagnostics page, opens Obtainium at the end (`overlay/apps/setupwizard.patch`) | palette seed and wizard colours verified on the console (module pushed); the rest built, not yet verified on device |
+| Preinstalled Obtainium and emulation pack | Not documented | None | Obtainium: the lineage-linux apps module (declared to the linux-android action in `build.yml`); emulation pack and list: `overlay/apps-ast` (latest release resolved at build time, checksum verified, `docs/apps.md`) | built, not yet verified on device |
+| Argosy launcher preinstalled | Not documented | None | Entry in the Obtainium list, resolved to the latest stable release at build time (`overlay/apps-ast/apps.sources`, `docs/apps.md`); the APK is fetched and verified by Obtainium on the device | built, not yet verified on device |
+| First-boot wizard | Not documented | LineageOS wizard, upstream colours, diagnostics page | `overlay/branding/setupwizard` and `overlay/branding/diagnostics`: Astraloid name, logo and colours, no diagnostics page, opens Obtainium at the end (`overlay/apps-ast/setupwizard.patch`) | palette seed and wizard colours verified on the console (module pushed); the rest built, not yet verified on device |
 | Boot animation | Not documented | LineageOS animation | `overlay/branding/bootanimation.zip` | built, not yet verified on device |
 | Recovery | Not documented | LineageOS recovery | Branded recovery and LED colour (`overlay/branding/recovery`) | built, not yet verified on device |
 | Root needed for the Thor features | Magisk module (`thor-module`) | Magisk module, many parts broken | No | by construction, see `docs/hardware.md` |
@@ -93,7 +93,8 @@ built, not yet verified on device.
   and `overlay/input` apply them (`ThorTopOverlay.java`, `ThorMappingEngine.java`, `overlay/input/README.md`).
 - 18-band system equalizer: `overlay/thor-eq`, Android `DynamicsProcessing`, preset values from JamesDSP, no code taken (`docs/media-notices.md`).
 - Screensaver: `overlay/thor-dream` ("Thor Screen Shield"), enabled by default through a resource overlay
-  (`overlay/defaults`, `docs/defaults.md`).
+  (`overlay/defaults-rro`, `docs/defaults.md`; the first-boot settings keys and the swappiness service
+  are the lineage-linux defaults module).
 
 The assistant crashed on the console with the previous system-UID design
 (`docs/Handoff-Current-State.md`, tk-d67422). The normal-UID design in this tree is
@@ -116,11 +117,11 @@ and other services may overwrite the floors.
 
 ### Pixel shift for the OLED panels
 
-`overlay/pixel-shift` is a system_server service: every 60 s the picture moves by one pixel along a walk
-of radius 4 px on every real panel, and returns to (0, 0) on shutdown, with no notification and no permission
-(`PixelShiftService.java`, `PixelShiftPath.java`, `docs/pixel-shift.md`). `PixelShiftSchedule.java` adds the module's
-8 px refresh every four hours (`docs/defaults.md`, "Module parity"). The walk is tested on the host
-(`tests/pixel-shift`). Status: built, not yet verified on device.
+Pixel shift moved to a lineage-linux extension module (tk-fdb604): the ROM installs it through the shared
+linux-android action with the other baseline modules (`.github/workflows/build.yml`, `linux_modules`;
+`tests/pixel-shift` refuses any hard-coded copy in the overlay). It stays a service inside system_server: a
+few pixels of motion on every real panel over time, with no framework patch, no binder interface, no
+notification and no permission (`docs/pixel-shift.md`). Status: built, not yet verified on device.
 
 ### Two screens
 
@@ -145,17 +146,23 @@ of radius 4 px on every real panel, and returns to (0, 0) on shutdown, with no n
 
 ### Preinstalled apps
 
-`overlay/apps` installs Obtainium and its emulation pack (83 entries, metadata only) and fills the Obtainium list
-once at first boot without a prompt (`overlay/apps/applist`); the wizard ends by opening Obtainium. The upstream APK
-keeps its own signature. Versions are never written by hand: `resolve-apps.sh` takes the latest release, and a
-download whose checksum does not match fails the build (`docs/apps.md`, `docs/Technique-Rolling-Release.md`).
+Obtainium and Shizuku themselves are the lineage-linux apps module (tk-fdb604): `build.yml` declares both to the
+shared linux-android action (`linux_modules`), which resolves their latest releases, verifies the digests, keeps
+the upstream signatures and grants the declared permissions (`tests/linux-modules/test.sh`). The overlay keeps
+what the module does not do: it installs Obtainium's emulation pack (83 entries, metadata only) and fills the
+Obtainium list once at first boot without a prompt (`overlay/apps-ast/applist`); the wizard ends by opening
+Obtainium. Pack versions are never written by hand: `resolve-apps.sh` takes the latest release, and a download
+whose checksum does not match fails the build (`docs/apps.md`, `docs/Technique-Rolling-Release.md`).
 Cocoon is deliberately not bundled, its repository has no license. The Argosy launcher (`rommapp/argosy-launcher`) is added to the Obtainium list
-from `overlay/apps/apps.sources`, as are Aurora Store and Aurora Droid from their gitlab.com releases, and optional microG (Services and Companion, never preinstalled) from github.com/microg (nothing of them shipped), and Obtainium's notification permission is granted by
-`overlay/apps/default-permissions-obtainium.xml` (`docs/apps.md`, tk-b4a0ab). Status: built, not yet verified on device.
+from `overlay/apps-ast/apps.sources`, as are Aurora Store and Aurora Droid from their gitlab.com releases, and
+optional microG (Services and Companion, never preinstalled) from github.com/microg (nothing of them shipped),
+and the permission grants of the two apps are declared in `build.yml` (`docs/apps.md`). Status: built, not yet
+verified on device.
 
-Shizuku (the thedjchi fork, Apache-2.0) is preinstalled and active with no setup: an init service starts its
-server as the shell user at boot, Obtainium's Shizuku permission is granted by default and stays revocable, the
-manager has no launcher icon, and its tile sits in Settings (`overlay/apps`, `overlay/branding/launcher`,
+Shizuku (the thedjchi fork, Apache-2.0) is preinstalled and active with no setup: the apps module installs it
+privileged and grants Obtainium's Shizuku permission by default (revocable), an init service starts its server
+as the shell user at boot, the server libraries are extracted from the module's verified APK at build time, the
+manager has no launcher icon, and its tile sits in Settings (`overlay/apps-ast`, `overlay/branding/launcher`,
 `docs/apps.md`). This is what lets Obtainium install and update apps silently like a store. Status: built, not yet
 verified on device.
 

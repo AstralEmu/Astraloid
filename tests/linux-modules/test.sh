@@ -350,16 +350,16 @@ lacks "$root/overlay/product.mk" 'vendor/extra/pixel-shift/product.mk' 'overlay/
 [ -d "$root/overlay/defaults-rro" ] || die 'the framework defaults RRO remainder is missing'
 syncenv=$(sed -n '/name: Sync, build and package/,/run: .\/astraloid all/p' "$wf")
 hasv "$syncenv" 'LINUX_ANDROID_APPS:' 'the apps declaration of the build step'
-hasv "$wf" '"name": "Obtainium"' 'the Obtainium entry of the declaration'
-hasv "$wf" '"package": "dev.imranr.obtainium"' 'the Obtainium entry'
-hasv "$wf" 'android.permission.POST_NOTIFICATIONS' 'the Obtainium entry grants'
-hasv "$wf" 'moe.shizuku.manager.permission.API_V23' 'the Obtainium entry grants'
-hasv "$wf" '"name": "moe.shizuku.privileged.api"' 'the Shizuku entry of the declaration'
-hasv "$wf" '"github": "thedjchi/Shizuku"' 'the Shizuku entry upstream'
-hasv "$wf" '"asset": "shizuku-{tag}.apk"' 'the Shizuku asset of the declaration'
-hasv "$wf" 'android.permission.WRITE_SECURE_SETTINGS' 'the Shizuku entry grants'
-hasv "$root/scripts/module-engine.sh" 'LINUX_ANDROID_APPS' 'the wrapper forwards the declaration env'
-hasv "$root/scripts/module-engine.sh" 'LINUX_ANDROID_OPTIONS' 'the wrapper forwards the options env'
+hasv "$syncenv" '"name": "Obtainium"' 'the Obtainium entry of the declaration'
+hasv "$syncenv" '"package": "dev.imranr.obtainium"' 'the Obtainium entry'
+hasv "$syncenv" 'android.permission.POST_NOTIFICATIONS' 'the Obtainium entry grants'
+hasv "$syncenv" 'moe.shizuku.manager.permission.API_V23' 'the Obtainium entry grants'
+hasv "$syncenv" '"name": "moe.shizuku.privileged.api"' 'the Shizuku entry of the declaration'
+hasv "$syncenv" '"github": "thedjchi/Shizuku"' 'the Shizuku entry upstream'
+hasv "$syncenv" '"asset": "shizuku-{tag}.apk"' 'the Shizuku asset of the declaration'
+hasv "$syncenv" 'android.permission.WRITE_SECURE_SETTINGS' 'the Shizuku entry grants'
+has "$root/scripts/module-engine.sh" 'LINUX_ANDROID_APPS' 'the wrapper forwards the declaration env'
+has "$root/scripts/module-engine.sh" 'LINUX_ANDROID_OPTIONS' 'the wrapper forwards the options env'
 has "$root/scripts/in-container.sh" 'fetch_app_list /tree' "scripts/in-container.sh (list fetch)"
 has "$root/scripts/in-container.sh" 'extract_shizuku_libs /tree' "scripts/in-container.sh (server libraries)"
 # Nothing of this repository runs the workflow of lineage-linux: the shared code

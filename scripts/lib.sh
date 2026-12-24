@@ -287,11 +287,120 @@ patch_framework() { # <repository> <tree>
     done
 }
 
+# The Obtainium list entries and the emulation pack: fetched into
+# vendor/extra/apps-ast of the tree by overlay/apps-ast/fetch-apps.sh, after
+# apply_overlay (which deletes vendor/extra) and once the build variables are
+# read. Obtainium and Shizuku themselves are the lineage-linux apps module,
+# declared in .github/workflows/build.yml: not fetched here.
+fetch_app_list() { # <tree>
+    local root
+    root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+    bash "$root/overlay/apps-ast/fetch-apps.sh" "$1/vendor/extra/apps-ast"
+}
+
+# The Shizuku server is a plain app_process JVM whose linker namespace searches
+# only /system/lib64 and /system_ext/lib64, never the APK or the priv-app
+# directory (proven on the Thor, tk-f9f972). The lineage-linux apps module
+# downloads the APK and records its SHA-256 in apps.lock.json; the three
+# server libraries are extracted unchanged from that verified APK for the
+# target ABI. A file the server needs but the APK does not ship fails the
+# build instead of leaving a server that cannot start.
+extract_shizuku_libs() { # <tree> <abi>
+    local tree=$1 abi=$2 apk lock sha lib
+    local tmp
+    apk=${tree}/vendor/extra/apps/moe.shizuku.privileged.api.apk
+    lock=${tree}/vendor/extra/apps/apps.lock.json
+    if [ -z "$abi" ]; then
+        printf 'error: extract_shizuku_libs: no target ABI\n' >&2
+        return 1
+    fi
+    if [ ! -f "$apk" ]; then
+        printf 'error: extract_shizuku_libs: the apps module did not download the Shizuku APK (expected %s)\n' "$apk" >&2
+        return 1
+    fi
+    if [ ! -f "$lock" ]; then
+        printf 'error: extract_shizuku_libs: the apps module wrote no apps.lock.json in %s\n' \
+            "${lock%/*}" >&2
+        return 1
+    fi
+    sha=$(python3 -I - "$lock" <<'PY'
+import json
+import sys
+
+try:
+    lock = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError) as exc:
+    sys.exit("cannot read the apps lock: %s" % exc)
+for app in lock.get("apps", []):
+    declared = app.get("declared", {})
+    if "moe.shizuku.privileged.api" in (declared.get("name"), declared.get("package")):
+        print(app.get("sha256", ""))
+        break
+else:
+    sys.exit("apps.lock.json does not record moe.shizuku.privileged.api")
+PY
+    ) || {
+        printf 'error: extract_shizuku_libs: cannot read the Shizuku entry of %s\n' "$lock" >&2
+        return 1
+    }
+    [ -n "$sha" ] \
+        || { printf 'error: extract_shizuku_libs: apps.lock.json carries no sha256 for the Shizuku APK\n' >&2; return 1; }
+    if [ "$(sha256sum -- "$apk" | awk '{print $1}')" != "$sha" ]; then
+        printf 'error: extract_shizuku_libs: the Shizuku APK is not the SHA-256 the apps module locked: %s\n' "$apk" >&2
+        return 1
+    fi
+    tmp=${tree}/vendor/extra/apps-ast/shizuku-libs.tmp
+    rm -rf -- "$tmp"
+    mkdir -p -- "$tmp" \
+        || { printf 'error: extract_shizuku_libs: cannot create %s\n' "$tmp" >&2; return 1; }
+    if ! python3 -I - "$apk" "$tmp" "$abi" <<'PY'
+import os
+import shutil
+import sys
+import zipfile
+
+apk, out, abi = sys.argv[1:4]
+prefix = "lib/%s/" % abi
+try:
+    archive = zipfile.ZipFile(apk)
+except (OSError, zipfile.BadZipFile) as exc:
+    sys.exit("cannot read the Shizuku APK: %s" % exc)
+with archive:
+    members = sorted(name for name in archive.namelist()
+                     if name.startswith(prefix) and name.endswith(".so")
+                     and "/" not in name[len(prefix):])
+    if not members:
+        sys.exit("the Shizuku APK ships no native library for ABI %s" % abi)
+    for name in members:
+        target = os.path.join(out, name[len(prefix):])
+        with archive.open(name) as source, open(target, "wb") as destination:
+            shutil.copyfileobj(source, destination)
+        os.chmod(target, 0o644)
+        print("extracted " + name)
+PY
+    then
+        rm -rf -- "$tmp"
+        printf 'error: extract_shizuku_libs: cannot extract the Shizuku native libraries from %s\n' "$apk" >&2
+        return 1
+    fi
+    for lib in libadb.so librish.so libshizuku.so; do
+        if [ ! -f "$tmp/$lib" ]; then
+            rm -rf -- "$tmp"
+            printf 'error: extract_shizuku_libs: the Shizuku APK does not ship %s for ABI %s\n' "$lib" "$abi" >&2
+            return 1
+        fi
+    done
+    rm -rf -- "${tree}/vendor/extra/apps-ast/shizuku-libs"
+    mv -- "$tmp" "${tree}/vendor/extra/apps-ast/shizuku-libs" \
+        || { rm -rf -- "$tmp"; printf 'error: extract_shizuku_libs: cannot install %s\n' \
+            "${tree}/vendor/extra/apps-ast/shizuku-libs" >&2; return 1; }
+}
+
 # Open Obtainium when the first-boot wizard ends. Call after remove_diagnostics, which resets the
 # wizard sources first.
 open_apps_after_setup() { # <repository> <tree>
-    git -C "$2/packages/apps/SetupWizard" apply "$1/overlay/apps/setupwizard.patch" \
-        || die "the app list wizard patch no longer applies: update overlay/apps/setupwizard.patch"
+    git -C "$2/packages/apps/SetupWizard" apply "$1/overlay/apps-ast/setupwizard.patch" \
+        || die "the app list wizard patch no longer applies: update overlay/apps-ast/setupwizard.patch"
 }
 
 # Undo the app-data neverallow exemption, for the same reason as restore_recovery:
@@ -325,8 +434,8 @@ restore_appdata_neverallows() { # <tree>
 patch_appdata_neverallows() { # <repository> <tree>
     [ -e "$2/system/sepolicy/.git" ] || die "system/sepolicy is missing from $2: the sync did not complete"
     restore_appdata_neverallows "$2"
-    git -C "$2/system/sepolicy" apply "$1/overlay/apps/sepolicy/domain-applist.patch" \
-        || die "the app-data neverallow patch no longer applies: update overlay/apps/sepolicy/domain-applist.patch"
+    git -C "$2/system/sepolicy" apply "$1/overlay/apps-ast/sepolicy/domain-applist.patch" \
+        || die "the app-data neverallow patch no longer applies: update overlay/apps-ast/sepolicy/domain-applist.patch"
 }
 
 # Undo the vold filesystem patch, for the same reason as restore_recovery:

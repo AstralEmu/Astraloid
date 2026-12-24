@@ -11,7 +11,7 @@
 # -Dshizuku.library.path names that directory. The APK's parent directory is the
 # package id, which the fork's server derives from CLASSPATH.
 cd / || exit 1
-apk=/system/priv-app/moe.shizuku.privileged.api/Shizuku.apk
+apk=/product/priv-app/moe.shizuku.privileged.api/moe.shizuku.privileged.api.apk
 libdir=/system/lib64
 [ -d "$libdir" ] || libdir=/system/lib
 if [ ! -f "$apk" ]; then
