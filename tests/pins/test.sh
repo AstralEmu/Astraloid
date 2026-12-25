@@ -44,6 +44,14 @@ for image in koalaman/shellcheck rhysd/actionlint; do
         || die "lint.sh: the $image image is not pinned by digest"
 done
 
+# The host tests run the same pinned shellcheck image as the lint (tk-fdb604):
+# one digest, or the two jobs drift apart with the host's ambient shellcheck
+# (run 51629452959: the hosted shellcheck failed what the pinned lint passes).
+grep -Eq 'docker\.io/koalaman/shellcheck@sha256:[0-9a-f]{64}' "$root/tests/test.sh" \
+    || die 'tests/test.sh: the shellcheck image is not pinned by digest'
+[ "$(grep -ho 'docker\.io/koalaman/shellcheck@sha256:[0-9a-f]\{40,64\}' "$root/scripts/lint.sh" "$root/tests/test.sh" | sort -u | wc -l)" = 1 ] \
+    || die 'the pinned shellcheck image differs between lint.sh and tests/test.sh'
+
 # The guard must fail on a floating tag and pass on a pinned SHA (edge cases).
 TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
 mkdir -p "$TMPDIR"
