@@ -47,6 +47,13 @@ allow thor_assistant_app {
     audioserver_service
 }:service_manager find;
 
+# Camera service discovery, find-only (tk-3e31e4): the WebView in the overlay
+# windows runs Chromium's CameraAvailabilityObserver, so the framework looks up
+# the media.camera service; while the lookup is denied, its retry loop repeats
+# it every second and floods the log. The manifest has no CAMERA permission and
+# the app never opens a camera.
+allow thor_assistant_app cameraserver_service:service_manager find;
+
 # Path traversal is granted to every domain (domain.te: search on sysfs
 # directories, read on sysfs symlinks). The app enumerates /sys/class/hwmon
 # (ThorJsBridge.fanPwmPath), which genfs_contexts labels thor_sysfs_hwmon, and

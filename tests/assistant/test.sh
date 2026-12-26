@@ -1157,4 +1157,12 @@ has "$js" 'public int getStatusBarInset()' 'ThorJsBridge (status bar inset)'
 minsdk=$(sed -n 's/.*min_sdk_version: "\([0-9]*\)".*/\1/p' "$app/Android.bp")
 (( minsdk >= 31 )) || die "min_sdk_version is $minsdk, createWindowContext(Display,...) needs 31"
 
+# Camera service discovery (tk-3e31e4): the WebView inside the overlay windows
+# runs Chromium's camera availability observer, which needs the media.camera
+# service lookup. The grant must stay find-only and the manifest keeps no
+# CAMERA permission, so nothing in the app can open a camera.
+lacks "$app/AndroidManifest.xml" 'android.permission.CAMERA' 'camera permission'
+has "$root/overlay/sepolicy/thor_assistant.te" 'allow thor_assistant_app cameraserver_service:service_manager find;' 'camera service discovery'
+lacks "$root/overlay/sepolicy/thor_assistant.te" 'cameraserver_service:service_manager add' 'camera service discovery'
+
 echo "assistant tests passed"

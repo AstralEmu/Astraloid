@@ -287,6 +287,12 @@ fi
 grep -Eq '^        uses: AstralEmu/lineage-linux/\.github/actions/linux-android@[0-9a-f]{40}$' "$wf" \
     || die 'the action is not pinned to a full lineage-linux sha'
 lacks "$wf" 'linux-android@flow' 'moving branch pin'
+# ROM 7ac11c4 (runs 51079133014 and 51101720757) was built with the stack 184151b: it
+# installed every Soong app of the Launcher3 fork, the two Go launcher APKs replaced the
+# regular Launcher3QuickStep and HOME crash looped (tk-56d5fd). The stack revision that
+# consumes the source exclude (lineage-linux L47) is the minimum the pin may name again.
+lacks "$wf" 'linux-android@184151b93fea9bd8e2539759167d588a9499ded1' \
+    'the module stack that installed the Go launchers (ROM 7ac11c4, tk-56d5fd)'
 
 action=$(sed -n '/name: Prepare the Linux Android modules/,/name: Sync, build and package/p' "$wf")
 hasv "$action" 'uses: AstralEmu/lineage-linux/.github/actions/linux-android@' 'the action step'
