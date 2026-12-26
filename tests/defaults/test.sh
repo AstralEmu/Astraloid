@@ -41,15 +41,24 @@ has "$rc" 'service astraloid-swappiness /vendor/bin/sh /vendor/bin/astraloid-def
 has "$rc" 'user root' 'init rc'
 has "$rc" 'disabled' 'init rc'
 has "$rc" 'oneshot' 'init rc'
-has "$rc" 'on property:init.svc.kernel-post-boot=stopped' 'init rc'
 has "$rc" 'start astraloid-swappiness' 'init rc'
-lacks "$rc" 'on property:sys.boot_completed' 'init rc'
+has "$rc" 'on property:sys.boot_completed=1' 'init rc'
+has "$rc" 'on charger' 'init rc'
+# init.svc.* property changes never dispatch property-trigger actions on this
+# ROM (console replay of the kernel-post-boot transition, tk-ef0a60): the
+# trigger stays on sys.boot_completed/charger and the helper waits on the
+# property value itself.
+if grep -Eq 'on property:init.svc' "$rc"; then die "init rc: an init.svc trigger never acts (tk-ef0a60)"; fi
 
 # Helper: only the documented sysctl, guarded by writability.
 sh=$d/init/astraloid-defaults.sh
 has "$sh" '[ -w /proc/sys/vm/swappiness ]' 'swappiness helper'
 has "$sh" 'echo 0 > /proc/sys/vm/swappiness' 'swappiness helper'
 lacks "$sh" 'echo 100' 'swappiness helper'
+# The wait on the vendor oneshot state is in the helper, bounded.
+has "$sh" 'getprop init.svc.kernel-post-boot' 'swappiness helper'
+has "$sh" '-ge 120' 'swappiness helper'
+has "$sh" 'exit 1' 'swappiness helper'
 
 # The overlay forces no country, no locale and no user preference.
 if grep -REn -I \
@@ -102,7 +111,7 @@ PY
 for want in \
     'swappiness' \
     'config_dreamsDefaultComponent' \
-    'init.svc.kernel-post-boot=stopped' \
+    'sys.boot_completed=1' \
     'ro.boot.wificountrycode' \
     'show_ime_with_hard_keyboard' \
     'wifi_scan_throttle_enabled' \
