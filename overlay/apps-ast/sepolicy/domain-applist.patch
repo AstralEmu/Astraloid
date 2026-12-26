@@ -6,7 +6,7 @@
 #
 # The Obtainium store and prefs helpers are the lineage-linux apps module
 # now: their domains (obtainium_applist, obtainium_prefs) and their app-data
-# neverallow exemptions ride the module's own patch, so the duplicate
+# neverallow exemptions ride the module own patch, so the duplicate
 # astraloid prefs binary and the domain this patch declared for it are gone.
 # private is outside the frozen public API, so the app-list type is declared
 # here; it has no app_data_file write, so no rule names it.
@@ -14,25 +14,38 @@
 #
 # The executable needs its lines in private/file_contexts and in
 # contexts/file_contexts_test_data (plat_file_contexts_data_test runs
-# checkfc -t on every file_contexts entry, ROM run 49040989135). The
-# test-data line sits after the /vendor block, not on the casefolding block:
-# the module's patch inserts its own entries on the casefolding block and
-# both patches must apply in either order.
+# checkfc -t on every file_contexts entry, ROM run 49040989135). Neither
+# line is inserted at an end of file the module patch labels on: the fc line
+# sits on the overlays section and the test-data line after the /vendor
+# block, so the two patches keep applying in either order (ROM run
+# 51922810124 failed exactly on the shared casefolding block).
 diff --git a/contexts/file_contexts_test_data b/contexts/file_contexts_test_data
-index 999976f..498d595 100644
+index 999976f..876aa63 100644
 --- a/contexts/file_contexts_test_data
 +++ b/contexts/file_contexts_test_data
-@@ -510,6 +510,7 @@
- /system/bin/bert_collector                                        bert_collector_exec
- /system/bin/omapi                                                 omapi_exec
- /system/bin/casefolding_remover                                   casefolding_remover_exec
+@@ -513,6 +513,7 @@
  
  /vendor                                                           vendor_file
  /vendor/does_not_exist                                            vendor_file
 +/system_ext/bin/astraloid-applist                                 astraloid_applist_exec
+ /system/vendor                                                    vendor_file
+ /system/vendor/does_not_exist                                     vendor_file
+ /vendor/bin/sh                                                    vendor_shell_exec
+diff --git a/private/file_contexts b/private/file_contexts
+index 56977a1..d79e0e2 100644
+--- a/private/file_contexts
++++ b/private/file_contexts
+@@ -997,6 +997,7 @@
+ #############################
+ # For overlays
+ /second_stage_resources/overlay_remounter u:object_r:overlay_remounter_exec:s0
++/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0
+ 
+ #############################
+ # For casefolding_remover
 diff --git a/private/astraloid_applist.te b/private/astraloid_applist.te
 new file mode 100644
-index 0000000..e4dbdc0
+index 0000000..3f4d81d
 --- /dev/null
 +++ b/private/astraloid_applist.te
 @@ -0,0 +1,37 @@
@@ -73,12 +86,3 @@ index 0000000..e4dbdc0
 +
 +# Hand the created entries to Obtainium's UID.
 +allow astraloid_applist self:capability chown;
-diff --git a/private/file_contexts b/private/file_contexts
-index 56977a1..574887b 100644
---- a/private/file_contexts
-+++ b/private/file_contexts
-@@ -1001,3 +1001,4 @@
- #############################
- # For casefolding_remover
- /system/bin/casefolding_remover u:object_r:casefolding_remover_exec:s0
-+/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0
