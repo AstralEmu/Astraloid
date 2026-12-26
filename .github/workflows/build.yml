@@ -253,19 +253,13 @@ jobs:
             ${{ (github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch')
             && inputs.linux_modules != 'none'
             && format('{0}/scripts/module-engine.sh', github.workspace) || '' }}
-          # The apps declaration (tk-fdb604): the two preinstalled APKs are the
-          # lineage-linux apps module; the wrapper forwards the variable by name
-          # to the module integration run of the prepare phase.
-          LINUX_ANDROID_APPS: >-
-            [{"name": "Obtainium", "package": "dev.imranr.obtainium",
-            "github": "ImranR98/Obtainium", "asset": "app-{abi}-release.apk",
-            "license": "GPL-3.0",
-            "permissions": ["android.permission.POST_NOTIFICATIONS",
-            "moe.shizuku.manager.permission.API_V23"]},
-            {"name": "moe.shizuku.privileged.api", "package": "moe.shizuku.privileged.api",
-            "github": "thedjchi/Shizuku", "asset": "shizuku-{tag}.apk",
-            "license": "Apache-2.0", "privileged": true,
-            "privapp_permissions": ["android.permission.WRITE_SECURE_SETTINGS"]}]
+          # The apps declaration (tk-fdb604): the JSON object shape the pinned
+          # apps module parses (ROM run 51881721606 refused the array; its README
+          # example predates the L46 object contract). The module ships its two
+          # apps and every grant on its own (builtins plus the shizuku flag), so
+          # sources and apps stay empty. tests/linux-modules/test.sh feeds this
+          # value to the pinned parser at the sha this file pins.
+          LINUX_ANDROID_APPS: '{"sources": [], "apps": [], "shizuku": true}'
         run: ./astraloid all
       - name: Stop the build container of a cancelled job
         if: cancelled()

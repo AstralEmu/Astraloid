@@ -1,12 +1,8 @@
-# Fetched or generated at build time by fetch-apps.sh, or extracted from the
-# APK the lineage-linux apps module downloaded; pinned by resolved.pin and the
-# module apps.lock.json.
+# Fetched or generated at build time by fetch-apps.sh; pinned by resolved.pin.
 /obtainium-emulation-pack.json
 /emulation-pack-LICENSE.txt
 /resolved.pin
 /apps/
-/shizuku-libs/
-/shizuku-libs.tmp/
 # mktemp leftovers from an interrupted fetch.
 /*.apk.??????
 /*.json.??????

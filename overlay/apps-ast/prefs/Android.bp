@@ -17,9 +17,9 @@ cc_binary {
 }
 
 prebuilt_etc {
-    name: "obtainium-prefs",
+    name: "astraloid-obtainium-prefs-xml",
     src: "obtainium-prefs.xml",
-    filename_from_src: true,
+    filename: "astraloid-obtainium-prefs.xml",
     sub_dir: "obtainium",
     product_specific: true,
 }

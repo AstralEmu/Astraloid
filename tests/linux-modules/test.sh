@@ -133,7 +133,7 @@ same "$tmp/expected-apply" "$(argfile "$args" 4)"
 # wrapper forwards them by env name (the build step declares them).
 reset
 env LINUX_ANDROID_MODULES=apps LINUX_ANDROID_STACK="$tmp/stack" \
-    LINUX_ANDROID_APPS='[{"name":"Obtainium"}]' LINUX_ANDROID_OPTIONS='abi=auto' \
+    LINUX_ANDROID_APPS='{"sources": [], "apps": [], "shizuku": true}' LINUX_ANDROID_OPTIONS='abi=auto' \
     "$wrapper" "${prepare_argv[@]}"
 check "injected runs (declaration)" "$(runs)" 4
 got=$(argfile "$args" 3)
@@ -356,18 +356,117 @@ lacks "$root/overlay/product.mk" 'vendor/extra/pixel-shift/product.mk' 'overlay/
 [ -d "$root/overlay/defaults-rro" ] || die 'the framework defaults RRO remainder is missing'
 syncenv=$(sed -n '/name: Sync, build and package/,/run: .\/astraloid all/p' "$wf")
 hasv "$syncenv" 'LINUX_ANDROID_APPS:' 'the apps declaration of the build step'
-hasv "$syncenv" '"name": "Obtainium"' 'the Obtainium entry of the declaration'
-hasv "$syncenv" '"package": "dev.imranr.obtainium"' 'the Obtainium entry'
-hasv "$syncenv" 'android.permission.POST_NOTIFICATIONS' 'the Obtainium entry grants'
-hasv "$syncenv" 'moe.shizuku.manager.permission.API_V23' 'the Obtainium entry grants'
-hasv "$syncenv" '"name": "moe.shizuku.privileged.api"' 'the Shizuku entry of the declaration'
-hasv "$syncenv" '"github": "thedjchi/Shizuku"' 'the Shizuku entry upstream'
-hasv "$syncenv" '"asset": "shizuku-{tag}.apk"' 'the Shizuku asset of the declaration'
-hasv "$syncenv" 'android.permission.WRITE_SECURE_SETTINGS' 'the Shizuku entry grants'
 has "$root/scripts/module-engine.sh" 'LINUX_ANDROID_APPS' 'the wrapper forwards the declaration env'
+
+# The declaration and the module inputs are checked against the pinned module
+# itself (ROM run 51881721606: the pinned parser refused the array the build.yml
+# carried): the sha of the action pin is read from build.yml, the revision is
+# fetched from the action's repository and its tools decide. No module name the
+# pinned revision ships may be re-declared by the overlay.
+pin=$(awk 'match($0, /linux-android@[0-9a-f]{40}/) {
+    print substr($0, RSTART + length("linux-android@"), 40); exit
+}' "$wf")
+[ -n "$pin" ] || die 'build.yml pins no lineage-linux revision'
+if ! git init -q "$tmp/ll-pin" 2>/dev/null; then die "cannot create $tmp/ll-pin"; fi
+git -C "$tmp/ll-pin" fetch -q --depth 1 https://github.com/AstralEmu/lineage-linux.git "$pin" \
+    || die "cannot fetch the pinned lineage-linux revision $pin"
+if ! git -C "$tmp/ll-pin" archive "$pin" tools contract modules | tar -x -C "$tmp/ll-pin"; then
+    die "cannot unpack the pinned lineage-linux revision $pin"
+fi
+decl=$(sed -n "s/^[[:space:]]*LINUX_ANDROID_APPS: '\(.*\)'/\1/p" "$wf" | tr '\n' ' ')
+[ -n "$decl" ] || die 'the LINUX_ANDROID_APPS declaration did not extract'
+python3 -I - "$tmp/ll-pin" "$decl" "$root" <<'PY'
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(sys.argv[1])
+sys.path.insert(0, str(root / "tools"))
+import apps_module
+import module_registry
+
+# The declaration is an object the pinned parser accepts, with Shizuku on:
+# the module ships its two apps and every grant on its own.
+try:
+    decl = apps_module.parse(sys.argv[2])
+except apps_module.AppsError as error:
+    raise SystemExit(f"the build.yml declaration is refused by the pinned module: {error}")
+if not isinstance(decl, dict) or not decl.get("shizuku"):
+    raise SystemExit("the build.yml declaration ships no Shizuku integration")
+
+# Every module the ROM build feeds the integration exists in the pinned
+# contract: the baseline plus the linux_modules value the dispatch carries.
+declared = module_registry.load(root / "contract/interfaces.json")
+for name in ("apps", "defaults", "pixel-shift", "linux"):
+    module_registry.get(declared, name)
+
+# The module generates what the declaration used to carry: the builtins plus
+# the shizuku flag decide. No network: a synthetic record stands in for the
+# acquired apps, whose shape is the lock's.
+records = [
+    {
+        "declared": apps_module.OBTAINIUM,
+        "stem": "Obtainium",
+        "version": "0",
+        "url": "",
+        "source": "",
+        "sha256": "0" * 64,
+        "license_sha256": "1" * 64,
+        "skip_checks": False,
+    }
+]
+if decl["shizuku"]:
+    records.append(
+        {
+            "declared": apps_module.SHIZUKU,
+            "stem": "Shizuku",
+            "version": "0",
+            "url": "",
+            "source": "",
+            "sha256": "2" * 64,
+            "license_sha256": "3" * 64,
+            "skip_checks": False,
+            "libs": [
+                {"name": lib, "sha256": "-" * 64} for lib in apps_module.SHIZUKU_LIBS
+            ],
+        }
+    )
+generated = apps_module.generated(records, decl)
+rendered = " ".join(str(value) for value in generated.values())
+for grant in (
+    "android.permission.POST_NOTIFICATIONS",
+    "moe.shizuku.manager.permission.API_V23",
+    "android.permission.WRITE_SECURE_SETTINGS",
+):
+    if grant not in rendered:
+        raise SystemExit(f"the pinned module generates no {grant} grant")
+blueprint = generated["Android.bp"]
+if "shizuku-libs/libadb.so" not in blueprint:
+    raise SystemExit("the pinned module generates no Shizuku server libraries")
+service = root / "modules/apps/overlay/shizuku/shizuku-server.rc"
+if not service.is_file() or "user shell" not in service.read_text():
+    raise SystemExit("the pinned module ships no Shizuku server service")
+
+
+def soong_names(text):
+    return set(re.findall(r'name:\s*"([A-Za-z0-9_.-]+)"', str(text)))
+
+
+pinned = soong_names(blueprint)
+for path in sorted((root / "modules/apps/overlay").rglob("Android.bp")):
+    pinned |= soong_names(path.read_text())
+own = set()
+for path in sorted((pathlib.Path(sys.argv[3]) / "overlay/apps-ast").rglob("Android.bp")):
+    own |= soong_names(path.read_text())
+overlap = sorted(pinned & own)
+if overlap:
+    raise SystemExit(
+        "overlay/apps-ast re-declares Soong names the pinned module owns: "
+        + ", ".join(overlap)
+    )
+PY
 has "$root/scripts/module-engine.sh" 'LINUX_ANDROID_OPTIONS' 'the wrapper forwards the options env'
 has "$root/scripts/in-container.sh" 'fetch_app_list /tree' "scripts/in-container.sh (list fetch)"
-has "$root/scripts/in-container.sh" 'extract_shizuku_libs /tree' "scripts/in-container.sh (server libraries)"
 # Nothing of this repository runs the workflow of lineage-linux: the shared code
 # is consumed through the pinned composite action, never through its workflows.
 if grep -Rn -e 'AstralEmu/lineage-linux/\.github/workflows' "$root/.github/workflows"; then

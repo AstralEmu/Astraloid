@@ -3,25 +3,20 @@
 # themselves are the lineage-linux apps module (declared in
 # .github/workflows/build.yml, linux_modules); this fragment installs what the
 # module does not do: the emulation pack and its resolved pin, the Obtainium
-# preference defaults and the first-boot list filler, the Shizuku server boot
-# service and the libraries extracted from the module's verified APK, the
-# config-pack mirror list and the Settings tile.
+# preference extension (the installer identity the module leaves out) and the
+# first-boot list filler, the config-pack mirror list and the Settings tile.
+# The Shizuku server, its libraries and its license texts are the module's
+# outputs.
 # This fragment must be inherited from overlay/product.mk with:
 #   $(call inherit-product, vendor/extra/apps-ast/product.mk)
 PRODUCT_PACKAGES += \
     obtainium-emulation-pack \
     obtainium-emulation-pack-LICENSE \
     astraloid-apps-pin \
-    obtainium-prefs \
+    astraloid-obtainium-prefs-xml \
     astraloid-obtainium-prefs \
     astraloid-applist \
-    shizuku_libadb \
-    shizuku_librish \
-    shizuku_libshizuku \
-    astraloid-shizuku \
     config-packs-sources \
-    Shizuku-API-LICENSE \
-    Shizuku-NOTICE \
     AstraloidShizukuTile
 
 # One JSON per app of the pack, split by fetch-apps.sh; the boot script copies
