@@ -321,7 +321,6 @@ restore_appdata_neverallows() { # <tree>
         || die "cannot restore the system/sepolicy files the app-data exemption patches"
     # The patch also creates private policy files, which checkout cannot remove.
     git -C "$1/system/sepolicy" clean -q -f -- private/astraloid_applist.te \
-        private/astraloid_obtainium_prefs.te \
         || die "cannot remove the system/sepolicy private policy files the app-data exemption creates"
 }
 
