@@ -233,10 +233,14 @@ jobs:
         if: >-
           ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
           inputs.linux_modules != 'none' }}
-        # Pinned to the lineage-linux flow merge sha (L35): a future action
-        # change bumps this pin in its own ticket; @flow would let a dispatch meet
-        # an action without --manifest-only and lose the module silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@92892dcc44572fe8fa154f0b2af768d708ac668a
+        # Pinned to the L46 apps-driver fix of lineage-linux: it gates --apps to
+        # the generator module (the next ROM would die at 'module defaults
+        # takes no apps' on the flow tip). The flow tip is red on a
+        # pre-existing test_modules failure (patches/PcTerminal era), so the
+        # pin stays on the fixing commit; its flow merge takes the pin back
+        # once lineage CI is green. @flow would let a dispatch meet an action
+        # without --manifest-only and lose the module silently.
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@247bad4d37983f1e933b4d3bf7fe2c4575e1027c
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
           modules: ${{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}
