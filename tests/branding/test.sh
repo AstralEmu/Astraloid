@@ -545,6 +545,13 @@ check_patch_head "$tree/frameworks/base" "$timezone_patch"
 for id in launch_on_top_screen launch_on_bottom_screen; do
     grep -q "^+.*<string name=\"$id\">" "$b/launcher/screen-choice.patch" || die "missing launcher label: $id"
 done
+# The bottom panel wears Android's own status bar at all times (owner): its launcher hides
+# the navigation bars only, or the assistant falls back to its own clock and battery.
+p=$b/launcher/secondary-status-bar.patch
+[ -f "$p" ] || die 'the bottom launcher patch that keeps the Android status bar is missing'
+has "$p" '+        controller.hide(WindowInsets.Type.navigationBars());' 'secondary-status-bar.patch'
+has "$p" '-        controller.hide(WindowInsets.Type.systemBars());' 'secondary-status-bar.patch'
+
 # The tap path decides the screen of a plain launch: the patch must not touch it.
 ! grep -q 'views/ActivityContext' "$b/launcher/screen-choice.patch" || die 'the launcher patch must not force launch targets'
 # The Updater app (tk-2645e6): a static overlay on org.lineageos.updater carrying the Astraloid
