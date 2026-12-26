@@ -233,15 +233,13 @@ jobs:
         if: >-
           ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
           inputs.linux_modules != 'none' }}
-        # Pinned to the L46 apps fixes of lineage-linux (the driver gates --apps
-        # to the generator module; the mixed neverallow state of the module's
-        # patch restores itself by file, ROM run 51887314150). The flow tip
-        # stays red on a pre-existing test_modules failure (patches/PcTerminal
-        # era), so the pin keeps naming the fixing commit; its flow merge
-        # takes the pin back once lineage CI is green. @flow would let a
-        # dispatch meet an action without --manifest-only and lose the module
-        # silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@16c6943ff5829ac89659ec485a949aac5ed957e5
+        # Pinned to the lineage-linux flow merge of the L46 apps fixes: the
+        # driver gates --apps to the generator module (ROM run 51889837772),
+        # the mixed neverallow state of the module's patch restores itself by
+        # file (ROM run 51887314150) and the abi follows the rules the build
+        # applies to the same board files. @flow would let a dispatch meet an
+        # action without --manifest-only and lose the module silently.
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@993e006693df6884cc3605b25e5c1016800409bd
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
           modules: ${{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}
