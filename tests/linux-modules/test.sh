@@ -478,6 +478,29 @@ service = root / "modules/apps/overlay/shizuku/shizuku-server.rc"
 if not service.is_file() or "user shell" not in service.read_text():
     raise SystemExit("the pinned module ships no Shizuku server service")
 
+# The server the service runs is an app_process JVM started from the APK with
+# a system linker namespace: ROM run 51902064519 lost the server while the
+# module installed the APK on /product. The pinned module must install it on
+# the system partition, beside the script that reads it there, and the
+# privapp whitelist follows the APK.
+def shizuku_block(kind, name):
+    at = blueprint.index(f'name: "{name}"')
+    return blueprint[blueprint.rfind(kind + " {", 0, at) : blueprint.index("\n}\n", at)]
+
+for kind, module_name in (
+    ("android_app_import", "moe.shizuku.privileged.api"),
+    ("prebuilt_etc", "privapp-permissions-shizuku"),
+):
+    if "product_specific" in shizuku_block(kind, module_name):
+        raise SystemExit(
+            "the pinned module installs Shizuku on the product partition:"
+            " the server JVM cannot load the /system libraries from there"
+            " (ROM run 51902064519)"
+        )
+script = root / "modules/apps/overlay/shizuku/shizuku.sh"
+if not any(line.startswith("apk=/system/") for line in script.read_text().splitlines()):
+    raise SystemExit("the pinned server script no longer reads the APK on /system")
+
 
 def soong_names(text):
     return set(re.findall(r'name:\s*"([A-Za-z0-9_.-]+)"', str(text)))
