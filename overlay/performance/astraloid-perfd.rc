@@ -3,9 +3,11 @@
 # for the cpufreq scaling_min_freq and scaling_max_freq nodes (system:system 664,
 # which a root process without CAP_DAC_OVERRIDE cannot write). No capability.
 # Started once the vendor post-boot script has finished, so that its governor
-# and frequency writes stay in place; the daemon waits for that state itself
-# (overlay/performance/main.c), because init.svc.* property changes never run
-# property-trigger actions on this ROM (console replay, tk-ef0a60).
+# and frequency writes stay in place; the daemon waits for the vendor's own
+# completion signal vendor.post_boot.parsed itself (set after the vendor's
+# governor writes), with the kernel-post-boot state as the portable fallback
+# (overlay/performance/main.c), because a trigger or a read on init.svc.*
+# never acts on this ROM (console replay, tk-ef0a60).
 service astraloid-perfd /vendor/bin/astraloid-perfd
     class late_start
     user root

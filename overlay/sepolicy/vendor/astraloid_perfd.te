@@ -19,3 +19,10 @@ allow astraloid_perfd vendor_sysfs_kgsl:file w_file_perms;
 
 # perf-hal request lists, only written.
 allow astraloid_perfd vendor_sysfs_msm_perf:file w_file_perms;
+
+# The vendor completion signal for its own post-boot writes: the daemon
+# polls it first, because the init.svc.* service status is refused to this
+# domain (a platform-private type, tk-ef0a60). This is one read-only grant on
+# the vendor type the ROM already publishes; nothing is widened on the
+# platform side.
+allow astraloid_perfd vendor_mpctl_prop:file { getattr map read open };
