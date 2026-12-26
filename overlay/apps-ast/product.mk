@@ -13,8 +13,6 @@ PRODUCT_PACKAGES += \
     obtainium-emulation-pack \
     obtainium-emulation-pack-LICENSE \
     astraloid-apps-pin \
-    astraloid-obtainium-prefs-xml \
-    astraloid-obtainium-prefs \
     astraloid-applist \
     config-packs-sources \
     AstraloidShizukuTile

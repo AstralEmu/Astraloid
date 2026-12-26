@@ -243,7 +243,7 @@ jobs:
         # file (ROM run 51887314150) and the abi follows the rules the build
         # applies to the same board files. @flow would let a dispatch meet an
         # action without --manifest-only and lose the module silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@c466d7c0a3012246567f137cf1c379a9b96b6510
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@ee5ceefe774f80d18dde6b648182256bce7f76c4
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
           modules: ${{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}

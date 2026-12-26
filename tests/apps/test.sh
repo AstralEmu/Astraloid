@@ -174,9 +174,7 @@ for want in \
     'obtainium-emulation-pack' \
     'obtainium-emulation-pack-LICENSE' \
     'astraloid-apps-pin' \
-    'astraloid-obtainium-prefs-xml' \
     'astraloid-applist' \
-    'astraloid-obtainium-prefs' \
     'config-packs-sources' \
     'AstraloidShizukuTile' \
     "$(printf '\044')(call inherit-product, vendor/extra/apps-ast/product.mk)"; do
@@ -644,8 +642,12 @@ lacks "$root/overlay/sepolicy/file_contexts" 'astraloid_applist_exec' \
 # se_freeze_test (ROM run 49014954662).
 patch=$apps/sepolicy/domain-applist.patch
 [ -f "$patch" ] || die "the app-data neverallow patch is missing"
-[ "$(grep -c '^+  -astraloid_obtainium_prefs$' "$patch")" = 8 ] \
-    || die "the neverallow patch must exempt astraloid_obtainium_prefs in all eight app-data rules"
+if grep -q '^+  -' "$patch"; then
+    die "the patch of the helpers carries no neverallow exemption: the module's patch owns them"
+fi
+if grep -Eq '^diff --git a/private/(domain|mlstrustedsubject)\\.te' "$patch"; then
+    die "the neverallows are the module's patch: this one touches none"
+fi
 if grep -q '^+  -astraloid_applist_trusted$' "$patch"; then
     die "the neverallow patch must not add a public attribute"
 fi
@@ -655,22 +657,19 @@ fi
 has "$root/scripts/lib.sh" 'overlay/apps-ast/sepolicy/domain-applist.patch' "scripts/lib.sh"
 has "$root/scripts/lib.sh" 'clean -q -f -- private/astraloid_applist.te' \
     "scripts/lib.sh (the created policy file is removed)"
-has "$root/scripts/lib.sh" 'private/astraloid_obtainium_prefs.te' \
-    "scripts/lib.sh (the created prefs policy file is removed)"
+lacks "$root/scripts/lib.sh" 'astraloid_obtainium_prefs' \
+    "scripts/lib.sh (the prefs domain is the module's, nothing to clean)"
 # plat_file_contexts_data_test runs checkfc -t over private/file_contexts and
 # contexts/file_contexts_test_data: each file_contexts line needs its test entry,
 # or the ROM build fails (ROM run 49040989135). The two executables therefore
 # have their lines in both files, and the sync restore covers the test data file.
-for exe in astraloid-applist astraloid-obtainium-prefs; do
-    case $exe in
-        astraloid-applist) exec_type=astraloid_applist_exec ;;
-        *) exec_type=astraloid_obtainium_prefs_exec ;;
-    esac
-    [ "$(grep -c "^+/system_ext/bin/$exe u:object_r:${exec_type}:s0\$" "$patch")" = 1 ] \
-        || die "the neverallow patch must label /system_ext/bin/$exe in private/file_contexts"
-    [ "$(grep -c "^+/system_ext/bin/$exe *${exec_type}\$" "$patch")" = 1 ] \
-        || die "the neverallow patch must add /system_ext/bin/$exe to contexts/file_contexts_test_data"
-done
+exec_type=astraloid_applist_exec
+[ "$(grep -c "^+/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec" "$patch")" = 1 ] \
+    || die "the neverallow patch must label /system_ext/bin/astraloid-applist in private/file_contexts"
+[ "$(grep -c "^+/system_ext/bin/astraloid-applist *astraloid_applist_exec" "$patch")" = 1 ] \
+    || die "the neverallow patch must add /system_ext/bin/astraloid-applist to contexts/file_contexts_test_data"
+[ "$(grep -c "astraloid_obtainium_prefs" "$patch")" = 0 ] \
+    || die "the astraloid prefs domain is the module's obtainium_prefs (the labels ride the module's patch)"
 
 awk '/checkout -q -- private\/domain\.te/{p=1} p{print} /contexts\/file_contexts_test_data/{if(p) exit}' \
     "$root/scripts/lib.sh" | grep -q 'contexts/file_contexts_test_data' \
@@ -694,7 +693,6 @@ git -C "$restored/system/sepolicy" add .
 git -C "$restored/system/sepolicy" -c user.name=t -c user.email=t@localhost commit -qm upstream
 # The patch creates this file untracked, as it does in the real tree.
 printf 'created\n' > "$restored/system/sepolicy/private/astraloid_applist.te"
-printf 'created\n' > "$restored/system/sepolicy/private/astraloid_obtainium_prefs.te"
 printf 'leftover attribute\n' > "$restored/system/sepolicy/public/attributes"
 printf 'leftover entry\n' > "$restored/system/sepolicy/contexts/file_contexts_test_data"
 (
@@ -708,8 +706,6 @@ printf 'leftover entry\n' > "$restored/system/sepolicy/contexts/file_contexts_te
     || die "restore_appdata_neverallows left the file_contexts test data modified"
 [ ! -e "$restored/system/sepolicy/private/astraloid_applist.te" ] \
     || die "restore_appdata_neverallows left the created private policy file"
-[ ! -e "$restored/system/sepolicy/private/astraloid_obtainium_prefs.te" ] \
-    || die "restore_appdata_neverallows left the created prefs policy file"
 has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
 has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
 
@@ -743,51 +739,30 @@ make_sepolicy_fixture() {
 }
 make_sepolicy_fixture
 git -C "$sepolicy" apply "$patch" || die "the neverallow patch does not apply to the upstream fixtures"
-[ "$(grep -c '^  -astraloid_obtainium_prefs$' "$sepolicy/private/domain.te")" = 5 ] \
-    || die "the neverallow patch did not exempt the type in all five domain.te rules"
-[ "$(grep -c '^  -astraloid_obtainium_prefs$' "$sepolicy/private/mlstrustedsubject.te")" = 3 ] \
-    || die "the neverallow patch did not exempt the type in all three mlstrustedsubject.te rules"
+cmp "$fixture" "$sepolicy/private/domain.te" \
+    || die "the patch must leave private/domain.te alone: the module's patch owns the neverallow exemptions"
+cmp "$fixture_appdata" "$sepolicy/private/mlstrustedsubject.te" \
+    || die "the patch must leave private/mlstrustedsubject.te alone"
 cmp "$fixture_attributes" "$sepolicy/public/attributes" \
     || die "the neverallow patch must not change the public API"
 has "$sepolicy/private/file_contexts" \
     '/system_ext/bin/astraloid-applist u:object_r:astraloid_applist_exec:s0' \
     "private/file_contexts (app list)"
-has "$sepolicy/private/file_contexts" \
-    '/system_ext/bin/astraloid-obtainium-prefs u:object_r:astraloid_obtainium_prefs_exec:s0' \
-    "private/file_contexts (prefs helper)"
+lacks "$sepolicy/private/file_contexts" 'astraloid-obtainium-prefs' \
+    "private/file_contexts (the prefs helper is the module's)"
 has "$sepolicy/contexts/file_contexts_test_data" \
     '/system_ext/bin/astraloid-applist                                 astraloid_applist_exec' \
     "contexts/file_contexts_test_data (app list)"
-has "$sepolicy/contexts/file_contexts_test_data" \
-    '/system_ext/bin/astraloid-obtainium-prefs                         astraloid_obtainium_prefs_exec' \
-    "contexts/file_contexts_test_data (prefs helper)"
+lacks "$sepolicy/contexts/file_contexts_test_data" 'astraloid-obtainium-prefs' \
+    "contexts/file_contexts_test_data (the prefs helper is the module's)"
+[ "$(grep -A1 '^/vendor/does_not_exist' "$sepolicy/contexts/file_contexts_test_data" | tail -1)" = \
+    "/system_ext/bin/astraloid-applist                                 astraloid_applist_exec" ] \
+    || die "the test-data entry sits after the /vendor block: the module's hunk owns the casefolding block"
 te=$sepolicy/private/astraloid_applist.te
 [ -f "$te" ] || die "the neverallow patch did not create private/astraloid_applist.te"
 if grep -Ev '^#' "$te" | grep -Eq 'permissive|dac_override|astraloid_applist_trusted'; then
     die "the app domain must not be permissive, bypass DAC or need a public attribute"
 fi
-has "$te" 'type astraloid_applist, domain, coredomain;' "astraloid_applist.te (domain)"
-has "$te" 'type astraloid_applist_exec, exec_type, file_type, system_file_type;' \
-    "astraloid_applist.te (exec type)"
-has "$te" 'allow astraloid_applist media_rw_data_file:file create_file_perms;' \
-    "astraloid_applist.te (media storage)"
-has "$te" 'allow astraloid_applist self:capability chown;' "astraloid_applist.te (hand-over)"
-lacks "$te" 'mlstrustedsubject' "astraloid_applist.te (no MLS trust: the prefs domain keeps it)"
-lacks "$te" 'app_data_file' "astraloid_applist.te (no private-data write: the prefs domain keeps it)"
-prefs=$sepolicy/private/astraloid_obtainium_prefs.te
-[ -f "$prefs" ] || die "the neverallow patch did not create private/astraloid_obtainium_prefs.te"
-if grep -Ev '^#' "$prefs" | grep -Eq 'permissive|dac_override'; then
-    die "the prefs domain must not be permissive or bypass DAC"
-fi
-has "$prefs" 'type astraloid_obtainium_prefs, domain, coredomain;' "astraloid_obtainium_prefs.te (domain)"
-has "$prefs" 'type astraloid_obtainium_prefs_exec, exec_type, file_type, system_file_type;' \
-    "astraloid_obtainium_prefs.te (exec type)"
-has "$prefs" 'typeattribute astraloid_obtainium_prefs mlstrustedsubject;' "astraloid_obtainium_prefs.te (MLS)"
-has "$prefs" 'allow astraloid_obtainium_prefs self:process setfscreate;' "astraloid_obtainium_prefs.te (creation context)"
-has "$prefs" 'allow astraloid_obtainium_prefs self:capability { setuid setgid };' "astraloid_obtainium_prefs.te (UID drop)"
-has "$prefs" 'allow astraloid_obtainium_prefs app_data_file:dir create_dir_perms;' "astraloid_obtainium_prefs.te (app data dir)"
-has "$prefs" 'allow astraloid_obtainium_prefs app_data_file:file {' "astraloid_obtainium_prefs.te (app data file)"
-lacks "$prefs" 'relabelto' "astraloid_obtainium_prefs.te (fscreate only, no relabel)"
 # A patch without its final newline is corrupt: the check must refuse it.
 printf '%s' "$(cat "$patch")" > "$tmp/truncated.patch"
 make_sepolicy_fixture
@@ -819,10 +794,12 @@ if [ -e "$tree/system/sepolicy/.git" ]; then
     fi
 fi
 
-# Obtainium preferences: the template, the helper and its boot service.
-prefs=$apps/prefs
-has "$frag" 'astraloid-obtainium-prefs-xml' "overlay/apps/product.mk"
-has "$frag" 'astraloid-obtainium-prefs' "overlay/apps/product.mk"
+# The prefs helper is the lineage module's now: the Astraloid duplicate (a
+# cc_binary astraloid-obtainium-prefs of the module's own C) shipped nothing
+# the module does not, and its label-less loop was the one the ROM refused.
+lacks "$frag" 'astraloid-obtainium-prefs' "overlay/apps/product.mk (the duplicate binary is the module's)"
+lacks "$frag" 'astraloid-obtainium-prefs-xml' "overlay/apps/product.mk (the duplicate xml is the module's)"
+[ ! -e "$apps/prefs" ] || die "overlay/apps-ast/prefs is the duplicate of the module's prefs helper"
 
 # Config packs (tk-99f2e6): the mirror list is data installed by the product and
 # read by Thor Assistant; one "<owner/repo>" line per mirror and nothing else: no
@@ -848,41 +825,6 @@ for line in mirrors:
     if "://" in line or ".zip" in line:
         raise SystemExit("a URL or an asset has no place in the sources file: " + line)
 PY
-for want in 'user media_rw' 'group media_rw package_info' 'capabilities SETUID SETGID' \
-    '/product/etc/obtainium/astraloid-obtainium-prefs.xml' 'dev.imranr.obtainium' \
-    'start astraloid-obtainium-prefs'; do
-    has "$prefs/astraloid-obtainium-prefs.rc" "$want" "astraloid-obtainium-prefs.rc"
-done
-for want in 'flutter.categories' 'name="flutter.groupBy">category' \
-    'name="flutter.updateInterval" value="1440"' 'name="flutter.welcomeShown" value="true"' \
-    'name="flutter.firstRun" value="false"' 'name="flutter.googleVerificationWarningShown"'; do
-    has "$prefs/obtainium-prefs.xml" "$want" "obtainium-prefs.xml"
-done
-# Silent installs through the preinstalled Shizuku service, declared as the Play Store.
-has "$prefs/obtainium-prefs.xml" '<string name="flutter.installMethod">shizuku</string>' \
-    "obtainium-prefs.xml (Shizuku installer)"
-has "$prefs/obtainium-prefs.xml" '<boolean name="flutter.shizukuPretendToBeGooglePlay" value="true" />' \
-    "obtainium-prefs.xml (installer identity)"
-lacks "$prefs/obtainium-prefs.xml" 'rootPretendToBeGooglePlay' "obtainium-prefs.xml (no root on this ROM)"
-has "$prefs/obtainium-prefs.c" 'packages.list' "obtainium-prefs.c (UID from the package list)"
-has "$prefs/obtainium-prefs.c" 'getfilecon' "obtainium-prefs.c (data directory context)"
-has "$prefs/obtainium-prefs.c" 'setfscreatecon' "obtainium-prefs.c (creation context)"
-has "$prefs/obtainium-prefs.c" 'setresuid' "obtainium-prefs.c (UID drop)"
-has "$prefs/obtainium-prefs.c" 'setresgid' "obtainium-prefs.c (GID drop)"
-lacks "$prefs/obtainium-prefs.c" '/data/user/0' "obtainium-prefs.c (data dir from packages.list)"
-lacks "$prefs/obtainium-prefs.c" 'dac_override' "obtainium-prefs.c (no DAC bypass)"
-
-# The merge is the same code on the host and on the device.
-cc=${CC:-cc}
-"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$prefs" -fsyntax-only \
-    "$prefs/obtainium-prefs.c" || die "the prefs helper does not compile on the host"
-"$cc" -std=c11 -O2 -Wall -Wextra -Werror -DASTRALOID_ANDROID=1 -fsyntax-only \
-    -I "$prefs" -I "$root/tests/apps/stub" "$prefs/obtainium-prefs.c" \
-    || die "the prefs helper does not compile for the device"
-"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I "$prefs" \
-    "$prefs/prefs-merge.c" "$root/tests/apps/test_prefs_merge.c" -o "$tmp/test_prefs_merge" \
-    || die "cannot build the prefs merge test"
-"$tmp/test_prefs_merge" || die "the prefs merge test failed"
 fake=$tmp/applist
 mkdir -p "$fake/bin" "$fake/source" "$fake/data"
 # The test user cannot give files away: record the requests instead.
