@@ -404,6 +404,35 @@ git -C "$tmp/ll-pin" fetch -q --depth 1 https://github.com/AstralEmu/lineage-lin
 if ! git -C "$tmp/ll-pin" archive "$pin" tools contract modules | tar -x -C "$tmp/ll-pin"; then
     die "cannot unpack the pinned lineage-linux revision $pin"
 fi
+
+# The two sepolicy patches compose whatever the order (ROM run 51922810124:
+# the integration applied the module patch, then the build's
+# patch_appdata_neverallows could not find its test-data block any more).
+seporder=$tmp/sepolicy-order
+make_policy() { # <dir> - the upstream fixture tree both patches anchor on
+    local d=$1
+    rm -rf "$d"
+    mkdir -p "$d/private" "$d/public" "$d/contexts"
+    cp "$root/tests/apps/fixtures/domain-te-neverallows.te" "$d/private/domain.te"
+    cp "$root/tests/apps/fixtures/mlstrustedsubject-te-neverallows.te" "$d/private/mlstrustedsubject.te"
+    cp "$root/tests/apps/fixtures/private-file-contexts" "$d/private/file_contexts"
+    cp "$root/tests/apps/fixtures/public-attributes" "$d/public/attributes"
+    cp "$root/tests/apps/fixtures/file-contexts-test-data" "$d/contexts/file_contexts_test_data"
+    git -C "$d" init -q
+}
+module_patch=$tmp/ll-pin/modules/apps/overlay/sepolicy-neverallows.patch
+list_patch=$root/overlay/apps-ast/sepolicy/domain-applist.patch
+make_policy "$seporder/side-a"
+git -C "$seporder/side-a" apply "$module_patch" \
+    || die 'the module patch no longer applies to the upstream fixtures'
+git -C "$seporder/side-a" apply "$list_patch" \
+    || die 'the app-list patch must still apply after the module patch (ROM run 51922810124)'
+make_policy "$seporder/side-b"
+git -C "$seporder/side-b" apply "$list_patch" \
+    || die 'the app-list patch no longer applies to the upstream fixtures'
+git -C "$seporder/side-b" apply "$module_patch" \
+    || die 'the module patch must still apply after the app-list patch'
+
 decl=$(sed -n "s/^[[:space:]]*LINUX_ANDROID_APPS: '\(.*\)'/\1/p" "$wf" | tr '\n' ' ')
 [ -n "$decl" ] || die 'the LINUX_ANDROID_APPS declaration did not extract'
 python3 -I - "$tmp/ll-pin" "$decl" "$root" <<'PY'
