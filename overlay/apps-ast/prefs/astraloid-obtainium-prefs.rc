@@ -6,7 +6,7 @@
 # astraloid_obtainium_prefs from those neverallows
 # (overlay/apps/sepolicy/domain-applist.patch); docs/apps.md records the
 # security compromise.
-service astraloid-obtainium-prefs /system_ext/bin/astraloid-obtainium-prefs /product/etc/obtainium/obtainium-prefs.xml dev.imranr.obtainium
+service astraloid-obtainium-prefs /system_ext/bin/astraloid-obtainium-prefs /product/etc/obtainium/astraloid-obtainium-prefs.xml dev.imranr.obtainium
     class late_start
     user media_rw
     group media_rw package_info

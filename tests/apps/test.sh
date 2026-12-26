@@ -116,20 +116,19 @@ for want in \
     'name: "astraloid-apps-pin"' \
     'src: "resolved.pin"' \
     'filename: "astraloid-apps.pin"' \
-    'name: "shizuku_libadb"' \
-    'name: "shizuku_librish"' \
-    'name: "shizuku_libshizuku"' \
-    'stem: "libadb"' \
-    'stem: "librish"' \
-    'stem: "libshizuku"' \
-    'compile_multilib: "64"' \
-    'strip: {' \
-    'name: "astraloid-shizuku"' \
-    'src: "astraloid-shizuku.sh"' \
-    'init_rc: ["astraloid-shizuku.rc"]' \
-    'name: "Shizuku-API-LICENSE"' \
-    'name: "Shizuku-NOTICE"'; do
+    'name: "config-packs-sources"'; do
     has "$bp" "$want" "Android.bp"
+done
+# The Shizuku server, its libraries, its grants and its license texts are the
+# pinned module's outputs (tests/linux-modules/test.sh reads them from the
+# pinned revision): the overlay must not re-declare one, Soong refuses the
+# duplicate module name.
+for absent in 'shizuku_libadb' 'shizuku_librish' 'shizuku_libshizuku' \
+    'stem: "libadb"' 'stem: "librish"' 'stem: "libshizuku"' \
+    'astraloid-shizuku' 'Shizuku-API-LICENSE' 'Shizuku-NOTICE' \
+    'Shizuku-LICENSE' 'default-permissions-shizuku' \
+    'privapp-permissions-shizuku' 'compile_multilib: "64"' 'strip: {'; do
+    lacks "$bp" "$absent" "Android.bp (the module generates $absent)"
 done
 lacks "$bp" 'preprocessed: true' && lacks "$bp" 'android_app_import' \
     || die "Android.bp: the apps module installs the two APKs, not the overlay"
@@ -175,28 +174,24 @@ for want in \
     'obtainium-emulation-pack' \
     'obtainium-emulation-pack-LICENSE' \
     'astraloid-apps-pin' \
-    'obtainium-prefs' \
+    'astraloid-obtainium-prefs-xml' \
     'astraloid-applist' \
     'astraloid-obtainium-prefs' \
-    'shizuku_libadb' 'shizuku_librish' 'shizuku_libshizuku' \
-    'astraloid-shizuku' \
     'config-packs-sources' \
-    'Shizuku-API-LICENSE' 'Shizuku-NOTICE' \
     'AstraloidShizukuTile' \
-    "\$(call inherit-product, vendor/extra/apps-ast/product.mk)"; do
+    "$(printf '\044')(call inherit-product, vendor/extra/apps-ast/product.mk)"; do
     has "$frag" "$want" "overlay/apps-ast/product.mk"
 done
 for absent in 'Obtainium-LICENSE' 'obtainium-source-offer' 'obtainium-pack-source' \
     'default-permissions-obtainium' 'moe.shizuku.privileged.api' \
-    'default-permissions-shizuku' 'privapp-permissions-shizuku' 'Shizuku-LICENSE'; do
+    'default-permissions-shizuku' 'privapp-permissions-shizuku' 'Shizuku-LICENSE' \
+    'shizuku_libadb' 'astraloid-shizuku' 'Shizuku-API-LICENSE' 'Shizuku-NOTICE'; do
     lacks "$frag" "$absent" "overlay/apps-ast/product.mk (the apps module declares $absent)"
 done
 
-# Build hook: the list and the pack are fetched after breakfast, and the server
-# libraries are extracted from the APK the apps module downloaded.
-has "$inc" 'get_build_var TARGET_CPU_ABI' "scripts/in-container.sh (ABI resolved from the build)"
+# Build hook: the list and the pack are fetched after breakfast; the server
+# libraries are the module's tree output, nothing is extracted in-container.
 has "$inc" 'fetch_app_list /tree' "scripts/in-container.sh (list and pack fetch)"
-has "$inc" 'extract_shizuku_libs /tree' "scripts/in-container.sh (server libraries of the module APK)"
 
 # No host-specific path in the shipped files or the documentation.
 if grep -RIn --exclude=test.sh -e '/home/' -e '/tmp/' "$apps" "$root/tests/apps" "$docs"; then
@@ -826,7 +821,7 @@ fi
 
 # Obtainium preferences: the template, the helper and its boot service.
 prefs=$apps/prefs
-has "$frag" 'obtainium-prefs' "overlay/apps/product.mk"
+has "$frag" 'astraloid-obtainium-prefs-xml' "overlay/apps/product.mk"
 has "$frag" 'astraloid-obtainium-prefs' "overlay/apps/product.mk"
 
 # Config packs (tk-99f2e6): the mirror list is data installed by the product and
@@ -854,7 +849,7 @@ for line in mirrors:
         raise SystemExit("a URL or an asset has no place in the sources file: " + line)
 PY
 for want in 'user media_rw' 'group media_rw package_info' 'capabilities SETUID SETGID' \
-    '/product/etc/obtainium/obtainium-prefs.xml' 'dev.imranr.obtainium' \
+    '/product/etc/obtainium/astraloid-obtainium-prefs.xml' 'dev.imranr.obtainium' \
     'start astraloid-obtainium-prefs'; do
     has "$prefs/astraloid-obtainium-prefs.rc" "$want" "astraloid-obtainium-prefs.rc"
 done

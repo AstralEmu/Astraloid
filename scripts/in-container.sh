@@ -195,14 +195,10 @@ do_build() {
     esac
     check_signing
     refresh_signing_stamp /astraloid /tree
-    # apply_overlay deleted the fetched files. The two APKs are already in the
-    # tree (the apps module applied over it before the build); the Obtainium
-    # list and the emulation pack are fetched here, and the Shizuku server
-    # libraries are extracted from the module's APK for the target ABI, which
-    # only breakfast knows.
+    # apply_overlay deleted the fetched files. The two APKs and the Shizuku
+    # server libraries are already in the tree (the apps module applied over it
+    # before the build); the Obtainium list and the emulation pack are fetched here.
     fetch_app_list /tree || die "cannot fetch the Obtainium list"
-    extract_shizuku_libs /tree "$(get_build_var TARGET_CPU_ABI)" \
-        || die "cannot extract the Shizuku server libraries"
     # The overlay only matters if the product configuration consumed it.
     product_props=$(get_build_var PRODUCT_PRODUCT_PROPERTIES 2>&1) \
         || die "cannot dump PRODUCT_PRODUCT_PROPERTIES"
@@ -263,11 +259,8 @@ do_module() {
     check_signing
     refresh_signing_stamp /astraloid /tree "$module"
     # apply_overlay removed the fetched files, and Soong reads the whole overlay
-    # whatever the module: the list and the pack are fetched again, and the
-    # server libraries extracted, once the target ABI is known.
+    # whatever the module: the list and the pack are fetched again.
     fetch_app_list /tree || die "cannot fetch the Obtainium list"
-    extract_shizuku_libs /tree "$(get_build_var TARGET_CPU_ABI)" \
-        || die "cannot extract the Shizuku server libraries"
     m -j"$jobs" "$module" || die "incremental build of $module failed"
 
     while IFS=$'\t' read -r key mode path; do
