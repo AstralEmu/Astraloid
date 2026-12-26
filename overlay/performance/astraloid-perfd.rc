@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 # Root owner for the kgsl and msm_performance nodes (root 644); the group system
 # for the cpufreq scaling_min_freq and scaling_max_freq nodes (system:system 664,
-# which a root process without CAP_DAC_OVERRIDE cannot write). No capability. Started once the vendor post-boot script has finished, so that its
-# governor and frequency writes do not overwrite the ones made here.
+# which a root process without CAP_DAC_OVERRIDE cannot write). No capability.
+# Started once the vendor post-boot script has finished, so that its governor
+# and frequency writes stay in place; the daemon waits for that state itself
+# (overlay/performance/main.c), because init.svc.* property changes never run
+# property-trigger actions on this ROM (console replay, tk-ef0a60).
 service astraloid-perfd /vendor/bin/astraloid-perfd
     class late_start
     user root
@@ -10,5 +13,5 @@ service astraloid-perfd /vendor/bin/astraloid-perfd
     capabilities
     disabled
 
-on property:sys.boot_completed=1 && property:init.svc.kernel-post-boot=stopped
+on property:sys.boot_completed=1
     start astraloid-perfd

@@ -116,6 +116,7 @@ for want in \
     'defaults-settings' \
     'swappiness' \
     'config_dreamsDefaultComponent' \
+    'sys.boot_completed=1' \
     'ro.boot.wificountrycode' \
     'show_ime_with_hard_keyboard' \
     'wifi_scan_throttle_enabled' \
