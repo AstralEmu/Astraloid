@@ -44,6 +44,7 @@ n=0
 n=$((n + 1))
 printf '%d\n' "$n" > "$BASE_COUNT"
 printf '%s\n' "$@" > "$BASE_ARGS.$n"
+if [ -n "${BASE_ABI:-}" ]; then printf '%s\n' "${BASE_ABI}"; fi
 if [ -n "$BASE_FAIL_AT" ] && [ "$n" = "$BASE_FAIL_AT" ]; then
     exit "$BASE_FAIL"
 fi
@@ -131,17 +132,47 @@ same "$tmp/expected-apply" "$(argfile "$args" 4)"
 
 # The apps declaration and the module options ride the integration run: the
 # wrapper forwards them by env name (the build step declares them).
+# The apps integration asks the build for the ABI first (the build's own
+# breakfast answers; the value rides the integration run by env name) and the
+# options of the caller ride by name too.
 reset
 env LINUX_ANDROID_MODULES=apps LINUX_ANDROID_STACK="$tmp/stack" \
     LINUX_ANDROID_APPS='{"sources": [], "apps": [], "shizuku": true}' LINUX_ANDROID_OPTIONS='abi=auto' \
+    BASE_ABI=arm64-v8a \
     "$wrapper" "${prepare_argv[@]}"
-check "injected runs (declaration)" "$(runs)" 4
-got=$(argfile "$args" 3)
+check "injected runs (declaration)" "$(runs)" 5
+read_abi=$(argfile "$args" 3)
+grep -Fq -- 'source build/envsetup.sh' "$read_abi" \
+    || die 'the wrapper does not read the build answer for the abi'
+grep -Fq -- 'get_build_var TARGET_CPU_ABI' "$read_abi" \
+    || die 'the abi read does not ask the build variable'
+grep -Fq -- 'breakfast' "$read_abi" \
+    || die 'the abi read does not run the breakfast of the build'
+got=$(argfile "$args" 4)
 grep -Fqx -- '-e' "$got" || die 'the declaration goes in as an environment value'
 grep -Fqx -- LINUX_ANDROID_APPS "$got" \
     || die 'the integration run does not carry LINUX_ANDROID_APPS'
 grep -Fqx -- LINUX_ANDROID_OPTIONS "$got" \
     || die 'the integration run does not carry LINUX_ANDROID_OPTIONS'
+grep -Fqx -- 'TARGET_CPU_ABI=arm64-v8a' "$got" \
+    || die 'the integration run does not carry the build abi answer'
+
+# A failed build answer stops the build before the integration, loud.
+reset
+expect_failure "abi read failure" "cannot read TARGET_CPU_ABI" \
+    env BASE_FAIL_AT=3 BASE_FAIL=9 LINUX_ANDROID_MODULES=apps LINUX_ANDROID_STACK="$tmp/stack" \
+    LINUX_ANDROID_APPS='{"sources": [], "apps": [], "shizuku": true}' BASE_ABI=arm64-v8a \
+    "$wrapper" "${prepare_argv[@]}"
+check "abi read failure runs" "$(runs)" 3
+expect_failure "empty build abi" "TARGET_CPU_ABI is empty" \
+    env LINUX_ANDROID_MODULES=apps LINUX_ANDROID_STACK="$tmp/stack" \
+    LINUX_ANDROID_APPS='{"sources": [], "apps": [], "shizuku": true}' \
+    "$wrapper" "${prepare_argv[@]}"
+reset
+expect_failure "failed abi read" "cannot read TARGET_CPU_ABI" \
+    env BASE_FAIL_AT=3 BASE_FAIL=9 LINUX_ANDROID_MODULES=apps LINUX_ANDROID_STACK="$tmp/stack" \
+    LINUX_ANDROID_APPS='{"sources": [], "apps": [], "shizuku": true}' BASE_ABI=arm64-v8a \
+    "$wrapper" "${prepare_argv[@]}"
 
 # Two modules travel as one --modules value.
 reset

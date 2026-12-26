@@ -77,7 +77,24 @@ if [ "$rc" -ne 0 ]; then exit "$rc"; fi
 opts=("${args[@]:1:inner - 2}")
 "$base" run "${opts[@]}" "$image" \
     bash -c 'source /astraloid/scripts/lib.sh && restore_launcher /tree'
-"$base" run "${opts[@]}" "${env_args[@]}" -v "$stack:/stack:ro" "$image" \
+# The apps module resolves the {abi} of its upstream assets, and the build
+# itself is the caller that answers: breakfast here runs on the prepared tree
+# (whose inherits tolerate the module files the apply has not written yet) and
+# its answer rides the integration run by env name. The caller's options must
+# not carry it: option arguments reach every module apply, and the modules
+# that declare no options refuse them.
+abi_args=()
+case " $modules " in
+    *' apps '*)
+        abi=$("$base" run "${opts[@]}" "$image" \
+            bash -c 'cd /tree && source build/envsetup.sh >&2 && breakfast "$ASTRALOID_DEVICE" "$ASTRALOID_VARIANT" >&2 && get_build_var TARGET_CPU_ABI') \
+            || die "cannot read TARGET_CPU_ABI: the build read failed before the module integration"
+        [ -n "$abi" ] \
+            || die "TARGET_CPU_ABI is empty: the apps module has no abi to resolve"
+        abi_args+=(-e "TARGET_CPU_ABI=$abi")
+        ;;
+esac
+"$base" run "${opts[@]}" "${env_args[@]}" "${abi_args[@]}" -v "$stack:/stack:ro" "$image" \
     python3 /stack/tools/use_linux_android.py --tree /tree --stack /stack \
     --engine host --no-sync --no-verify --modules "$modules"
 exec "$base" run "${opts[@]}" "$image" \
