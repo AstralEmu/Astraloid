@@ -240,7 +240,7 @@ jobs:
         # pin stays on the fixing commit; its flow merge takes the pin back
         # once lineage CI is green. @flow would let a dispatch meet an action
         # without --manifest-only and lose the module silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@247bad4d37983f1e933b4d3bf7fe2c4575e1027c
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@16c6943ff5829ac89659ec485a949aac5ed957e5
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
           modules: ${{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}
