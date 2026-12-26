@@ -657,8 +657,8 @@ fi
 has "$root/scripts/lib.sh" 'overlay/apps-ast/sepolicy/domain-applist.patch' "scripts/lib.sh"
 has "$root/scripts/lib.sh" 'clean -q -f -- private/astraloid_applist.te' \
     "scripts/lib.sh (the created policy file is removed)"
-lacks "$root/scripts/lib.sh" 'astraloid_obtainium_prefs' \
-    "scripts/lib.sh (the prefs domain is the module's, nothing to clean)"
+has "$root/scripts/lib.sh" 'private/astraloid_obtainium_prefs.te' \
+    "scripts/lib.sh (the leftover of the removed duplicate is still cleaned)"
 # plat_file_contexts_data_test runs checkfc -t over private/file_contexts and
 # contexts/file_contexts_test_data: each file_contexts line needs its test entry,
 # or the ROM build fails (ROM run 49040989135). The two executables therefore
@@ -692,7 +692,14 @@ git -C "$restored/system/sepolicy" init -q
 git -C "$restored/system/sepolicy" add .
 git -C "$restored/system/sepolicy" -c user.name=t -c user.email=t@localhost commit -qm upstream
 # The patch creates this file untracked, as it does in the real tree.
-printf 'created\n' > "$restored/system/sepolicy/private/astraloid_applist.te"
+mkdir -p "$restored/system/sepolicy/private"
+# A build that ran an older revision of either patch left its created policy
+# file in the tree; repo sync keeps untracked files (ROM run 51925202678
+# compiled the leftover astraloid_obtainium_prefs.te of the duplicate into
+# the neverallow check). The restore removes every file any past revision
+# created, not only the ones the current patch creates.
+cp "$root/tests/apps/fixtures/astraloid-obtainium-prefs-leftover.te" \
+    "$restored/system/sepolicy/private/astraloid_obtainium_prefs.te"
 printf 'leftover attribute\n' > "$restored/system/sepolicy/public/attributes"
 printf 'leftover entry\n' > "$restored/system/sepolicy/contexts/file_contexts_test_data"
 (
@@ -706,6 +713,8 @@ printf 'leftover entry\n' > "$restored/system/sepolicy/contexts/file_contexts_te
     || die "restore_appdata_neverallows left the file_contexts test data modified"
 [ ! -e "$restored/system/sepolicy/private/astraloid_applist.te" ] \
     || die "restore_appdata_neverallows left the created private policy file"
+[ ! -e "$restored/system/sepolicy/private/astraloid_obtainium_prefs.te" ] \
+    || die "restore_appdata_neverallows left the created prefs policy file"
 has "$inc" 'patch_appdata_neverallows /astraloid /tree' "scripts/in-container.sh (build)"
 has "$inc" 'restore_appdata_neverallows /tree' "scripts/in-container.sh (sync)"
 
