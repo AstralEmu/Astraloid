@@ -99,19 +99,6 @@ do_sync() {
     verify_synced_manifest /astraloid/manifests/astraloid.xml /tree/.repo/astraloid-synced.xml
 }
 
-# Fetch the preinstalled app artifacts for the current product. apply_overlay
-# deletes vendor/extra, so this must run after it; the target ABI selects the
-# upstream Obtainium asset and only breakfast knows it.
-fetch_prebuilt_apps() {
-    local abi
-    abi=$(get_build_var TARGET_CPU_ABI) \
-        || die "cannot read TARGET_CPU_ABI for the preinstalled apps"
-    [ -n "$abi" ] \
-        || die "TARGET_CPU_ABI is empty: cannot select the Obtainium APK"
-    APPS_ABI=$abi bash /astraloid/overlay/apps/fetch-apps.sh /tree/vendor/extra/apps \
-        || die "cannot fetch the preinstalled apps"
-}
-
 # A build tree is reused between runs (ASTRALOID_HOME persists) and ninja records no
 # dependency on the signing material: an APK already built with another key set is installed
 # as is, and every signature-only permission of that app is then denied at boot (console
@@ -208,8 +195,14 @@ do_build() {
     esac
     check_signing
     refresh_signing_stamp /astraloid /tree
-    # apply_overlay deleted the fetched apps; the target ABI selects the asset.
-    fetch_prebuilt_apps
+    # apply_overlay deleted the fetched files. The two APKs are already in the
+    # tree (the apps module applied over it before the build); the Obtainium
+    # list and the emulation pack are fetched here, and the Shizuku server
+    # libraries are extracted from the module's APK for the target ABI, which
+    # only breakfast knows.
+    fetch_app_list /tree || die "cannot fetch the Obtainium list"
+    extract_shizuku_libs /tree "$(get_build_var TARGET_CPU_ABI)" \
+        || die "cannot extract the Shizuku server libraries"
     # The overlay only matters if the product configuration consumed it.
     product_props=$(get_build_var PRODUCT_PRODUCT_PROPERTIES 2>&1) \
         || die "cannot dump PRODUCT_PRODUCT_PROPERTIES"
@@ -269,10 +262,12 @@ do_module() {
     set -e
     check_signing
     refresh_signing_stamp /astraloid /tree "$module"
-    # apply_overlay removed every downloaded prebuilt, and Soong reads the whole
-    # overlay whatever the module: all of them are fetched again, once the target
-    # ABI is known.
-    fetch_prebuilt_apps
+    # apply_overlay removed the fetched files, and Soong reads the whole overlay
+    # whatever the module: the list and the pack are fetched again, and the
+    # server libraries extracted, once the target ABI is known.
+    fetch_app_list /tree || die "cannot fetch the Obtainium list"
+    extract_shizuku_libs /tree "$(get_build_var TARGET_CPU_ABI)" \
+        || die "cannot extract the Shizuku server libraries"
     m -j"$jobs" "$module" || die "incremental build of $module failed"
 
     while IFS=$'\t' read -r key mode path; do

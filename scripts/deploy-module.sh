@@ -14,7 +14,7 @@ usage() { printf 'usage: %s <module>\n' "${BASH_SOURCE[0]}" >&2; exit 2; }
 [ "$#" -eq 1 ] || usage
 name=$1
 
-records=$(module_info "$repo_dir" "$name") || exit 1
+records=$(module_info "$repo_dir" "$name") || die "cannot resolve the overlay module $name"
 
 mtype=
 package=

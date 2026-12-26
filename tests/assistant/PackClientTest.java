@@ -129,7 +129,7 @@ public class PackClientTest {
 
         // The shipped sources file parses and holds no pack id and no asset name.
         String root = System.getProperty("pack.repo", ".");
-        java.io.File shipped = new java.io.File(root, "overlay/apps/config-packs.sources");
+        java.io.File shipped = new java.io.File(root, "overlay/apps-ast/config-packs.sources");
         List<String> shippedLines = java.nio.file.Files.readAllLines(shipped.toPath());
         check(!PackSources.parse(shippedLines).isEmpty(), "the shipped file names a mirror");
         for (String line : shippedLines) {

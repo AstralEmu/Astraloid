@@ -45,10 +45,14 @@ on:
         type: string
         default: release
       linux_modules:
-        # L31: the lineage-linux extension modules (contract/interfaces.json) added to
-        # the tree of this build. Empty: nomodule, the ROM of today (the guard is on
-        # every module step below; the action itself would read empty as "all").
-        description: Space-separated lineage-linux module names (e.g. linux); empty builds today's ROM
+        # L31/tk-fdb604: more lineage-linux extension modules
+        # (contract/interfaces.json) on top of the apps, defaults and pixel-shift
+        # baseline that every ROM build installs. 'none' is the explicit opt-out:
+        # the ROM without any module (the action itself reads empty as "all").
+        description: >-
+          Space-separated lineage-linux module names added to the apps, defaults
+          and pixel-shift baseline (e.g. linux); 'none' builds the ROM without
+          any module
         required: false
         type: string
         default: ''
@@ -61,8 +65,11 @@ on:
         default: release
       linux_modules:
         # Same input as workflow_call, so "gh workflow run build -f linux_modules=linux"
-        # reaches the ROM job; empty or none keeps the dispatch byte-today.
-        description: Space-separated lineage-linux module names (e.g. linux); empty or none builds today's ROM
+        # reaches the ROM job; the names ride the apps, defaults and pixel-shift
+        # baseline; 'none' keeps the dispatch without any module.
+        description: >-
+          Space-separated lineage-linux module names added to the baseline
+          (e.g. linux); 'none' builds the ROM without any module
         required: false
         type: string
         default: ''
@@ -214,23 +221,25 @@ jobs:
           source scripts/lib.sh
           restore_launcher "$ASTRALOID_HOME/tree"
       - name: Prepare the Linux Android modules
-        # L31: the action runs in manifest-only mode before the sync, so the local
-        # manifest of each module lands in the tree and the ordinary repo sync of
-        # ./astraloid fetches the module projects too. The integration itself rides
-        # the keyless prepare container through scripts/module-engine.sh, after the
-        # prepare phase; two verify steps below check the result before collection.
-        # The event check matters: on push and schedule the inputs context is empty,
-        # where != '' would be true and would inject every declared module.
+        # L31/tk-fdb604: the action runs in manifest-only mode before the sync, so
+        # the local manifest of each module lands in the tree and the ordinary repo
+        # sync of ./astraloid fetches the module projects too. The integration
+        # itself rides the keyless prepare container through
+        # scripts/module-engine.sh, after the prepare phase; two verify steps below
+        # check the result before collection. The baseline (apps, defaults,
+        # pixel-shift) applies to every ROM build; the event check matters: on push
+        # and schedule the inputs context is empty, which reduces the guard to the
+        # baseline, and only an explicit 'none' opts out.
         if: >-
           ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
-          inputs.linux_modules != '' && inputs.linux_modules != 'none' }}
+          inputs.linux_modules != 'none' }}
         # Pinned to the lineage-linux flow merge sha (L35): a future action
         # change bumps this pin in its own ticket; @flow would let a dispatch meet
         # an action without --manifest-only and lose the module silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@413849a4bc00f96a0cfa6716ee3d6e7d475c6076
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@92892dcc44572fe8fa154f0b2af768d708ac668a
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
-          modules: ${{ inputs.linux_modules }}
+          modules: ${{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}
           manifest_only: 'true'
           sync: 'false'
           verify: 'false'
@@ -238,13 +247,25 @@ jobs:
         env:
           # Authenticates the app resolver's GitHub API calls (read-only token of the job).
           GITHUB_TOKEN: ${{ github.token }}
-          # Only a linux_modules run walks the engine through the wrapper that
-          # injects the module integration after the prepare phase; empty keeps
-          # the engine choice of ./astraloid and the run byte-today.
+          # The wrapper injects the module integration after the prepare phase;
+          # 'none' keeps the engine choice of ./astraloid and the run byte-today.
           CONTAINER_ENGINE: >-
             ${{ (github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch')
-            && inputs.linux_modules != '' && inputs.linux_modules != 'none'
+            && inputs.linux_modules != 'none'
             && format('{0}/scripts/module-engine.sh', github.workspace) || '' }}
+          # The apps declaration (tk-fdb604): the two preinstalled APKs are the
+          # lineage-linux apps module; the wrapper forwards the variable by name
+          # to the module integration run of the prepare phase.
+          LINUX_ANDROID_APPS: >-
+            [{"name": "Obtainium", "package": "dev.imranr.obtainium",
+            "github": "ImranR98/Obtainium", "asset": "app-{abi}-release.apk",
+            "license": "GPL-3.0",
+            "permissions": ["android.permission.POST_NOTIFICATIONS",
+            "moe.shizuku.manager.permission.API_V23"]},
+            {"name": "moe.shizuku.privileged.api", "package": "moe.shizuku.privileged.api",
+            "github": "thedjchi/Shizuku", "asset": "shizuku-{tag}.apk",
+            "license": "Apache-2.0", "privileged": true,
+            "privapp_permissions": ["android.permission.WRITE_SECURE_SETTINGS"]}]
         run: ./astraloid all
       - name: Stop the build container of a cancelled job
         if: cancelled()
@@ -259,7 +280,7 @@ jobs:
         # Linux stack it was dispatched with.
         if: >-
           ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
-          inputs.linux_modules != '' && inputs.linux_modules != 'none' }}
+          inputs.linux_modules != 'none' }}
         run: |
           [ -n "${LINUX_ANDROID_STACK:-}" ] \
               || { echo "::error::LINUX_ANDROID_STACK is empty: the action wrote no stack path"; exit 1; }
@@ -288,7 +309,7 @@ jobs:
         # verify of the applied module runs here, before the outputs are collected.
         if: >-
           ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
-          inputs.linux_modules != '' && inputs.linux_modules != 'none' }}
+          inputs.linux_modules != 'none' }}
         run: |
           python3 "$LINUX_ANDROID_STACK/tools/use_linux_android.py" \
               --tree "$ASTRALOID_HOME/tree" --stack "$LINUX_ANDROID_STACK" \

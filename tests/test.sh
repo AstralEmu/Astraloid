@@ -355,19 +355,34 @@ done
 bash "$root/tests/pins/test.sh"
 
 for script in "$root/astraloid" "$root"/scripts/*.sh; do bash -n "$script"; done
-if command -v shellcheck >/dev/null; then
-    shellcheck -x "$root/astraloid" "$root"/scripts/*.sh "$root/tests/test.sh" \
-        "$root"/tests/assistant/*.sh "$root"/tests/input/*.sh \
-        "$root"/tests/media/*.sh "$root"/tests/defaults/*.sh \
-        "$root"/tests/devloop/*.sh "$root"/tests/release/*.sh "$root"/tests/image/*.sh \
-        "$root"/tests/docs/*.sh "$root"/tests/kernel/*.sh "$root"/tests/vold/*.sh \
-        "$root"/tests/backup/*.sh \
-        "$root"/tests/branding/*.sh "$root"/tests/ime-pin/*.sh "$root"/tests/performance/*.sh \
-        "$root"/tests/pixel-shift/*.sh "$root"/tests/ota/*.sh "$root"/tests/signing/*.sh \
-        "$root"/tests/prune/*.sh "$root"/tests/shizuku/*.sh "$root"/tests/i18n/*.sh \
-        "$root"/tests/pins/*.sh \
-        "$root"/tests/linux-modules/*.sh
-fi
+# The static shell check runs the digest-pinned image of scripts/lint.sh
+# (tk-b62c0a): the ambient shellcheck of a host must not decide the verdict
+# (run 51629452959: the hosted shellcheck reported 32 SC2031 finds that 0.12.0
+# does not emit, and failed this job where the pinned lint job passed).
+(
+    cd "$root"
+    engine=${CONTAINER_ENGINE:-}
+    if [ -z "$engine" ]; then
+        for engine in podman docker; do
+            command -v "$engine" >/dev/null 2>&1 && break
+        done
+    fi
+    command -v "$engine" >/dev/null 2>&1 \
+        || die "no container engine: podman or docker runs the pinned shellcheck"
+    "$engine" run --rm -v "$root:/mnt:ro" -w /mnt \
+        docker.io/koalaman/shellcheck@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 -x \
+        astraloid scripts/*.sh tests/test.sh \
+        tests/assistant/*.sh tests/input/*.sh \
+        tests/media/*.sh tests/defaults/*.sh \
+        tests/devloop/*.sh tests/release/*.sh tests/image/*.sh \
+        tests/docs/*.sh tests/kernel/*.sh tests/vold/*.sh \
+        tests/backup/*.sh \
+        tests/branding/*.sh tests/ime-pin/*.sh tests/performance/*.sh \
+        tests/pixel-shift/*.sh tests/ota/*.sh tests/signing/*.sh \
+        tests/prune/*.sh tests/shizuku/*.sh tests/i18n/*.sh \
+        tests/pins/*.sh \
+        tests/linux-modules/*.sh
+)
 
 # Gamepad mapping engine (L8-L10).
 bash "$root/tests/input/run.sh"

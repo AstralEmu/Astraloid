@@ -79,10 +79,10 @@ assert_record "vendor overlay" "$root" AstraloidDefaultsOverlay \
     $'INSTALL\t0644\t/vendor/overlay/AstraloidDefaultsOverlay.apk'
 assert_record "vendor partition" "$root" AstraloidDefaultsOverlay $'PARTITION\tvendor'
 
-assert_record "prebuilt app" "$root" Obtainium \
-    $'INSTALL\t0644\t/product/app/Obtainium/Obtainium.apk'
 assert_record "prebuilt file" "$root" obtainium-emulation-pack \
     $'INSTALL\t0644\t/product/etc/obtainium/obtainium-emulation-pack.json'
+assert_record "prebuilt type" "$root" obtainium-emulation-pack $'TYPE\tprebuilt_etc'
+assert_record "prebuilt partition" "$root" obtainium-emulation-pack $'PARTITION\tproduct'
 
 assert_record "aidl type" "$root" thor_input_aidl $'TYPE\taidl_interface'
 refute_record "aidl installs nothing" "$root" thor_input_aidl $'INSTALL'
@@ -211,13 +211,9 @@ case ${1:-} in
             'mkdir -p '*) ;;
             'pm list packages -f')
                 printf 'package:/system_ext/priv-app/ThorAssistant/ThorAssistant.apk=com.thor.assistant\n'
-                printf 'package:/product/app/Obtainium/Obtainium.apk=net.example.obtainium\n'
                 ;;
             'cmd package resolve-activity --brief '*)
-                case $remote in
-                    *com.thor.assistant*) printf 'No activity found\n' >&2; exit 1 ;;
-                    *) printf 'net.example.obtainium/.MainActivity\n' ;;
-                esac
+                printf 'No activity found\n' >&2; exit 1
                 ;;
             'pidof '*)
                 if [ ! -f "$FAKE_ADB_LOG.pid" ]; then
@@ -245,10 +241,10 @@ out=$home/tree/out/target/product/odin2thor
 mkdir -p "$out/system_ext/priv-app/ThorAssistant" \
     "$out/system_ext/etc/permissions" "$out/system_ext/etc/default-permissions" \
     "$out/system_ext/bin" "$out/system_ext/etc/init"
-mkdir -p "$out/system_ext/app/ThorPackWriter" "$out/product/app/Obtainium"
+mkdir -p "$out/system_ext/app/ThorPackWriter" "$out/product/etc/obtainium"
 printf 'apk\n' > "$out/system_ext/priv-app/ThorAssistant/ThorAssistant.apk"
 printf 'apk\n' > "$out/system_ext/app/ThorPackWriter/ThorPackWriter.apk"
-printf 'apk\n' > "$out/product/app/Obtainium/Obtainium.apk"
+printf 'json\n' > "$out/product/etc/obtainium/obtainium-emulation-pack.json"
 printf 'xml\n' > "$out/system_ext/etc/permissions/privapp-permissions-thor-assistant.xml"
 printf 'xml\n' > "$out/system_ext/etc/default-permissions/default-permissions-thor-assistant.xml"
 printf 'xml\n' > "$out/system_ext/etc/permissions/astraloid-hardware-gid.xml"
@@ -277,17 +273,32 @@ if grep -Fq -- "am force-stop com.thor.assistant" "$log"; then
     die "deploy app: force-stop would leave an activity-less app stopped"
 fi
 
-# A prebuilt app has no parsable manifest: the package comes from
-# PackageManager and a launcher activity is started after force-stop.
+# A prebuilt data file deploys as is: no package, so nothing restarts. The
+# presigned-APK deploy now belongs to the apps module of lineage-linux: no
+# overlay module carries one any more.
 : > "$log"
 FAKE_ADB_LOG=$log FAKE_ADB_MODE=ok ADB=$fakebin/adb ASTRALOID_HOME=$home \
-    bash "$root/scripts/deploy-module.sh" Obtainium >/dev/null
+    bash "$root/scripts/deploy-module.sh" obtainium-emulation-pack >/dev/null
 for want in \
-    "push $out/product/app/Obtainium/Obtainium.apk /product/app/Obtainium/Obtainium.apk" \
-    "am force-stop net.example.obtainium" \
-    "am start -n net.example.obtainium/.MainActivity"; do
+    "mkdir -p /product/etc/obtainium" \
+    "push $out/product/etc/obtainium/obtainium-emulation-pack.json /product/etc/obtainium/obtainium-emulation-pack.json" \
+    "chmod 0644 /product/etc/obtainium/obtainium-emulation-pack.json" \
+    "restorecon -RF /product/etc/obtainium/obtainium-emulation-pack.json"; do
     grep -Fq -- "$want" "$log" || die "deploy prebuilt: missing '$want' in the adb log"
 done
+if grep -Fq -- 'am force-stop' "$log"; then
+    die "deploy prebuilt: a data file has no process to stop"
+fi
+if grep -Fq -- 'am start' "$log"; then
+    die "deploy prebuilt: a data file has nothing to start"
+fi
+
+if grep -Fq -- 'am start' "$log"; then
+    die "deploy prebuilt: a data file has nothing to start"
+fi
+
+expect_failure "deploy a module-carried app" "cannot resolve the overlay module Obtainium" \
+    bash "$root/scripts/deploy-module.sh" Obtainium
 
 : > "$log"
 FAKE_ADB_LOG=$log FAKE_ADB_MODE=ok ADB=$fakebin/adb ASTRALOID_HOME=$home \

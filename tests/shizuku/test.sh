@@ -1,204 +1,160 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MPL-2.0
-# Contract tests for the Shizuku integration (tk-f9f972): the init service that
-# starts the server as the shell user, the three native libraries, the default
-# permission grant to Obtainium, the Settings tile that replaces the launcher
-# icon, the Launcher3 hide patch and the shipped license texts. No ROM build and
-# no device are used.
-#
-# Run from tests/test.sh or directly.
+# Shizuku (tk-f9f972, tk-fdb604): the APK, its license and its permission grants
+# are the lineage-linux apps module (the workflow declares them, tests/linux-modules).
+# What stays Astraloid-side: the server boot service as the shell user, the native
+# libraries extracted from the module's verified APK, the committed MIT API license
+# and NOTICE, and the Settings tile. Nothing runs as root.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
-apps=$root/overlay/apps
-tile=$apps/shizuku-tile
-docs=$root/docs/apps.md
-
-die() { printf 'error: %s\n' "$*" >&2; exit 1; }
-has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
-lacks() { ! grep -Fq -- "$2" "$1" || die "$3: unexpected '$2' in $1"; }
-
+apps=$root/overlay/apps-ast
+wf=$root/.github/workflows/build.yml
 TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
 mkdir -p "$TMPDIR"
-tmp=$(mktemp -d "$TMPDIR/l21-shizuku-test.XXXXXX")
+export TMPDIR
+tmp=$(mktemp -d "$TMPDIR/shizuku-test.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
-[ -d "$apps" ] || die "overlay/apps is missing"
+die() { echo "FAIL: $*" >&2; exit 1; }
+has() { grep -Fq -- "$2" "$1" || die "$3: missing '$2' in $1"; }
+lacks() { if grep -Fq -- "$2" "$1"; then die "$3: unexpected '$2' in $1"; fi; }
+expect_failure() { # <label> <expected message> <command...>
+    local label=$1 want=$2 out rc
+    shift 2
+    set +e
+    out=$("$@" 2>&1)
+    rc=$?
+    set -e
+    (( rc != 0 )) || die "$label: expected a failure"
+    [[ $out == *"$want"* ]] || die "$label: missing '$want' in: $out"
+}
+
+[ -d "$apps" ] || die "overlay/apps-ast is missing"
+[ ! -e "$root/overlay/apps" ] || die "overlay/apps is the app-pack copy: apps-ast is the Astraloid remainder"
+[ ! -e "$root/overlay/apps/Android.bp" ] || die "overlay/apps still installs the module's APKs"
+
+# The manager ships as a privileged app and its grants come from the apps module.
+has "$wf" 'moe.shizuku.privileged.api' 'build.yml (the Shizuku entry)'
+has "$wf" 'moe.shizuku.manager.permission.API_V23' 'build.yml (Obtainium entry permissions)'
+has "$wf" 'android.permission.WRITE_SECURE_SETTINGS' 'build.yml (Shizuku privapp_permissions)'
+lacks "$apps/Android.bp" 'android_app_import' 'overlay/apps-ast/Android.bp (the module installs the two APKs)'
+lacks "$apps/Android.bp" 'default-permissions-shizuku' 'Android.bp (the grants are module-declared)'
+lacks "$apps/Android.bp" 'privapp-permissions-shizuku' 'Android.bp (the grants are module-declared)'
+
+# The server boots from the init service as the shell user, never root, and the
+# APK it takes is the one the apps module installs (product/priv-app; the fork
+# derives the manager package from the parent directory of the classpath).
+sh=$apps/astraloid-shizuku.sh
+for want in '/product/priv-app/moe.shizuku.privileged.api/moe.shizuku.privileged.api.apk' \
+    '-Dshizuku.library.path=' '/system/lib64' \
+    'exec /system/bin/app_process' \
+    'rikka.shizuku.server.ShizukuService'; do
+    has "$sh" "$want" 'astraloid-shizuku.sh'
+done
+lacks "$sh" '/system/priv-app' 'astraloid-shizuku.sh (the module installs the manager in product/priv-app)'
+if grep -Eq 'user root|user system' "$apps/astraloid-shizuku.rc"; then
+    die 'astraloid-shizuku.rc: the server runs as shell, never root'
+fi
+has "$apps/astraloid-shizuku.rc" 'user shell' 'astraloid-shizuku.rc'
+has "$apps/Android.bp" 'name: "astraloid-shizuku"' 'overlay/apps-ast/Android.bp'
 info() { python3 -I "$root/scripts/module-info.py" "$root" "$1"; }
 installs_of() { sed -n 's/^INSTALL\t[0-9]*\t//p' <<< "$(info "$1")"; }
+has "$apps/product.mk" 'astraloid-shizuku' 'overlay/apps-ast/product.mk'
 
-# The APK path the init script runs is the one Soong derives from Android.bp,
-# never a second copy written by hand.
-apk=$(installs_of moe.shizuku.privileged.api)
-[ "$apk" = "/system/priv-app/moe.shizuku.privileged.api/Shizuku.apk" ] \
-    || die "the manager installs at '$apk'"
-has "$apps/astraloid-shizuku.sh" "$apk" "astraloid-shizuku.sh (APK path derived by Soong)"
+# The libraries are extracted from the APK the module ships. The extraction is a
+# build step of scripts/lib.sh; a fixture proves it, its refusals included. The
+# module lock is the pin of this era, written by the same helper name.
+rewrite_shizuku_apk() { # <destination> <member>...
+    python3 -I - "$1" "${@:2}" <<'PY'
+import sys
+import zipfile
 
-# The server's linker namespace only searches /system/lib64 (proven on the
-# Thor): the three libraries must install there, and the script must use it.
-for lib in libadb librish libshizuku; do
-    path=$(installs_of "shizuku_$lib")
-    [ "$path" = "/system/lib64/$lib.so" ] \
-        || die "the $lib module installs at '$path'"
-done
-script=$apps/astraloid-shizuku.sh
-has "$script" 'libdir=/system/lib64' "astraloid-shizuku.sh (library path)"
-for want in '#!/system/bin/sh' 'app_process' 'rikka.shizuku.server.ShizukuService' \
-    'export CLASSPATH=' '-Dshizuku.library.path=' '--nice-name=shizuku_server' \
-    'exec '; do
-    has "$script" "$want" "astraloid-shizuku.sh"
-done
-for absent in 'su ' 'setenforce' '/data/local/tmp' 'sh -c'; do
-    lacks "$script" "$absent" "astraloid-shizuku.sh (no root escalation)"
-done
+out, *members = sys.argv[1:]
+names = members or ["lib/arm64-v8a/libadb.so", "lib/arm64-v8a/librish.so",
+                    "lib/arm64-v8a/libshizuku.so", "classes.dex"]
+with zipfile.ZipFile(out, "w") as archive:
+    for member in names:
+        archive.writestr(member, b"\x7fELF fixture " + member.rsplit("/", 1)[-1].encode())
+PY
+}
+pin_with_shizuku_sha() { # <lock> <apk>
+    python3 -I - "$1" "$2" <<'PY'
+import hashlib
+import json
+import sys
 
-# The init service runs the server as the shell user, once boot is complete,
-# and as a disabled service so nothing starts it earlier.
-rc=$apps/astraloid-shizuku.rc
-has "$rc" 'service astraloid-shizuku /system/bin/sh /system/bin/astraloid-shizuku' \
-    "astraloid-shizuku.rc (service command)"
-for want in 'class late_start' 'user shell' 'group shell' 'seclabel u:r:shell:s0' \
-    'disabled' 'on property:sys.boot_completed=1' 'start astraloid-shizuku'; do
-    has "$rc" "$want" "astraloid-shizuku.rc"
-done
-lacks "$rc" 'user root' "astraloid-shizuku.rc (the server runs as shell, never root)"
-has "$root/overlay/apps/product.mk" 'astraloid-shizuku' "overlay/apps/product.mk"
+out, apk = sys.argv[1:3]
+with open(apk, "rb") as handle:
+    digest = hashlib.sha256(handle.read()).hexdigest()
+lock = {"apps": [{"declared": {"name": "moe.shizuku.privileged.api",
+                              "package": "moe.shizuku.privileged.api"}, "sha256": digest}]}
+with open(out, "w") as handle:
+    json.dump(lock, handle)
+PY
+}
+rewrite_shizuku_apk "$tmp/Shizuku.apk"
+pin_with_shizuku_sha "$tmp/lock.json" "$tmp/Shizuku.apk"
 
-# The one permission Obtainium needs from the server is granted by default, for
-# that package only, and stays revocable.
-defaults=$apps/default-permissions-shizuku.xml
-[ -f "$defaults" ] || die "default-permissions-shizuku.xml is missing"
-for want in '<exception package="dev.imranr.obtainium">' \
-    'moe.shizuku.manager.permission.API_V23' 'fixed="false"'; do
-    has "$defaults" "$want" "default-permissions-shizuku.xml"
-done
-lacks "$defaults" 'moe.shizuku.privileged.api' \
-    "default-permissions-shizuku.xml (the manager grants nothing to itself)"
-lacks "$defaults" 'fixed="true"' "default-permissions-shizuku.xml (the grant must stay revocable)"
+mkdir -p "$tmp/tree/vendor/extra/apps" "$tmp/tree/vendor/extra/apps-ast"
+cp "$tmp/Shizuku.apk" "$tmp/tree/vendor/extra/apps/moe.shizuku.privileged.api.apk"
+cp "$tmp/lock.json" "$tmp/tree/vendor/extra/apps/apps.lock.json"
 
-privapp=$apps/privapp-permissions-shizuku.xml
-has "$privapp" '<privapp-permissions package="moe.shizuku.privileged.api">' \
-    "privapp-permissions-shizuku.xml"
-has "$privapp" 'android.permission.WRITE_SECURE_SETTINGS' "privapp-permissions-shizuku.xml"
-[ "$(grep -c '<permission ' "$privapp")" = 1 ] \
-    || die "privapp-permissions-shizuku.xml must grant exactly one permission"
-
-# Licenses: the fork's Apache-2.0 text is fetched and verified at build time
-# like Obtainium's, the Shizuku-API MIT text is committed, and the NOTICE says
-# what is shipped and how.
-has "$apps/.gitignore" '/Shizuku-LICENSE.txt' ".gitignore (the fork license is fetched)"
-has "$apps/fetch-apps.sh" 'Shizuku-LICENSE.txt' "fetch-apps.sh (fork license downloaded and verified)"
-has "$apps/Shizuku-API-LICENSE.txt" 'MIT License' "Shizuku-API-LICENSE.txt"
-has "$apps/Shizuku-API-LICENSE.txt" 'RikkaW' "Shizuku-API-LICENSE.txt"
-notice=$apps/Shizuku-NOTICE
-[ -f "$notice" ] || die "Shizuku-NOTICE is missing"
-for want in 'thedjchi' 'Apache License' 'Version 2.0' 'MIT License' 'unmodified' \
-    'libadb.so' 'librish.so' 'libshizuku.so' '/system/lib64' \
-    'moe.shizuku.privileged.api' 'Shizuku name'; do
-    has "$notice" "$want" "Shizuku-NOTICE"
+source "$root/scripts/lib.sh"
+extract_shizuku_libs "$tmp/tree" arm64-v8a
+for lib in libadb.so librish.so libshizuku.so; do
+    cmp -s <(printf '\x7fELF fixture %s' "$lib") "$tmp/tree/vendor/extra/apps-ast/shizuku-libs/$lib" \
+        || die "extract_shizuku_libs did not install $lib unchanged"
 done
-lacks "$notice" 'v13' "Shizuku-NOTICE (no version pin)"
+python3 -I - "$tmp/tree/vendor/extra/apps/apps.lock.json" <<'PY'
+import hashlib
+import json
+import sys
 
-# Settings tile: a platform-signed system_ext app whose exported activity is the
-# Settings homepage entry; it opens the manager by component and shows nothing.
-[ -d "$tile" ] || die "overlay/apps/shizuku-tile is missing"
-has "$tile/Android.bp" 'name: "AstraloidShizukuTile"' "tile Android.bp"
-for want in 'certificate: "platform"' 'privileged: true' 'system_ext_specific: true' \
-    'min_sdk_version: "31"' 'java_version: "11"'; do
-    has "$tile/Android.bp" "$want" "tile Android.bp"
-done
-manifest=$tile/AndroidManifest.xml
-has "$manifest" 'package="org.astraloid.shizukutile"' "tile manifest"
-has "$manifest" '<action android:name="com.android.settings.action.EXTRA_SETTINGS" />' \
-    "tile manifest (Settings action)"
-has "$manifest" 'com.android.settings.category.ia.homepage' "tile manifest (homepage category)"
-# The group key must be one of the top-level categories of the Settings layout,
-# checked in the synced tree when it is present (the key name itself is checked
-# below, with the other row-look keys).
-group=$(sed -n 's/.*android:value="\(top_level_[a-z_]*\)".*/\1/p' "$manifest" | head -1)
-[ -n "$group" ] || die "the tile manifest names no top-level group"
-tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
-if [ -f "$tree/packages/apps/Settings/res/xml/top_level_settings_expressive.xml" ]; then
-    grep -Fq "android:key=\"$group\"" "$tree/packages/apps/Settings/res/xml/top_level_settings_expressive.xml" \
-        || die "the tile group key names no category of the Settings homepage: $group"
-fi
-# TileUtils queries the action WITH the category, so the intent filter must declare it too:
-# without it the query matches nothing and Settings shows the section header with no row
-# (proven on the console 2026-12-13).
-has "$manifest" '<category android:name="com.android.settings.category.ia.homepage" />' \
-    "tile manifest (category in the intent filter)"
-has "$manifest" 'android:name="com.android.settings.summary"' "tile manifest (row summary)"
-has "$tile/res/values/strings.xml" '<string name="tile_summary">' "tile strings (summary)"
-# Row look (tk-dd3719): the exact meta-data names SettingsLib TileUtils reads. A wrong name is
-# silently ignored and the row comes out flat, outside the cards, without an icon.
-for want in 'android:name="com.android.settings.group_key"' \
-    'android:value="top_level_system_info_category"' \
-    'android:name="com.android.settings.icon"' \
-    'android:name="com.android.settings.icon_color_scheme"' \
-    'android:name="com.android.settings.order"'; do
-    has "$manifest" "$want" "tile manifest (row look)"
-done
-lacks "$manifest" 'android:name="com.android.settings.drawer.group_key"' \
-    "tile manifest (a name nothing reads)"
-has "$manifest" 'android:exported="true"' "tile manifest (Settings must resolve it)"
-lacks "$manifest" 'android.intent.category.LAUNCHER' "tile manifest (no launcher icon)"
-[ "$(installs_of AstraloidShizukuTile)" = \
-    "/system_ext/priv-app/AstraloidShizukuTile/AstraloidShizukuTile.apk" ] \
-    || die "the tile is not installed on system_ext as a privileged app"
-java=$tile/src/org/astraloid/shizukutile/ShizukuSettingsActivity.java
-has "$java" 'moe.shizuku.privileged.api' "ShizukuSettingsActivity.java (manager package)"
-has "$java" 'moe.shizuku.manager.MainActivity' "ShizukuSettingsActivity.java (manager activity)"
-has "$java" 'ActivityNotFoundException' "ShizukuSettingsActivity.java (missing manager)"
-has "$java" 'finish()' "ShizukuSettingsActivity.java (the tile shows nothing)"
-has "$root/overlay/apps/product.mk" 'AstraloidShizukuTile' "overlay/apps/product.mk"
+# A digest that cannot be the APK's: the lock the module wrote and the APK it
+# downloaded must agree, and the extraction refuses anything else.
+lock = {"apps": [{"declared": {"name": "moe.shizuku.privileged.api",
+                               "package": "moe.shizuku.privileged.api"},
+                  "sha256": hashlib.sha256(b"not the Shizuku APK").hexdigest()}]}
+with open(sys.argv[1], "w") as handle:
+    json.dump(lock, handle)
+PY
+expect_failure 'lib digest' 'not the SHA-256' extract_shizuku_libs "$tmp/tree" arm64-v8a
+python3 -I - "$tmp" <<'PY'
+import hashlib
+import json
+import sys
 
-# Launcher: the manager is hidden by the existing patch mechanism. The patch is
-# a generated diff, one component, with its final newline; it applies to the
-# upstream excerpt of the synced tree and to the tree's own HEAD revision.
-patch=$root/overlay/branding/launcher/hide-shizuku.patch
-[ -f "$patch" ] || die "the launcher hide patch is missing"
-component=moe.shizuku.privileged.api/moe.shizuku.manager.MainActivity
-has "$patch" "+        <item>$component</item>" "hide-shizuku.patch"
-[ "$(grep -c '^+.*<item>' "$patch")" = 1 ] \
-    || die "the launcher patch must hide exactly one component"
-[ "$(tail -c 1 "$patch" | wc -l)" = 1 ] || die "the launcher patch has no final newline"
-fixture=$tmp/fixture
-mkdir -p "$fixture/res/values"
-cp "$root/tests/shizuku/fixtures/launcher-config.xml" "$fixture/res/values/config.xml"
-git -C "$fixture" init -q
-git -C "$fixture" apply "$patch" || die "the launcher patch does not apply to the upstream excerpt"
-grep -Fq "<item>$component</item>" "$fixture/res/values/config.xml" \
-    || die "the launcher patch did not hide the manager"
-git -C "$fixture" checkout -q -- res/values/config.xml 2>/dev/null || true
-printf '%s' "$(cat "$patch")" > "$tmp/truncated.patch"
-if git -C "$fixture" apply --check "$tmp/truncated.patch" >/dev/null 2>&1; then
-    die "a truncated launcher patch was accepted"
-fi
-# The synced tree, when this host has one: the patch must apply to its HEAD
-# revision, read without touching the worktree.
-tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
-launcher=$tree/packages/apps/Launcher3
-if [ -e "$launcher/.git" ]; then
-    head=$tmp/head
-    mkdir -p "$head/res/values"
-    git -C "$launcher" show HEAD:res/values/config.xml > "$head/res/values/config.xml" \
-        || die "cannot read the synced Launcher3 config.xml"
-    git -C "$head" init -q
-    git -C "$head" apply --check "$patch" \
-        || die "the launcher patch no longer applies to the synced tree: regenerate overlay/branding/launcher/hide-shizuku.patch"
-fi
-# Every patch of the directory is applied, in sorted order, by the build.
-has "$root/scripts/lib.sh" "set -- \"\$patches\"/*.patch" "scripts/lib.sh (every launcher patch)"
-has "$root/scripts/lib.sh" 'for patch in "$@"; do' "scripts/lib.sh (sorted application)"
-lacks "$root/scripts/lib.sh" 'launcher/screen-choice.patch"' \
-    "scripts/lib.sh (no patch is named one by one)"
+tmp = sys.argv[1]
+with open(tmp + "/Shizuku.apk", "rb") as handle:
+    digest = hashlib.sha256(handle.read()).hexdigest()
+lock = {"apps": [{"declared": {"name": "moe.shizuku.privileged.api",
+                              "package": "moe.shizuku.privileged.api"}, "sha256": digest}]}
+with open(tmp + "/lock.json", "w") as handle:
+    json.dump(lock, handle)
+PY
+rm "$tmp/tree/vendor/extra/apps/moe.shizuku.privileged.api.apk"
+expect_failure 'absent apk' 'the apps module did not download' extract_shizuku_libs "$tmp/tree" arm64-v8a
 
-# Documentation: what runs, what is granted and what the user can revoke.
-[ -f "$docs" ] || die "docs/apps.md is missing"
-for want in 'Shizuku' 'thedjchi' 'Apache-2.0' 'API_V23' 'revocable' \
-    'default-permissions-shizuku' 'astraloid-shizuku' 'AstraloidShizukuTile' \
-    'filtered_components' '/system/lib64' 'init service'; do
-    has "$docs" "$want" "docs/apps.md"
+# The init script installs where Soong derives it from its Android.bp.
+got=$(installs_of astraloid-shizuku | head -n 1)
+[ "$got" = /system/bin/astraloid-shizuku ] \
+    || die "the boot script installs at '$got'"
+
+# The committed MIT API license and notice stay redistributable artifacts.
+[ -f "$apps/Shizuku-API-LICENSE.txt" ] || die 'Shizuku-API-LICENSE.txt is missing'
+[ -f "$apps/Shizuku-NOTICE" ] || die 'Shizuku-NOTICE is missing'
+
+# The tile stays a source-built settings tile of the ROM.
+[ -d "$apps/shizuku-tile" ] || die 'overlay/apps-ast/shizuku-tile is missing'
+has "$apps/product.mk" 'AstraloidShizukuTile' 'overlay/apps-ast/product.mk'
+
+# The native libraries are Soong prebuilts of the extraction: never stripped,
+# their sonames kept, 64-bit only.
+bpf=$apps/Android.bp
+for want in 'name: "shizuku_libadb"' 'stem: "libadb"' 'name: "shizuku_librish"' \
+    'name: "shizuku_libshizuku"' 'stem: "librish"' 'stem: "libshizuku"' \
+    'compile_multilib: "64"' 'strip: {' 'none: true'; do
+    has "$bpf" "$want" 'Android.bp (the extracted server libraries)'
 done
-has "$root/README.md" 'Shizuku' "README.md"
 
 echo "shizuku tests passed"

@@ -129,6 +129,20 @@ same "$tmp/expected-undo" "$(argfile "$args" 2)"
 expected_script 'source /astraloid/scripts/lib.sh && apply_launcher_patches /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-apply"
 same "$tmp/expected-apply" "$(argfile "$args" 4)"
 
+# The apps declaration and the module options ride the integration run: the
+# wrapper forwards them by env name (the build step declares them).
+reset
+env LINUX_ANDROID_MODULES=apps LINUX_ANDROID_STACK="$tmp/stack" \
+    LINUX_ANDROID_APPS='[{"name":"Obtainium"}]' LINUX_ANDROID_OPTIONS='abi=auto' \
+    "$wrapper" "${prepare_argv[@]}"
+check "injected runs (declaration)" "$(runs)" 4
+got=$(argfile "$args" 3)
+grep -Fqx -- '-e' "$got" || die 'the declaration goes in as an environment value'
+grep -Fqx -- LINUX_ANDROID_APPS "$got" \
+    || die 'the integration run does not carry LINUX_ANDROID_APPS'
+grep -Fqx -- LINUX_ANDROID_OPTIONS "$got" \
+    || die 'the integration run does not carry LINUX_ANDROID_OPTIONS'
+
 # Two modules travel as one --modules value.
 reset
 env LINUX_ANDROID_MODULES='linux filesystems' LINUX_ANDROID_STACK="$tmp/stack" "$wrapper" "${prepare_argv[@]}"
@@ -259,12 +273,15 @@ hasv "$call" "        default: ''" 'workflow_call input default'
 hasv "$dispatch" '      linux_modules:' 'workflow_dispatch input'
 hasv "$dispatch" "        default: ''" 'workflow_dispatch input default'
 
-# The guard text, and the event check for the schedule and push events where the
-# inputs context is empty (their linux_modules reads as null, never as '').
-guard="inputs.linux_modules != '' && inputs.linux_modules != 'none'"
-eventcheck="github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch'"
-check "event check occurrences" "$(grep -Fc -- "$eventcheck" "$wf")" 4
+# tk-fdb604: the baseline modules (the functions that left the overlay) are
+# installed on every ROM build; linux_modules only adds more. The inputs context
+# is empty on push, schedule and a call with no input, so the module steps only
+# guard against the explicit opt-out.
+guard="inputs.linux_modules != 'none'"
 check "linux_modules guard occurrences" "$(grep -Fc -- "$guard" "$wf")" 4
+if grep -Fq -- "inputs.linux_modules != '' && inputs.linux_modules != 'none'" "$wf"; then
+    die 'a module step still requires a filled linux_modules: the baseline applies on every ROM build'
+fi
 
 # The pin carries the full lineage-linux sha, never a moving branch.
 grep -Eq '^        uses: AstralEmu/lineage-linux/\.github/actions/linux-android@[0-9a-f]{40}$' "$wf" \
@@ -281,7 +298,8 @@ action=$(sed -n '/name: Prepare the Linux Android modules/,/name: Sync, build an
 hasv "$action" 'uses: AstralEmu/lineage-linux/.github/actions/linux-android@' 'the action step'
 hasv "$action" "manifest_only: 'true'" 'manifest-only mode'
 hasv "$action" "tree: ${dollar}{{ env.ASTRALOID_HOME }}/tree" 'the tree of the runner home'
-hasv "$action" "modules: ${dollar}{{ inputs.linux_modules }}" 'the module list is the input'
+hasv "$action" "modules: ${dollar}{{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}" \
+    'the module list is the baseline plus the input'
 hasv "$action" "sync: 'false'" 'the Astraloid sync owns the sync'
 hasv "$action" "verify: 'false'" 'the verify runs as a post-build step'
 check "pinned action uses" "$(grep -Fc 'linux-android@' "$wf")" 1 \
@@ -327,6 +345,37 @@ awk '
 ' "$wf" > "$checkenv"
 [ -s "$checkenv" ] || die 'the module outputs assert did not extract'
 bash -n "$checkenv" || die 'the module outputs assert is not valid bash'
+
+# tk-fdb604: the functions the modules deliver are not copies of the overlay any more.
+lacks "$root/overlay/product.mk" 'vendor/extra/apps/product.mk' 'overlay/product.mk (the apps fragment is the module integration)'
+lacks "$root/overlay/product.mk" 'vendor/extra/defaults/product.mk' 'overlay/product.mk (the defaults fragment is the module integration)'
+lacks "$root/overlay/product.mk" 'vendor/extra/pixel-shift/product.mk' 'overlay/product.mk (the pixel-shift fragment is the module integration)'
+[ ! -e "$root/overlay/apps" ] || die 'overlay/apps hard-codes the apps module (tk-fdb604)'
+[ ! -e "$root/overlay/pixel-shift" ] || die 'overlay/pixel-shift hard-codes the pixel-shift module (tk-fdb604)'
+[ -d "$root/overlay/apps-ast" ] || die 'the Astraloid app remainder is missing'
+[ -d "$root/overlay/defaults-rro" ] || die 'the framework defaults RRO remainder is missing'
+syncenv=$(sed -n '/name: Sync, build and package/,/run: .\/astraloid all/p' "$wf")
+hasv "$syncenv" 'LINUX_ANDROID_APPS:' 'the apps declaration of the build step'
+hasv "$syncenv" '"name": "Obtainium"' 'the Obtainium entry of the declaration'
+hasv "$syncenv" '"package": "dev.imranr.obtainium"' 'the Obtainium entry'
+hasv "$syncenv" 'android.permission.POST_NOTIFICATIONS' 'the Obtainium entry grants'
+hasv "$syncenv" 'moe.shizuku.manager.permission.API_V23' 'the Obtainium entry grants'
+hasv "$syncenv" '"name": "moe.shizuku.privileged.api"' 'the Shizuku entry of the declaration'
+hasv "$syncenv" '"github": "thedjchi/Shizuku"' 'the Shizuku entry upstream'
+hasv "$syncenv" '"asset": "shizuku-{tag}.apk"' 'the Shizuku asset of the declaration'
+hasv "$syncenv" 'android.permission.WRITE_SECURE_SETTINGS' 'the Shizuku entry grants'
+has "$root/scripts/module-engine.sh" 'LINUX_ANDROID_APPS' 'the wrapper forwards the declaration env'
+has "$root/scripts/module-engine.sh" 'LINUX_ANDROID_OPTIONS' 'the wrapper forwards the options env'
+has "$root/scripts/in-container.sh" 'fetch_app_list /tree' "scripts/in-container.sh (list fetch)"
+has "$root/scripts/in-container.sh" 'extract_shizuku_libs /tree' "scripts/in-container.sh (server libraries)"
+# Nothing of this repository runs the workflow of lineage-linux: the shared code
+# is consumed through the pinned composite action, never through its workflows.
+if grep -Rn -e 'AstralEmu/lineage-linux/\.github/workflows' "$root/.github/workflows"; then
+    die 'a workflow of lineage-linux would run inside Astraloid'
+fi
+if grep -Rn -e 'repository: AstralEmu/lineage-linux' "$root/.github/workflows"; then
+    die 'a workflow checks out the lineage-linux repository'
+fi
 
 # The harness knows this family.
 has "$root/tests/test.sh" 'tests/linux-modules/test.sh' 'tests/test.sh registration'

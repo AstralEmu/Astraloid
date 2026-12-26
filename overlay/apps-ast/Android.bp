@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: MPL-2.0
+// The Astraloid remainder around the two preinstalled apps. Obtainium and
+// Shizuku themselves are the lineage-linux apps module (declared in
+// .github/workflows/build.yml): the module downloads the APKs, verifies them
+// and writes their Soong blocks into vendor/extra/apps of the tree. What stays
+// here is what the module does not do: the emulation pack of the list, the
+// resolved pin of this image, the Shizuku boot service and the server
+// libraries extracted from the module's verified APK, the config-pack mirror
+// list and the Settings tile. The files the resolver fetches (the pack, the
+// pin of the resolved entries) are written into the tree before Soong parses
+// this file, never committed.
+
+prebuilt_etc {
+    name: "obtainium-emulation-pack",
+    src: "obtainium-emulation-pack.json",
+    filename_from_src: true,
+    sub_dir: "obtainium",
+    product_specific: true,
+}
+
+prebuilt_etc {
+    name: "obtainium-emulation-pack-LICENSE",
+    src: "emulation-pack-LICENSE.txt",
+    filename_from_src: true,
+    sub_dir: "obtainium",
+    product_specific: true,
+}
+
+// The resolved pin of this image: which releases the pack and the entries carry.
+prebuilt_etc {
+    name: "astraloid-apps-pin",
+    src: "resolved.pin",
+    filename: "astraloid-apps.pin",
+    sub_dir: "obtainium",
+    product_specific: true,
+}
+
+// The server is a plain app_process JVM: its linker namespace searches only
+// /system/lib64 and /system_ext/lib64, never the APK or the priv-app directory
+// (proven on the Thor, tk-f9f972). The libraries are extracted unchanged from
+// the APK the apps module downloads and locks (scripts/lib.sh,
+// extract_shizuku_libs), are not stripped, and keep their DT_SONAME.
+cc_prebuilt_library_shared {
+    name: "shizuku_libadb",
+    stem: "libadb",
+    srcs: ["shizuku-libs/libadb.so"],
+    compile_multilib: "64",
+    // DT_NEEDED of the upstream binaries (readelf on the release APK): the ELF
+    // check refuses a prebuilt that does not declare them (ROM run 49062978224).
+    shared_libs: ["libc", "libdl", "liblog", "libm"],
+    strip: {
+        none: true,
+    },
+}
+
+cc_prebuilt_library_shared {
+    name: "shizuku_librish",
+    stem: "librish",
+    srcs: ["shizuku-libs/librish.so"],
+    compile_multilib: "64",
+    // DT_NEEDED of the upstream binaries (readelf on the release APK): the ELF
+    // check refuses a prebuilt that does not declare them (ROM run 49062978224).
+    shared_libs: ["libc", "libdl", "liblog", "libm"],
+    strip: {
+        none: true,
+    },
+}
+
+cc_prebuilt_library_shared {
+    name: "shizuku_libshizuku",
+    stem: "libshizuku",
+    srcs: ["shizuku-libs/libshizuku.so"],
+    compile_multilib: "64",
+    // DT_NEEDED of the upstream binaries (readelf on the release APK): the ELF
+    // check refuses a prebuilt that does not declare them (ROM run 49062978224).
+    shared_libs: ["libc", "libdl", "liblog", "libm"],
+    strip: {
+        none: true,
+    },
+}
+
+// Starts the server as the init service's own process, as the shell user.
+sh_binary {
+    name: "astraloid-shizuku",
+    src: "astraloid-shizuku.sh",
+    filename: "astraloid-shizuku",
+    init_rc: ["astraloid-shizuku.rc"],
+}
+
+// License texts of the Shizuku API this overlay builds against and of this
+// overlay's redistribution notice.
+
+prebuilt_etc {
+    name: "Shizuku-API-LICENSE",
+    src: "Shizuku-API-LICENSE.txt",
+    filename_from_src: true,
+    sub_dir: "licenses/shizuku",
+}
+
+prebuilt_etc {
+    name: "Shizuku-NOTICE",
+    src: "Shizuku-NOTICE",
+    filename_from_src: true,
+    sub_dir: "licenses/shizuku",
+}
+
+// Config packs (tk-98547f): the mirror repositories Thor Assistant resolves.
+// Data only: the app reads it, no URL or version is compiled in.
+prebuilt_etc {
+    name: "config-packs-sources",
+    src: "config-packs.sources",
+    filename_from_src: true,
+    sub_dir: "astraloid",
+    product_specific: true,
+}
