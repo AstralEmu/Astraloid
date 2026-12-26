@@ -96,7 +96,7 @@ prebuilt_etc {
 BP
 expect_failure "new module uncovered" "second: /system_ext/etc/second.conf is missing" "$check" "$built" "$fixture"
 printf 'second\n' > "$built/system_ext/etc/second.conf"
-grep -q '^image: 2 overlay files present' <<< "$("$check" "$built" "$fixture")" \ 51c27e1 (fix(#tk-d77582): no grep -q on a pipe, so shellcheck 0.12 passes on the host (#tk-d77582))
+grep -q '^image: 2 overlay files present' <<< "$("$check" "$built" "$fixture")" \
     || die "the check does not count the newly declared file"
 
 echo "image tests passed"
