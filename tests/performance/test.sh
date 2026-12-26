@@ -32,7 +32,20 @@ has "$d/Android.bp" 'vendor: true' 'Android.bp'
 has "$d/Android.bp" 'init_rc: ["astraloid-perfd.rc"]' 'Android.bp'
 rc=$d/astraloid-perfd.rc
 has "$rc" 'service astraloid-perfd /vendor/bin/astraloid-perfd' 'init rc'
-has "$rc" 'on property:sys.boot_completed=1 && property:init.svc.kernel-post-boot=stopped' 'init rc'
+has "$rc" 'on property:sys.boot_completed=1' 'init rc'
+# init.svc.* property changes never dispatch property-trigger actions on this
+# ROM (console replay of the kernel-post-boot transition, tk-ef0a60): the
+# trigger must stay on sys.boot_completed and the daemon waits on the property
+# value itself before its first write.
+if grep -Eq 'on property:init.svc' "$rc"; then die "init rc: an init.svc trigger never acts (tk-ef0a60)"; fi
+has "$d/main.c" 'wait_kernel_post_boot' 'post-boot wait'
+has "$d/main.c" '"init.svc.kernel-post-boot"' 'post-boot wait'
+has "$d/main.c" 'KP_BOOT_TIMEOUT' 'post-boot wait bound'
+w=$(awk '/if \(wait_kernel_post_boot\(\) != 0\)/{print NR; exit}' "$d/main.c")
+v=$(awk '/gov_init\(&g, ""\)/{print NR; exit}' "$d/main.c")
+if [ -z "$w" ] || [ -z "$v" ] || [ "$v" -le "$w" ]; then
+    die "main.c: the post-boot wait must run before gov_init (wait=$w init=$v)"
+fi
 grep -Eq '^[[:space:]]+capabilities[[:space:]]*$' "$rc" || die "init rc: every capability must be dropped"
 # The cpufreq nodes are system:system 664: reachable through the group, never through a capability.
 grep -Eq '^[[:space:]]+group([[:space:]]+[a-z_]+)*[[:space:]]+system([[:space:]]|$)' "$rc" \

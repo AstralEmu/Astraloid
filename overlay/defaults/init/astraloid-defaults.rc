@@ -1,7 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
 # The vendor kernel post-boot service writes 100 to /proc/sys/vm/swappiness
-# (init.kernel.post_boot.sh:131). It is a oneshot service started on
-# sys.boot_completed, so run once its state becomes stopped to win the race.
+# (init.kernel.post_boot.sh:131). The helper waits for that oneshot to be
+# stopped, in astraloid-defaults.sh, on the property value: init.svc.* property
+# changes never run property-trigger actions on this ROM (console replay,
+# tk-ef0a60; a vendor rc may only trigger on a property its context may set).
+# The service starts on the same triggers the vendor uses for kernel-post-boot.
 service astraloid-swappiness /vendor/bin/sh /vendor/bin/astraloid-defaults.sh
     class core
     user root
@@ -9,5 +12,9 @@ service astraloid-swappiness /vendor/bin/sh /vendor/bin/astraloid-defaults.sh
     disabled
     oneshot
 
-on property:init.svc.kernel-post-boot=stopped
+on property:sys.boot_completed=1
+    start astraloid-swappiness
+
+# The vendor starts kernel-post-boot in charger mode too (init.qti.kernel.rc).
+on charger
     start astraloid-swappiness
