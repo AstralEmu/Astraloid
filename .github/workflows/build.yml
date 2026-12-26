@@ -236,7 +236,7 @@ jobs:
         # Pinned to the lineage-linux flow merge sha (L35): a future action
         # change bumps this pin in its own ticket; @flow would let a dispatch meet
         # an action without --manifest-only and lose the module silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@413849a4bc00f96a0cfa6716ee3d6e7d475c6076
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@92892dcc44572fe8fa154f0b2af768d708ac668a
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
           modules: ${{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}
