@@ -432,6 +432,58 @@ git -C "$seporder/side-b" apply "$list_patch" \
     || die 'the app-list patch no longer applies to the upstream fixtures'
 git -C "$seporder/side-b" apply "$module_patch" \
     || die 'the module patch must still apply after the app-list patch'
+# A tree the build reuses keeps the private policy files any PAST revision of
+# either patch created: repo sync leaves untracked files, and the restore of
+# each side removes what its own revisions created (ROM run 51925202678
+# compiled the duplicate's leftover astraloid_obtainium_prefs.te into the
+# neverallow check). After the restore, no private te may write app_data_file
+# without its exemption in the applied neverallows.
+leftover=$seporder/leftover-tree/system/sepolicy
+mkdir -p "$leftover/private" "$leftover/public" "$leftover/contexts"
+cp "$root/tests/apps/fixtures/domain-te-neverallows.te" "$leftover/private/domain.te"
+cp "$root/tests/apps/fixtures/mlstrustedsubject-te-neverallows.te" "$leftover/private/mlstrustedsubject.te"
+cp "$root/tests/apps/fixtures/private-file-contexts" "$leftover/private/file_contexts"
+cp "$root/tests/apps/fixtures/public-attributes" "$leftover/public/attributes"
+cp "$root/tests/apps/fixtures/file-contexts-test-data" "$leftover/contexts/file_contexts_test_data"
+git -C "$leftover" init -q
+git -C "$leftover" add -A
+git -C "$leftover" -c user.name=t -c user.email=t@localhost commit -qm upstream
+# the leftover sits untracked, the way the old patch left it in the real tree
+cp "$root/tests/apps/fixtures/astraloid-obtainium-prefs-leftover.te" \
+    "$leftover/private/astraloid_obtainium_prefs.te"
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    restore_appdata_neverallows "$seporder/leftover-tree"
+) || die 'the appdata restore refused the leftover tree'
+[ ! -e "$leftover/private/astraloid_obtainium_prefs.te" ] \
+    || die 'the restore left the duplicate policy file of an older revision'
+git -C "$leftover" apply "$module_patch" \
+    || die 'the module patch must apply to the restored tree'
+git -C "$leftover" apply "$list_patch" \
+    || die 'the app-list patch must apply to the restored tree'
+python3 - "$leftover" <<'PY'
+import re, sys
+from pathlib import Path
+
+sep = Path(sys.argv[1])
+exempt = (sep / 'private/domain.te').read_text(encoding='utf-8')
+for te in sorted((sep / 'private').glob('*.te')):
+    if te.name == 'domain.te':
+        continue
+    text = te.read_text(encoding='utf-8')
+    if 'app_data_file' not in text:
+        continue
+    match = re.search(r'^type (\w+),', text, re.M)
+    if match is None:
+        continue  # neverallow-only support files declare no domain
+    domain = match.group(1)
+    if ('-' + domain) not in exempt:
+        raise SystemExit('domain %s writes app_data_file and no neverallow exempts it' % domain)
+PY
+
+
+
 
 decl=$(sed -n "s/^[[:space:]]*LINUX_ANDROID_APPS: '\(.*\)'/\1/p" "$wf" | tr '\n' ' ')
 [ -n "$decl" ] || die 'the LINUX_ANDROID_APPS declaration did not extract'
