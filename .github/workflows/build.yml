@@ -233,13 +233,17 @@ jobs:
         if: >-
           ${{ github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' &&
           inputs.linux_modules != 'none' }}
-        # Pinned to the lineage-linux flow merge of the L46 apps fixes: the
+        # Pinned to the lineage-linux flow merge of the L29/tk-ef0a60 wait fix, on
+# top of the L46 apps fixes below: the module helper and the daemon now wait
+# on the vendor completion prop vendor.post_boot.parsed (runcon-proven read,
+# ROM cfaedd4). The reasons for the pin keep:
+# Pinned to the lineage-linux flow merge of the L46 apps fixes: the
         # driver gates --apps to the generator module (ROM run 51889837772),
         # the mixed neverallow state of the module's patch restores itself by
         # file (ROM run 51887314150) and the abi follows the rules the build
         # applies to the same board files. @flow would let a dispatch meet an
         # action without --manifest-only and lose the module silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@71841a5e25e08550ffbe40f243deef14383b9647
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@c466d7c0a3012246567f137cf1c379a9b96b6510
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
           modules: ${{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}
