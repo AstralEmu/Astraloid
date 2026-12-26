@@ -1,0 +1,15 @@
+diff --git a/src/com/android/launcher3/secondarydisplay/SecondaryDisplayLauncher.java b/src/com/android/launcher3/secondarydisplay/SecondaryDisplayLauncher.java
+index 3f74deb..f3390d6 100644
+--- a/src/com/android/launcher3/secondarydisplay/SecondaryDisplayLauncher.java
++++ b/src/com/android/launcher3/secondarydisplay/SecondaryDisplayLauncher.java
+@@ -204,7 +204,9 @@ public class SecondaryDisplayLauncher extends BaseActivity implements BgDataMode
+         }
+         controller.setSystemBarsBehavior(
+                 WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+-        controller.hide(WindowInsets.Type.systemBars());
++        // Astraloid: the bottom panel keeps Android's own status bar; only the
++        // navigation bars are hidden (owner, 2026-12-16).
++        controller.hide(WindowInsets.Type.navigationBars());
+     }
+ 
+     private void showSystemBars() {
