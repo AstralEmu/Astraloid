@@ -80,9 +80,11 @@ if [ "$rc" -ne 0 ]; then exit "$rc"; fi
 # with changes it does not own (ROM run 51012983864: "changes remain after the restore"), and
 # the Astraloid patches must sit on the module's own launcher, so the order is: undo them, run
 # the module integration, apply them again on top.
+# The framework patches come off too: the integration verifies the tree and refuses a change
+# no module patch makes (ROM run 52167380591).
 opts=("${args[@]:1:inner - 2}")
 "$base" run "${opts[@]}" "$image" \
-    bash -c 'source /astraloid/scripts/lib.sh && restore_launcher /tree'
+    bash -c 'source /astraloid/scripts/lib.sh && restore_launcher /tree && restore_framework /astraloid /tree'
 # The apps module resolves the {abi} of its upstream assets, and the build
 # itself is the caller that answers: breakfast here runs on the prepared tree
 # (whose inherits tolerate the module files the apply has not written yet) and
@@ -104,4 +106,4 @@ esac
     python3 /stack/tools/use_linux_android.py --tree /tree --stack /stack \
     --engine host --no-sync --modules "$modules"
 exec "$base" run "${opts[@]}" "$image" \
-    bash -c 'source /astraloid/scripts/lib.sh && apply_launcher_patches /astraloid /tree'
+    bash -c 'source /astraloid/scripts/lib.sh && patch_framework /astraloid /tree && apply_launcher_patches /astraloid /tree'
