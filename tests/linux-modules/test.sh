@@ -138,6 +138,7 @@ same "$tmp/expected-apply" "$(argfile "$args" 4)"
 reset
 env LINUX_ANDROID_MODULES=apps LINUX_ANDROID_STACK="$tmp/stack" \
     LINUX_ANDROID_APPS='{"sources": [], "apps": [], "shizuku": true}' LINUX_ANDROID_OPTIONS='abi=auto' \
+    LINUX_ANDROID_REPOSITORY=owner/name \
     BASE_ABI=arm64-v8a \
     "$wrapper" "${prepare_argv[@]}"
 check "injected runs (declaration)" "$(runs)" 5
@@ -154,6 +155,10 @@ grep -Fqx -- LINUX_ANDROID_APPS "$got" \
     || die 'the integration run does not carry LINUX_ANDROID_APPS'
 grep -Fqx -- LINUX_ANDROID_OPTIONS "$got" \
     || die 'the integration run does not carry LINUX_ANDROID_OPTIONS'
+# The stack checkout has no .git in the container: the pc-image module reads its
+# release from the repository named here (ROM run 52053113996).
+grep -Fqx -- LINUX_ANDROID_REPOSITORY "$got" \
+    || die 'the integration run does not carry LINUX_ANDROID_REPOSITORY'
 grep -Fqx -- 'TARGET_CPU_ABI=arm64-v8a' "$got" \
     || die 'the integration run does not carry the build abi answer'
 
@@ -388,6 +393,9 @@ lacks "$root/overlay/product.mk" 'vendor/extra/pixel-shift/product.mk' 'overlay/
 syncenv=$(sed -n '/name: Sync, build and package/,/run: .\/astraloid all/p' "$wf")
 hasv "$syncenv" 'LINUX_ANDROID_APPS:' 'the apps declaration of the build step'
 has "$root/scripts/module-engine.sh" 'LINUX_ANDROID_APPS' 'the wrapper forwards the declaration env'
+# The repository the build step names is the one the action is pinned from.
+action_repo=$(sed -n 's|^ *uses: \([^/]*/[^/]*\)/\.github/actions/linux-android@.*|\1|p' "$wf")
+hasv "$syncenv" "LINUX_ANDROID_REPOSITORY: $action_repo" 'the repository of the pinned action'
 
 # The declaration and the module inputs are checked against the pinned module
 # itself (ROM run 51881721606: the pinned parser refused the array the build.yml
