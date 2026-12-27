@@ -136,9 +136,9 @@ expected_script() { # <script> <prepare argv...> -> stdout
     printf '%s\n' "${src[@]:1:$(( len - 5 ))}"
     printf '%s\n' "${src[$(( len - 4 ))]}" bash -c "$script"
 }
-expected_script 'source /astraloid/scripts/lib.sh && restore_launcher /tree' "${prepare_argv[@]}" > "$tmp/expected-undo"
+expected_script 'source /astraloid/scripts/lib.sh && restore_launcher /tree && restore_framework /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-undo"
 same "$tmp/expected-undo" "$(argfile "$args" 2)"
-expected_script 'source /astraloid/scripts/lib.sh && apply_launcher_patches /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-apply"
+expected_script 'source /astraloid/scripts/lib.sh && patch_framework /astraloid /tree && apply_launcher_patches /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-apply"
 same "$tmp/expected-apply" "$(argfile "$args" 4)"
 
 # The apps declaration and the module options ride the integration run: the
@@ -360,6 +360,9 @@ check "pinned action uses" "$(grep -Fc 'linux-android@' "$wf")" 1 \
 undo=$(sed -n '/name: Undo the launcher patches of the previous build/,/name: Prepare the Linux Android modules/p' "$wf")
 hasv "$undo" 'restore_launcher' 'the launcher restore step'
 hasv "$undo" 'ASTRALOID_HOME' 'the tree of the runner home'
+# A failed run leaves the framework and sepolicy patches too (ROM run 52167380591).
+hasv "$undo" 'restore_framework' 'the framework restore of the previous build'
+hasv "$undo" 'restore_appdata_neverallows' 'the sepolicy restore of the previous build'
 
 # The final verify restores the module patches too: the Astraloid launcher patches that the engine
 # applied after the integration are undone just before it (ROM run 51079133014).
