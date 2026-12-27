@@ -7,8 +7,11 @@
 # run's own options (the keyless shape: no signing keys, no writable ccache), the
 # module stack mounted read-only at /stack and use_linux_android.py of the pinned
 # stack with --no-sync (the Astraloid sync already fetched the projects, whose
-# local manifests the workflow action wrote before the build) and --no-verify
-# (the workflow runs the final verify of the applied module after the build).
+# local manifests the workflow action wrote before the build). The pinned tool
+# verifies the applied module inside that same run (tk-71f11d): a broken module
+# fails the run in minutes, before the Astraloid patches go back on and before
+# any compile. The workflow keeps its final verify of the applied module after
+# the build.
 #
 # Without LINUX_ANDROID_MODULES the engine is a plain passthrough: linux_modules
 # is off and every run is byte-today. 'none' (lower or upper case) also disables
@@ -99,6 +102,6 @@ case " $modules " in
 esac
 "$base" run "${opts[@]}" "${env_args[@]}" "${abi_args[@]}" -v "$stack:/stack:ro" "$image" \
     python3 /stack/tools/use_linux_android.py --tree /tree --stack /stack \
-    --engine host --no-sync --no-verify --modules "$modules"
+    --engine host --no-sync --modules "$modules"
 exec "$base" run "${opts[@]}" "$image" \
     bash -c 'source /astraloid/scripts/lib.sh && apply_launcher_patches /astraloid /tree'
