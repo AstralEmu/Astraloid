@@ -97,6 +97,14 @@ shas 'activityManagerWrapper.takeTaskThumbnail(key.id, lowResolution)' \
     'a task of the other panel keeps no snapshot'
 shas 'key.displayId == Display.DEFAULT_DISPLAY' 'the default display would be snapshotted too'
 shas 'if (taken.thumbnail != null) return taken' 'the stored snapshot would win over a fresh one'
+# The recents list asks first without making a request (shouldMakeRequestIfNeeded = false): that
+# read must not reuse a held or cached copy of the other panel either. The copy preloaded 90 ms
+# after the app starts is its starting window, and that read returned it with no system call
+# (tk-f6a3bf, console 156ea02: binder trace of the first opening).
+shas 'val useHeld = isReusable(task.key)' 'the held copy of the other panel is reused'
+if grep -qE '^\+.*useHeld = .*shouldMakeRequestIfNeeded' "$snap"; then
+    die 'a read that makes no request would still serve the stale copy of the other panel'
+fi
 if grep -qE '^\+.*([Dd]isplayId(\(\))?) *[=!]= *[0-9]' "$snap"; then
     die 'no display id may be written in the snapshot patch'
 fi
