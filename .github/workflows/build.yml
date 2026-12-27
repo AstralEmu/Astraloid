@@ -243,7 +243,7 @@ jobs:
         # file (ROM run 51887314150) and the abi follows the rules the build
         # applies to the same board files. @flow would let a dispatch meet an
         # action without --manifest-only and lose the module silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@edf3324cf5141e1ff93a3be6c2905085eefd2306
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@873e4d6b33a6bcbe02ff7a88bf7f32693577916f
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
           modules: ${{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}
@@ -266,6 +266,8 @@ jobs:
           # apps and every grant on its own (builtins plus the shizuku flag), so
           # sources and apps stay empty. tests/linux-modules/test.sh feeds this
           # value to the pinned parser at the sha this file pins.
+          # The repository of the pinned action: the module integration reads its releases.
+          LINUX_ANDROID_REPOSITORY: AstralEmu/lineage-linux
           LINUX_ANDROID_APPS: '{"sources": [], "apps": [], "shizuku": true}'
         run: ./astraloid all
       - name: Stop the build container of a cancelled job

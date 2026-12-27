@@ -65,6 +65,9 @@ image=${args[inner - 1]:-}
 env_args=()
 if [ -n "${LINUX_ANDROID_APPS:-}" ]; then env_args+=(-e LINUX_ANDROID_APPS); fi
 if [ -n "${LINUX_ANDROID_OPTIONS:-}" ]; then env_args+=(-e LINUX_ANDROID_OPTIONS); fi
+# /stack is mounted without its .git: modules that read their own releases
+# (pc-image) need the repository by name.
+if [ -n "${LINUX_ANDROID_REPOSITORY:-}" ]; then env_args+=(-e LINUX_ANDROID_REPOSITORY); fi
 
 # The prepare run passes through byte-identical, then the integration follows.
 rc=0
