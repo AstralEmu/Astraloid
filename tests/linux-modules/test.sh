@@ -619,6 +619,11 @@ if grep -Rn -e 'repository: AstralEmu/lineage-linux' "$root/.github/workflows"; 
     die 'a workflow checks out the lineage-linux repository'
 fi
 
+# pc-image recompresses the published rootfs inside the build container.
+for tool in xz-utils zstd; do
+    grep -Eq "(^| )$tool( |$)" "$root/container/Containerfile" || die "Containerfile: the build image lacks $tool (modules/pc-image)"
+done
+
 # The harness knows this family.
 has "$root/tests/test.sh" 'tests/linux-modules/test.sh' 'tests/test.sh registration'
 has "$root/scripts/lint.sh" 'tests/linux-modules/test.sh' 'lint.sh registration'
