@@ -362,7 +362,27 @@ hasv "$undo" 'restore_launcher' 'the launcher restore step'
 hasv "$undo" 'ASTRALOID_HOME' 'the tree of the runner home'
 # A failed run leaves the framework and sepolicy patches too (ROM run 52167380591).
 hasv "$undo" 'restore_framework' 'the framework restore of the previous build'
-hasv "$undo" 'restore_appdata_neverallows' 'the sepolicy restore of the previous build'
+hasv "$undo" 'reset_sepolicy' 'the sepolicy reset of the previous build'
+# Both Astraloid and the modules patch system/sepolicy: restoring only the Astraloid files leaves a
+# half patched module (ROM run 52185734292: "holds neither side of this patch set"). The whole
+# project goes back to upstream; both sets are applied again by the build.
+(
+    # shellcheck source=scripts/lib.sh
+    source "$root/scripts/lib.sh"
+    sp=$tmp/sepolicy-tree/system/sepolicy
+    mkdir -p "$sp/private"
+    printf 'upstream\n' > "$sp/private/domain.te"
+    printf 'upstream\n' > "$sp/private/module.te"
+    git -C "$sp" init -q
+    git -C "$sp" add .
+    git -C "$sp" -c user.name=t -c user.email=t@localhost commit -qm upstream
+    printf 'patched\n' > "$sp/private/domain.te"
+    printf 'patched\n' > "$sp/private/module.te"
+    printf 'new\n' > "$sp/private/created.te"
+    reset_sepolicy "$tmp/sepolicy-tree"
+    [ -z "$(git -C "$sp" status --porcelain)" ] || die 'reset_sepolicy left changes behind'
+    reset_sepolicy "$tmp/no-such-tree"
+)
 
 # The final verify restores the module patches too: the Astraloid launcher patches that the engine
 # applied after the integration are undone just before it (ROM run 51079133014).

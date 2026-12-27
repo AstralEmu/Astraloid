@@ -341,6 +341,14 @@ patch_appdata_neverallows() { # <repository> <tree>
         || die "the app-data neverallow patch no longer applies: update overlay/apps-ast/sepolicy/domain-applist.patch"
 }
 
+# Put system/sepolicy back to upstream before a run touches it: the modules patch it too, so a
+# file by file restore of the Astraloid patch would leave theirs half applied.
+reset_sepolicy() { # <tree>
+    [ -e "$1/system/sepolicy/.git" ] || return 0
+    git -C "$1/system/sepolicy" checkout -q -- . || die "cannot restore system/sepolicy"
+    git -C "$1/system/sepolicy" clean -q -f -d || die "cannot remove the files added to system/sepolicy"
+}
+
 # Undo the vold filesystem patch, for the same reason as restore_recovery:
 # repo sync refuses to update a project with local changes.
 restore_vold() { # <tree>
