@@ -51,7 +51,7 @@
          // Check task for thumbnail
          val taskThumbnailData = task.thumbnail
 -        if (taskThumbnailData?.thumbnail != null && isCorrectResolution(taskThumbnailData)) {
-+        val useHeld = !shouldMakeRequestIfNeeded || isReusable(task.key)
++        val useHeld = isReusable(task.key)
 +        if (useHeld && taskThumbnailData?.thumbnail != null && isCorrectResolution(taskThumbnailData)) {
              return taskThumbnailData
          }
