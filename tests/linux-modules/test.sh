@@ -4,7 +4,9 @@
 # passthrough container engine that injects the module integration only after the
 # prepare phase of a ROM build, and .github/workflows/build.yml declares
 # linux_modules on both trigger maps, pins the shared action to a full
-# lineage-linux sha and guards its three module steps.
+# lineage-linux sha and guards its three module steps. The integration verifies
+# the applied module inside its run, before the launcher patches return and
+# before the build (tk-71f11d); build.yml keeps its post-build verify step.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 TMPDIR=${TMPDIR:-$HOME/.cache/astraloid/tmp}
@@ -78,7 +80,9 @@ prepare_argv=(run --rm --init --name ctr -v /repo:/astraloid:ro -v /tree:/tree
 compile_argv=(run --rm --init --name ctr2 --user 1000:1000 -v /tree:/tree
     astraloid-build /astraloid/scripts/in-container.sh compile build)
 # The argv of the integration run: the prepare run unchanged plus the stack
-# mount, then the pinned tool with --no-sync --no-verify.
+# mount, then the pinned tool with --no-sync. The verification of the applied
+# module runs inside that one command (tk-71f11d): before the launcher patches
+# go back on and before the build.
 expected_injection() { # <stack> <modules> <prepare argv...> -> stdout
     local stack=$1 mods=$2 len
     shift 2
@@ -89,7 +93,7 @@ expected_injection() { # <stack> <modules> <prepare argv...> -> stdout
         printf '%s\n' "${src[@]:1:$(( len - 5 ))}"
         printf '%s\n' -v "$stack:/stack:ro" "${src[$(( len - 4 ))]}"
         printf '%s\n' python3 /stack/tools/use_linux_android.py \
-            --tree /tree --stack /stack --engine host --no-sync --no-verify \
+            --tree /tree --stack /stack --engine host --no-sync \
             --modules "$mods"
     }
 }
@@ -116,6 +120,13 @@ write_argv "$tmp/want3" "${prepare_argv[@]}"
 same "$tmp/want3" "$(argfile "$args" 1)"
 expected_injection "$tmp/stack" linux "${prepare_argv[@]}" > "$tmp/expected"
 same "$tmp/expected" "$(argfile "$args" 3)"
+# tk-71f11d: the opt-out flag of the pinned tool's verification (built here from
+# parts, so this file carries no copy-pasteable skip spelling) must not ride the
+# integration: with it, a broken module fails only after the whole build.
+flag=$(printf '%c%c%s' - - no-verify)
+if grep -Fq -- "$flag" "$wrapper"; then
+    die 'the integration run skips the verification: a broken module fails after the build'
+fi
 expected_script() { # <script> <prepare argv...> -> stdout
     local script=$1 len
     shift
@@ -192,7 +203,8 @@ read_rc env BASE_FAIL_AT=1 BASE_FAIL=7 LINUX_ANDROID_MODULES=linux LINUX_ANDROID
 check "prepare failure code" "$rc" 7
 check "prepare failure runs" "$(runs)" 1
 
-# A failed integration propagates its code after the prepare run.
+# A failed integration (its inline verification included, tk-71f11d) propagates
+# its code after the prepare run: no launcher patch goes back on, no build starts.
 reset
 read_rc env BASE_FAIL_AT=3 BASE_FAIL=9 LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/stack" \
     "$wrapper" "${prepare_argv[@]}"
@@ -273,8 +285,9 @@ e2e() { # <module value, empty for off> <expected engine calls>
             || die "entry 6 is not the integration run (lines $(wc -l < "$inj")): $(tail -4 "$inj" | tr '\n' '~')"
         grep -Fq -- ':/stack:ro' "$inj" || die 'entry 6 does not mount the module stack'
         grep -Fqx -- --no-sync "$inj" || die 'entry 6 does not skip the sync'
-        grep -Fqx -- --no-verify "$inj" \
-            || die 'entry 6 must not run the verify beside the shared source tree'
+        if grep -Fqx -- "$flag" "$inj"; then
+            die 'entry 6 skips the verification: the check must run inside the integration run (tk-71f11d)'
+        fi
         grep -Fqx -- --modules "$inj" || die 'entry 6 does not name the module option'
         grep -Fqx -- "$modules" "$inj" || die 'entry 6 does not name the module value'
         lacks "$inj" 'vendor/lineage-priv/keys' 'the integration run carries the signing keys'
@@ -337,7 +350,7 @@ hasv "$action" "tree: ${dollar}{{ env.ASTRALOID_HOME }}/tree" 'the tree of the r
 hasv "$action" "modules: ${dollar}{{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}" \
     'the module list is the baseline plus the input'
 hasv "$action" "sync: 'false'" 'the Astraloid sync owns the sync'
-hasv "$action" "verify: 'false'" 'the verify runs as a post-build step'
+hasv "$action" "verify: 'false'" 'the manifest-only pre-sync action verifies nothing (the integration verifies inline, tk-71f11d)'
 check "pinned action uses" "$(grep -Fc 'linux-android@' "$wf")" 1 \
     || die 'only the one guarded step may call the pinned action'
 
