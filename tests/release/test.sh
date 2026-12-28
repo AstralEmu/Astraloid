@@ -95,6 +95,16 @@ releases, tags = state["releases"], state["tags"]
 api = "https://api.github.com/repos/AstralEmu/Astraloid"
 up = "https://uploads.github.com/repos/AstralEmu/Astraloid"
 path = url.split("?")[0]
+# GH_FLAKY names a file holding how many calls to the tag listing still fail like a dropped network.
+flaky = os.environ.get("GH_FLAKY")
+if flaky and "/git/matching-refs/" in path and os.path.exists(flaky):
+    with open(flaky) as handle:
+        left = int(handle.read())
+    if left > 0:
+        with open(flaky, "w") as handle:
+            handle.write(str(left - 1))
+        sys.stderr.write("curl: (6) Could not resolve host: api.github.com\n")
+        sys.exit(6)
 
 
 def done(value=None):
@@ -216,6 +226,16 @@ grep -qx "PREVIOUS=v1.0" "$tmp/pv" || die "plan-version previous: $(cat "$tmp/pv
 PATH=$tmp/bin:$PATH publish_in_repo plan-version "$c2" > "$tmp/pv"
 grep -qx 'MODE=new' "$tmp/pv" || die "a new commit must open a release: $(cat "$tmp/pv")"
 grep -qx "TAG=v1.1" "$tmp/pv" || die "plan-version next tag: $(cat "$tmp/pv")"
+# A dropped network on the tag listing is retried a bounded number of times, then reported.
+printf 2 > "$tmp/flaky"
+GH_FLAKY=$tmp/flaky ASTRALOID_API_RETRY_DELAY=0 publish_in_repo plan-version "$c2" > "$tmp/pv" \
+    || die "plan-version died on two network errors instead of retrying"
+grep -qx 'TAG=v1.1' "$tmp/pv" || die "plan-version after a retry: $(cat "$tmp/pv")"
+printf 99 > "$tmp/flaky"
+if GH_FLAKY=$tmp/flaky ASTRALOID_API_ATTEMPTS=3 ASTRALOID_API_RETRY_DELAY=0 publish_in_repo plan-version "$c2" > /dev/null 2>&1; then
+    die "plan-version succeeded while the network stayed down"
+fi
+[ "$(cat "$tmp/flaky")" = 96 ] || die "the retry is not bounded to ASTRALOID_API_ATTEMPTS: $(cat "$tmp/flaky") left of 99"
 # The text of a later build is what changed since the release that precedes it, nothing older.
 PATH=$tmp/bin:$PATH publish_in_repo describe "$c2" v1.0 > "$tmp/next-body"
 grep -qx 'Changes since v1.0:' "$tmp/next-body" || die "the new text has no header: $(cat "$tmp/next-body")"
