@@ -39,6 +39,26 @@ api_call() { # <method> <path> [curl option...]
         "$@" "$api/repos/$GH_REPO$path"
 }
 
+# A read given a second chance when only the network dropped it: curl --retry covers timeouts
+# and HTTP 5xx but not the transport errors of a flaky runner network (6 cannot resolve,
+# 7 refused, 28 timeout, 35 TLS handshake, 52 empty reply, 56 recv). Bounded:
+# ASTRALOID_API_ATTEMPTS attempts (default 5), ASTRALOID_API_RETRY_DELAY seconds apart
+# (default 2). Any other exit is an answer, not a dropped network: an HTTP status with --fail
+# is 22, given up at once. POST and DELETE stay un-retried in api_call: a replayed
+# POST /releases would duplicate the release.
+api_read() { # <path>
+    local path=$1 attempts=${ASTRALOID_API_ATTEMPTS:-5} delay=${ASTRALOID_API_RETRY_DELAY:-2}
+    local attempt=1 out rc
+    while :; do
+        out=$(api_call GET "$path") && { printf '%s' "$out"; return 0; }
+        rc=$?
+        case $rc in 6|7|28|35|52|56) ;; *) return $rc ;; esac
+        if (( attempt >= attempts )); then return $rc; fi
+        attempt=$((attempt + 1))
+        sleep "$delay"
+    done
+}
+
 # Every page of a list endpoint, one JSON object per line.
 api_list() { # <path without query>
     local path=$1 page=1 body line
@@ -122,7 +142,7 @@ choose() { # <commit>
     [[ $major =~ ^[1-9][0-9]*$ ]] || die "$major_file must hold a positive integer, got: $major"
 
     releases=$(api_list /releases) || die "cannot list the releases"
-    refs=$(api_call GET "/git/matching-refs/tags/v$major.") || die "cannot list the tags"
+    refs=$(api_read "/git/matching-refs/tags/v$major.") || die "cannot list the tags"
     # "<minor of the latest published release, or -1> <next free minor> <commit recorded in its body>"
     local versions
     versions=$(printf '%s' "$releases" | "$PYTHON" -I -c 'import json, re, sys
