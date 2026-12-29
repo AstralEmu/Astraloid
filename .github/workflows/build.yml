@@ -244,9 +244,12 @@ jobs:
         # driver gates --apps to the generator module (ROM run 51889837772),
         # the mixed neverallow state of the module's patch restores itself by
         # file (ROM run 51887314150) and the abi follows the rules the build
+        # applies to the same board files. @74f24571 adds the L55 pivot and host
+        # nodes policy of the container start (LL flow 2026-12-29, tk-7251da).
+        # The reasons for the pin keep:
         # applies to the same board files. @flow would let a dispatch meet an
         # action without --manifest-only and lose the module silently.
-        uses: AstralEmu/lineage-linux/.github/actions/linux-android@2888e76b3b1ad65986f7b461d5a97e66b6cef081
+        uses: AstralEmu/lineage-linux/.github/actions/linux-android@74f24571d25381c7f0d6eb9b1f4011567c681264
         with:
           tree: ${{ env.ASTRALOID_HOME }}/tree
           modules: ${{ format('apps defaults pixel-shift{0}', inputs.linux_modules != '' && format(' {0}', inputs.linux_modules) || '') }}
@@ -305,11 +308,18 @@ jobs:
         # module makes (ROM run 51253338446: built, then "carries a change that no patch of this
         # repository makes" for the Astraloid framework patches), so those are undone too. Only the
         # files of the Astraloid patches are restored: the module's framework patch stays.
+        # system/sepolicy is also patched at build time (the apps module neverallow patch in
+        # private/domain.te over the linux platform set): the platform restore of the verify
+        # refuses a file whose changes no set explains (tk-7251da, laptop ROM build 2026-12-28:
+        # built in 7h35, then "changes remain after the restore: M private/domain.te"; rom run
+        # 52192938499 failed the same step), so the project goes back to upstream and the verify
+        # below applies the stacks again.
         run: |
           # shellcheck source=scripts/lib.sh
           source scripts/lib.sh
           restore_launcher "$ASTRALOID_HOME/tree"
           restore_framework "$PWD" "$ASTRALOID_HOME/tree"
+          reset_sepolicy "$ASTRALOID_HOME/tree"
       - name: Verify the Linux Android integration
         # The integration verifies the applied module inline (tk-71f11d); this
         # step repeats the whole restore, apply and verify cycle after the build,
