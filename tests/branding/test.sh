@@ -413,11 +413,6 @@ has "$about" 'SystemProperties.get(LINEAGE_VERSION_PROPERTY,' 'about-version.pat
 if grep -Fq -- 'SystemProperties.get(LINEAGE_VERSION_PROP,' "$about"; then
     die 'about-version.patch: the Kotlin half calls the Java-only KEY_LINEAGE_VERSION_PROP'
 fi
-settings_tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree/packages/apps/Settings
-if [ -e "$settings_tree/.git" ]; then
-    git -C "$settings_tree" apply --check "$about" \
-        || die 'the Settings patch no longer applies to the synced tree: regenerate it'
-fi
 
 # Boot animation refresh: the generated copy of upstream is dropped when ours changed, kept otherwise.
 (
@@ -542,6 +537,7 @@ check_patch_head "$tree/packages/apps/Launcher3" "$launcher_patch"
 check_patch_head "$tree/packages/apps/Launcher3" "$nogesture_patch"
 check_patch_head "$tree/frameworks/base" "$b/framework/edge-back-internal-display.patch"
 check_patch_head "$tree/frameworks/base" "$timezone_patch"
+check_patch_head "$tree/packages/apps/Settings" "$about"
 for id in launch_on_top_screen launch_on_bottom_screen; do
     grep -q "^+.*<string name=\"$id\">" "$b/launcher/screen-choice.patch" || die "missing launcher label: $id"
 done

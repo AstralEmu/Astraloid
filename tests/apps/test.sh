@@ -784,19 +784,21 @@ fi
 # data: an entry without its test line fails there (ROM run 49040989135).
 tree=${ASTRALOID_HOME:-$HOME/.cache/astraloid}/tree
 if [ -e "$tree/system/sepolicy/.git" ]; then
-    git -C "$tree/system/sepolicy" apply --check "$patch" \
-        || die "the neverallow patch no longer applies to the synced tree: update overlay/apps/sepolicy/domain-applist.patch"
+    # The patch is validated against the tree's upstream HEAD, never against the working
+    # tree: the build leaves the apps module neverallow patch in private/domain.te and
+    # this repository's patch applied between builds (tk-7251da), so the working tree is
+    # not the state a new patch must apply to.
+    treecheck=$tmp/sepolicy-tree
+    mkdir -p "$treecheck/private" "$treecheck/public" "$treecheck/contexts"
+    for f in private/domain.te private/mlstrustedsubject.te private/file_contexts \
+        public/attributes contexts/file_contexts_test_data; do
+        git -C "$tree/system/sepolicy" show "HEAD:$f" > "$treecheck/$f"
+    done
+    git -C "$treecheck" init -q
+    git -C "$treecheck" apply "$patch" \
+        || die "the neverallow patch does not apply to the synced tree files"
     checkfc=$tree/out/host/linux-x86/bin/checkfc
     if [ -x "$checkfc" ]; then
-        treecheck=$tmp/sepolicy-tree
-        mkdir -p "$treecheck/private" "$treecheck/public" "$treecheck/contexts"
-        for f in private/domain.te private/mlstrustedsubject.te private/file_contexts \
-            public/attributes contexts/file_contexts_test_data; do
-            git -C "$tree/system/sepolicy" show "HEAD:$f" > "$treecheck/$f"
-        done
-        git -C "$treecheck" init -q
-        git -C "$treecheck" apply "$patch" \
-            || die "the neverallow patch does not apply to the synced tree files"
         "$checkfc" -t "$treecheck/private/file_contexts" \
             "$treecheck/contexts/file_contexts_test_data" \
             || die "checkfc -t fails on the patched file_contexts and test data"
