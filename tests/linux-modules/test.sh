@@ -389,6 +389,7 @@ hasv "$undo" 'reset_sepolicy' 'the sepolicy reset of the previous build'
 beforeverify=$(sed -n '/name: Undo the launcher patches before the integration verify/,/name: Verify the Linux Android integration/p' "$wf")
 hasv "$beforeverify" 'restore_launcher' 'the launcher restore before the verify'
 hasv "$beforeverify" 'ASTRALOID_HOME' 'the tree of the runner home before the verify'
+hasv "$beforeverify" 'reset_sepolicy' 'the neverallow patches off the tree before the verify'
 
 syncenv=$(sed -n '/name: Sync, build and package/,/run: .\/astraloid all/p' "$wf")
 hasv "$syncenv" 'CONTAINER_ENGINE:' 'the engine wiring'
