@@ -7,6 +7,9 @@ name: build
 # every push; the ROM build and its release run on main (not for markdown-only pushes), on the
 # schedule, and on demand for any branch:
 #   gh workflow run build --ref <branch>
+# The release keys of the runner sign only main and flow: a dispatch of any other branch
+# is built with the AOSP test keys, or refused when release was asked for (the signing
+# step of the rom job; audit tk-65d43f F12/F13).
 on:
   # A reusable workflow: another repository's CI calls it and gets this overlay, its kernel
   # fragment and its branding built into its own tree. A called workflow inherits no git context
@@ -160,18 +163,24 @@ jobs:
     # repository variable (a JSON array); the default matches a runner with its default labels.
     runs-on: ${{ fromJSON(inputs.runner_labels || vars.ASTRALOID_RUNNER_LABELS || '["self-hosted","linux","x64"]') }}
     timeout-minutes: 1440
+    # The runner holding the private keys is a deployment target of its own (tk-65d43f
+    # F13): this declaration creates the environment, whose protection rules (required
+    # reviewers) are a repository setting the owner keeps — no workflow file can declare
+    # them. The signing step below is the enforcement a workflow file can make.
+    environment: rom-release
     env:
       ASTRALOID_HOME: ${{ inputs.astraloid_home || vars.ASTRALOID_HOME }}
       ASTRALOID_REQUIRE_PERSISTENT_HOME: "1"
       # Private signing keys live on the runner (default $HOME/.android-certs), never in the
       # repository or in a secret. Set the variable to a path the container engine sees.
+      # The gate step blanks the variable for a ref that must not sign with release keys.
       ASTRALOID_KEYS_DIR: ${{ inputs.astraloid_keys_dir || vars.ASTRALOID_KEYS_DIR }}
-      ASTRALOID_SIGNING: ${{ inputs.signing || 'release' }}
       # Published releases build the user variant, everything else stays userdebug
       # (tk-a1ba70: a user build leaves no WebView DevTools socket and no adb root for the
       # users of a release; the owner console keeps its userdebug builds with adb root). The
       # condition is the release job's own, verbatim, so the variant cannot drift from the
-      # publication gate (asserted by tests/release/test.sh).
+      # publication gate (asserted by tests/release/test.sh). ASTRALOID_SIGNING itself left
+      # the env block: the signing gate step below now writes it (tk-376a86).
       ASTRALOID_VARIANT: ${{ github.event_name != 'workflow_call' && github.ref == 'refs/heads/main' && vars.ASTRALOID_RELEASE_PUBLISH != 'false' && (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signing == 'release')) && 'user' || 'userdebug' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -180,6 +189,22 @@ jobs:
           ref: ${{ inputs.astraloid_ref }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Restrict release signing to main and flow
+        # A workflow_dispatch of any branch reaches this job (audit tk-65d43f F12/F13):
+        # the signing input and the key directory are not taken for granted. Release
+        # signing and the key directory stay on refs/heads/main and refs/heads/flow; any
+        # other ref builds with the AOSP test keys, or is refused when release was asked
+        # for. This file is read on the ref it gates: a modified copy of it on another
+        # branch is what the required branch protection and the rom-release reviews are for.
+        env:
+          REQUESTED_SIGNING: ${{ inputs.signing || 'release' }}
+          BUILT_REF: ${{ inputs.astraloid_ref || github.ref }}
+        run: |
+          # shellcheck source=scripts/lib.sh
+          source scripts/lib.sh
+          signing_keys_allowed "$BUILT_REF" \
+              || echo "ASTRALOID_KEYS_DIR=" >> "$GITHUB_ENV"
+          echo "ASTRALOID_SIGNING=$(signing_ref_gate "$BUILT_REF" "$REQUESTED_SIGNING")" >> "$GITHUB_ENV"
       - name: Wiki checkout
         # ../Astraloid.wiki does not exist on the runner and docs/ is a symlink to it (run 48904303161).
         env:
@@ -227,6 +252,7 @@ jobs:
           source scripts/lib.sh
           restore_launcher "$ASTRALOID_HOME/tree"
           restore_framework "$PWD" "$ASTRALOID_HOME/tree"
+          restore_settings "$ASTRALOID_HOME/tree"
           reset_sepolicy "$ASTRALOID_HOME/tree"
       - name: Prepare the Linux Android modules
         # L31/tk-fdb604: the action runs in manifest-only mode before the sync, so
@@ -325,6 +351,7 @@ jobs:
           source scripts/lib.sh
           restore_launcher "$ASTRALOID_HOME/tree"
           restore_framework "$PWD" "$ASTRALOID_HOME/tree"
+          restore_settings "$ASTRALOID_HOME/tree"
           reset_sepolicy "$ASTRALOID_HOME/tree"
       - name: Verify the Linux Android integration
         # The integration verifies the applied module inline (tk-71f11d); this

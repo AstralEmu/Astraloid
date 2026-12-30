@@ -174,16 +174,22 @@ restore_settings() { # <tree>
 # repository is its own (ro.astraloid.release), so the preference is patched. Every patch of
 # overlay/branding/settings is applied in sorted order; one that no longer applies stops the
 # build rather than ship a version row that lies.
-patch_settings() { # <repository> <tree>
+# apply_settings_patches only applies, like apply_launcher_patches: a linux_modules build has the
+# module patches on the same project at that point (scripts/module-engine.sh).
+apply_settings_patches() { # <repository> <tree>
     local tree=$2 settings=$2/packages/apps/Settings patches=$1/overlay/branding/settings patch
     [ -e "$settings/.git" ] || die "packages/apps/Settings is missing from $tree: the sync did not complete"
     set -- "$patches"/*.patch
     [ -e "$1" ] || die "no Settings patch in $patches"
-    restore_settings "$tree"
     for patch in "$@"; do
         git -C "$settings" apply "$patch" \
             || die "the Settings patch $patch no longer applies: regenerate it from the synced tree"
     done
+}
+
+patch_settings() { # <repository> <tree>
+    restore_settings "$2"
+    apply_settings_patches "$1" "$2"
 }
 
 # Undo the diagnostics removal, for the same reason as restore_recovery.
@@ -588,6 +594,31 @@ signing_args() { # <repository> <tree>
     # Created by this user, so the engine does not create the mount point as another one.
     mkdir -p "$2/vendor/lineage-priv/keys" || die "cannot create the keys mount point in $2"
     printf '%s\n' -v "$dir:/tree/vendor/lineage-priv/keys:ro" -e ASTRALOID_SIGNING=release
+}
+
+# Release signing, and with it the key directory of the runner, is reserved for the two
+# reviewed refs (audit tk-65d43f F12/F13, tk-376a86): refs/heads/main and refs/heads/flow.
+# Every other ref builds with the AOSP test keys, and is refused when release was asked
+# for: the runner holds the private keys, and any script of any other ref would run
+# beside them (the runner takes the workflow file of the ref it runs).
+signing_keys_allowed() { # <ref>; exit 0 when the signing keys of the runner may reach the build
+    case $1 in
+        refs/heads/main|refs/heads/flow) return 0 ;;
+    esac
+    return 1
+}
+
+signing_ref_gate() { # <ref> [<requested mode>]; prints the signing mode the ref may build with
+    local ref=$1 mode=${2:-release}
+    if signing_keys_allowed "$ref"; then
+        printf '%s\n' "$mode"
+        return 0
+    fi
+    if [ "$mode" = test ]; then
+        printf 'test\n'
+    else
+        die "release signing is reserved for refs/heads/main and refs/heads/flow: $ref (ask signing=test for a development build)"
+    fi
 }
 
 # The product configuration has the last word on the certificate: stop when it does not

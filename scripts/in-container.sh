@@ -37,15 +37,26 @@ build_ui() {
     if (( major < 22 || (major == 22 && minor < 12) )); then
         die "Node.js >= 22.12 is required to build the Thor Assistant UI, found $version"
     fi
-    ( cd "$ui" && npm ci --no-audit --no-fund && npm run build ) \
+    # F1 residual (tk-376a86, audit tk-65d43f): npm and vite run in a scratch copy of
+    # the UI sources, on the container's own filesystem and never in /tree, so the
+    # dependency code of the lock file cannot write the sources, overlays or assets
+    # the compile container builds. Only this function copies the bundles back.
+    local scratch
+    scratch=$(mktemp -d) || die "cannot create the scratch directory of the UI build"
+    rsync -a --exclude node_modules --exclude dist "$ui/" "$scratch/"
+    ( cd "$scratch" && npm ci --no-audit --no-fund && npm run build ) \
         || die "Thor Assistant UI build failed"
-    [ -s "$ui/dist/index.html" ] \
+    [ -s "$scratch/dist/index.html" ] \
         || die "the Thor Assistant UI build produced no dist/index.html"
     mkdir -p "$assets"
-    cp "$ui/dist/index.html" "$assets/assistant.html"
-    cp "$ui/dist/index.html" "$assets/mapping.html"
+    cp "$scratch/dist/index.html" "$assets/assistant.html"
+    cp "$scratch/dist/index.html" "$assets/mapping.html"
+    # The staleness stamp the compile phase reads, written by this function alone:
+    # npm wrote nothing below $ui.
+    mkdir -p "$ui/dist" && cp "$scratch/dist/index.html" "$ui/dist/index.html"
     cp /astraloid/docs/thor-assistant-third-party-notices.md "$assets/THIRD_PARTY_NOTICES.txt" \
         || die "the third-party notices are missing from the repository"
+    rm -rf -- "$scratch"
 }
 
 # The bundles of the prepare phase are built without the signing keys; the
