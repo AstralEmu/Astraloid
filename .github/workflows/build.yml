@@ -167,6 +167,12 @@ jobs:
       # repository or in a secret. Set the variable to a path the container engine sees.
       ASTRALOID_KEYS_DIR: ${{ inputs.astraloid_keys_dir || vars.ASTRALOID_KEYS_DIR }}
       ASTRALOID_SIGNING: ${{ inputs.signing || 'release' }}
+      # Published releases build the user variant, everything else stays userdebug
+      # (tk-a1ba70: a user build leaves no WebView DevTools socket and no adb root for the
+      # users of a release; the owner console keeps its userdebug builds with adb root). The
+      # condition is the release job's own, verbatim, so the variant cannot drift from the
+      # publication gate (asserted by tests/release/test.sh).
+      ASTRALOID_VARIANT: ${{ github.event_name != 'workflow_call' && github.ref == 'refs/heads/main' && vars.ASTRALOID_RELEASE_PUBLISH != 'false' && (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.signing == 'release')) && 'user' || 'userdebug' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
