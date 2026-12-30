@@ -427,6 +427,9 @@ bash "$root/tests/branding/timezone.sh"
 # Keyboard pin button and the framework side (tk-ba0999).
 bash "$root/tests/ime-pin/test.sh"
 
+# Shell key bar of the pinned keyboard (tk-9088d9).
+bash "$root/tests/ime-pin/shell-keys.sh"
+
 # Every translated string of the project, in every Android locale (tk-fe6926).
 bash "$root/tests/i18n/test.sh"
 
