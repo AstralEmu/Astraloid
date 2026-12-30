@@ -136,9 +136,9 @@ expected_script() { # <script> <prepare argv...> -> stdout
     printf '%s\n' "${src[@]:1:$(( len - 5 ))}"
     printf '%s\n' "${src[$(( len - 4 ))]}" bash -c "$script"
 }
-expected_script 'source /astraloid/scripts/lib.sh && restore_launcher /tree && restore_framework /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-undo"
+expected_script 'source /astraloid/scripts/lib.sh && restore_launcher /tree && restore_framework /astraloid /tree && restore_settings /tree' "${prepare_argv[@]}" > "$tmp/expected-undo"
 same "$tmp/expected-undo" "$(argfile "$args" 2)"
-expected_script 'source /astraloid/scripts/lib.sh && patch_framework /astraloid /tree && apply_launcher_patches /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-apply"
+expected_script 'source /astraloid/scripts/lib.sh && patch_framework /astraloid /tree && apply_settings_patches /astraloid /tree && apply_launcher_patches /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-apply"
 same "$tmp/expected-apply" "$(argfile "$args" 4)"
 
 # The apps declaration and the module options ride the integration run: the
@@ -363,6 +363,12 @@ hasv "$undo" 'ASTRALOID_HOME' 'the tree of the runner home'
 # A failed run leaves the framework and sepolicy patches too (ROM run 52167380591).
 hasv "$undo" 'restore_framework' 'the framework restore of the previous build'
 hasv "$undo" 'reset_sepolicy' 'the sepolicy reset of the previous build'
+# The adaptive-refresh module patches packages/apps/Settings too: the Astraloid Settings patch
+# comes off before every module run, or its verify refuses the files it does not own.
+hasv "$undo" 'restore_settings' 'the Settings restore of the previous build'
+verify=$(sed -n '/name: Undo the Astraloid patches before the final verify/,/name: Verify the Linux Android integration/p' "$wf")
+[ -n "$verify" ] || verify=$(grep -B8 'name: Verify the Linux Android integration' "$wf")
+hasv "$verify" 'restore_settings' 'the Settings restore before the final verify'
 # Both Astraloid and the modules patch system/sepolicy: restoring only the Astraloid files leaves a
 # half patched module (ROM run 52185734292: "holds neither side of this patch set"). The whole
 # project goes back to upstream; both sets are applied again by the build.

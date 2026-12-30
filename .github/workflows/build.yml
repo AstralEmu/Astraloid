@@ -221,6 +221,7 @@ jobs:
           source scripts/lib.sh
           restore_launcher "$ASTRALOID_HOME/tree"
           restore_framework "$PWD" "$ASTRALOID_HOME/tree"
+          restore_settings "$ASTRALOID_HOME/tree"
           reset_sepolicy "$ASTRALOID_HOME/tree"
       - name: Prepare the Linux Android modules
         # L31/tk-fdb604: the action runs in manifest-only mode before the sync, so
@@ -319,6 +320,7 @@ jobs:
           source scripts/lib.sh
           restore_launcher "$ASTRALOID_HOME/tree"
           restore_framework "$PWD" "$ASTRALOID_HOME/tree"
+          restore_settings "$ASTRALOID_HOME/tree"
           reset_sepolicy "$ASTRALOID_HOME/tree"
       - name: Verify the Linux Android integration
         # The integration verifies the applied module inline (tk-71f11d); this

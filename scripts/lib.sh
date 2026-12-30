@@ -174,16 +174,22 @@ restore_settings() { # <tree>
 # repository is its own (ro.astraloid.release), so the preference is patched. Every patch of
 # overlay/branding/settings is applied in sorted order; one that no longer applies stops the
 # build rather than ship a version row that lies.
-patch_settings() { # <repository> <tree>
+# apply_settings_patches only applies, like apply_launcher_patches: a linux_modules build has the
+# module patches on the same project at that point (scripts/module-engine.sh).
+apply_settings_patches() { # <repository> <tree>
     local tree=$2 settings=$2/packages/apps/Settings patches=$1/overlay/branding/settings patch
     [ -e "$settings/.git" ] || die "packages/apps/Settings is missing from $tree: the sync did not complete"
     set -- "$patches"/*.patch
     [ -e "$1" ] || die "no Settings patch in $patches"
-    restore_settings "$tree"
     for patch in "$@"; do
         git -C "$settings" apply "$patch" \
             || die "the Settings patch $patch no longer applies: regenerate it from the synced tree"
     done
+}
+
+patch_settings() { # <repository> <tree>
+    restore_settings "$2"
+    apply_settings_patches "$1" "$2"
 }
 
 # Undo the diagnostics removal, for the same reason as restore_recovery.
