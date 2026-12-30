@@ -449,4 +449,36 @@ grep -Fq "ASTRALOID_RELEASE_PUBLISH != 'false'" "$wf" \
 for want in scripts/release-stage.sh scripts/release-publish.sh ASTRALOID_RELEASE_PUBLISH; do
     grep -Fq "$want" "$wf" || die "the release job does not use $want"
 done
+
+# tk-a1ba70: the published ROM is a user build; local and branch builds and the test-signed
+# dispatch stay userdebug (the owner console keeps adb root). The ROM job picks the variant
+# with the release job's own condition, verbatim, so the two gates cannot drift apart.
+variant=$(awk '/ASTRALOID_VARIANT:/ {print}' "$wf")
+[ -n "$variant" ] || die 'the ROM build sets no ASTRALOID_VARIANT'
+count=$(awk '/ASTRALOID_VARIANT:/ {++n} END {print n + 0}' "$wf")
+[ "$count" = 1 ] || die 'more than one ASTRALOID_VARIANT in build.yml'
+vexpr=$(printf '%s\n' "$variant" | sed -e 's/^ *ASTRALOID_VARIANT: *//' -e 's/^[$][{][{]//' -e 's/[}][}][[:space:]]*$//' \
+    -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')
+relif=$(awk '
+    /^  release:/ {rel=1; next}
+    rel && grab==0 && /^    if: >-$/ {grab=1; next}
+    grab && /^      / {sub(/^ +/, ""); line=line (line=="" ? "" : " ") $0; next}
+    grab {exit}
+    END {print line}' "$wf")
+[ -n "$relif" ] || die 'the release job condition was not found'
+relcond=$(printf '%s\n' "$relif" | sed -e 's/^[$][{][{]//' -e 's/[}][}][[:space:]]*$//')
+vn=$(printf '%s\n' "$vexpr" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | tr -s ' ')
+rel=$(printf '%s\n' "$relcond" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | tr -s ' ')
+case $vn in *" && 'user' || 'userdebug'") ;; *) die "the published build is not a user build: $vn" ;; esac
+case $vn in *"$rel"*) ;; *) die 'the variant gate is not the release job condition' ;; esac
+case $vn in *"github.event_name != 'workflow_call'"*) ;; *) die 'a called run would also build user' ;; esac
+case $vn in *"vars.ASTRALOID_RELEASE_PUBLISH != 'false'"*) ;; *) die 'the release off switch does not guard the variant' ;; esac
+case $vn in *"inputs.signing == 'release'"*) ;; *) die 'a test-signed dispatch would also build user' ;; esac
+grep -Fq 'ASTRALOID_VARIANT:-userdebug' "$root/astraloid" || die 'the local default variant left userdebug'
+variantline=$(awk '/ASTRALOID_VARIANT:/ {print NR; exit}' "$wf")
+relnum=$(awk '/^  release:/ {print NR; exit}' "$wf")
+[ -n "$variantline" ] || variantline=0
+[ -n "$relnum" ] || relnum=99999
+[ "$variantline" -lt "$relnum" ] || die 'the variant is not set in the ROM job before the release job'
+
 echo "release tests passed"
