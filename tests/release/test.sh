@@ -396,8 +396,14 @@ case $rom_if in
     *"github.event_name != 'schedule'"*"github.ref == 'refs/heads/main'"*) ;;
     *) die "the scheduled ROM build is not limited to main" ;;
 esac
-# A push has no inputs.signing: the build signing defaults to release.
-grep -Fq "ASTRALOID_SIGNING: \${{ inputs.signing || 'release' }}" "$wf" || die "a push to main does not sign with the release keys"
+# A push has no inputs.signing: the build signing defaults to release, and the gate step
+# keeps it (tk-376a86: release signing and the key directory only on main and flow).
+grep -Fq "REQUESTED_SIGNING: \${{ inputs.signing || 'release' }}" "$wf" \
+    || die "a push to main does not sign with the release keys"
+grep -Fq "signing_ref_gate \"\$BUILT_REF\" \"\$REQUESTED_SIGNING\"" "$wf" \
+    || die "the rom job does not gate the signing mode on the built ref"
+grep -Fq "signing_keys_allowed \"\$BUILT_REF\" \\" "$wf" \
+    || die "the rom job does not take the key directory off an unallowed ref"
 # A test-signed build is never published, and a publication never runs without its ROM build.
 grep -Fq "inputs.signing == 'release'" "$wf" || die "a test-signed dispatch could publish"
 grep -Fq "grep -qx 'signing=release' dist/build-info.txt" "$wf" \
