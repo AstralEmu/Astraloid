@@ -596,6 +596,31 @@ signing_args() { # <repository> <tree>
     printf '%s\n' -v "$dir:/tree/vendor/lineage-priv/keys:ro" -e ASTRALOID_SIGNING=release
 }
 
+# Release signing, and with it the key directory of the runner, is reserved for the two
+# reviewed refs (audit tk-65d43f F12/F13, tk-376a86): refs/heads/main and refs/heads/flow.
+# Every other ref builds with the AOSP test keys, and is refused when release was asked
+# for: the runner holds the private keys, and any script of any other ref would run
+# beside them (the runner takes the workflow file of the ref it runs).
+signing_keys_allowed() { # <ref>; exit 0 when the signing keys of the runner may reach the build
+    case $1 in
+        refs/heads/main|refs/heads/flow) return 0 ;;
+    esac
+    return 1
+}
+
+signing_ref_gate() { # <ref> [<requested mode>]; prints the signing mode the ref may build with
+    local ref=$1 mode=${2:-release}
+    if signing_keys_allowed "$ref"; then
+        printf '%s\n' "$mode"
+        return 0
+    fi
+    if [ "$mode" = test ]; then
+        printf 'test\n'
+    else
+        die "release signing is reserved for refs/heads/main and refs/heads/flow: $ref (ask signing=test for a development build)"
+    fi
+}
+
 # The product configuration has the last word on the certificate: stop when it does not
 # match the mode asked for (keys.mk not included, or keys left in the tree).
 verify_signing() { # <mode> <DEFAULT_SYSTEM_DEV_CERTIFICATE>

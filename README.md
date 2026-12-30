@@ -327,6 +327,10 @@ registered with its defaults). The repository never triggers on `pull_request`:
 the ROM build executes on that runner and this repository is public, so a fork
 must not reach it. Workflow permissions are read-only except for the
 release and Pages jobs. `docs/` is a symlink to the wiki checkout kept next to the
+The release keys of the runner sign only `main` and `flow` (a step of the `rom`
+job reads the built ref, refuses any other one and takes the key directory off
+a test build). The reviewers of the `rom-release` environment are a repository
+setting the owner keeps; no workflow file can declare them.
 repository, so CI clones it there; for a local clone, clone
 `https://github.com/AstralEmu/Astraloid.wiki.git` next to it.
 
@@ -358,8 +362,11 @@ compiler cache. A development build signed with the public AOSP test keys is exp
 
 Back the directory up: a console only accepts updates signed with the keys of the
 ROM it runs. On the CI runner, set the `ASTRALOID_KEYS_DIR` repository variable
-to a path the container engine sees. Anyone who can push a branch and start a
-build on that runner can read the keys.
+to a path the container engine sees. CI builds sign with those keys only on `main` and `flow`: a dispatch of any
+other branch runs with the AOSP test keys, or is refused when release signing
+was asked for, and the key directory is cleared for it. The branch protection
+of the two refs and the reviewers of the `rom-release` environment stay in the
+repository settings, where no workflow file of this repository can reach.
 
 `tests/test.sh` keeps its temporary files in `$HOME/.cache/astraloid/tmp`
 unless `TMPDIR` says otherwise.

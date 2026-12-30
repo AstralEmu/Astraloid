@@ -3,8 +3,10 @@
 Single-page React UI embedded in the Thor Assistant system app. The container
 build (`scripts/in-container.sh`) runs `npm ci && npm run build` after
 `apply_overlay` and before `m`, then copies `dist/index.html` to
-`../assets/assistant.html` and `../assets/mapping.html`. The generated bundles,
-`node_modules` and `dist` are ignored and never committed.
+`../assets/assistant.html` and `../assets/mapping.html`. npm and Vite run on a
+scratch copy of `ui/` (the container filesystem, never `/tree`), so the lock file's
+dependency code writes none of the sources the build consumes (tk-376a86). The
+generated bundles, `node_modules` and `dist` are ignored and never committed.
 
 Requirements: Node.js >= 22.12 (Vite 8). The build image installs Node.js 22
 from the NodeSource repository; the host test builds the same bundle in a
