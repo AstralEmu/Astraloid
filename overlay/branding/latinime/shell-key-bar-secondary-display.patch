@@ -1,4 +1,5 @@
 diff --git a/java/proguard.flags b/java/proguard.flags
+index e4a6484..47f548a 100644
 --- a/java/proguard.flags
 +++ b/java/proguard.flags
 @@ -50,3 +50,7 @@
@@ -10,13 +11,13 @@ diff --git a/java/proguard.flags b/java/proguard.flags
 +# and its inner classes must survive the code shrinking.
 +-keep class com.android.inputmethod.latin.shell.** { *; }
 diff --git a/java/res/layout/main_keyboard_frame.xml b/java/res/layout/main_keyboard_frame.xml
+index cd4a1d9..156f9ac 100644
 --- a/java/res/layout/main_keyboard_frame.xml
 +++ b/java/res/layout/main_keyboard_frame.xml
-@@ -34,6 +34,18 @@
-         android:layout_height="@dimen/config_suggestions_strip_height"
+@@ -35,6 +35,18 @@
          android:gravity="center_vertical"
          style="?attr/suggestionStripViewStyle" />
-+
+ 
 +    <!-- The shell key bar of the pinned keyboard (tk-9088d9): the shell keys of a
 +         terminal application above the keys, only shown on a secondary built-in panel. -->
 +    <com.android.inputmethod.latin.shell.ShellKeyBar
@@ -28,30 +29,13 @@ diff --git a/java/res/layout/main_keyboard_frame.xml b/java/res/layout/main_keyb
 +        android:visibility="gone">
 +        <include layout="@layout/shell_key_bar" />
 +    </com.android.inputmethod.latin.shell.ShellKeyBar>
- 
++
      <!-- To ensure that key preview popup is correctly placed when the current system locale is
           one of RTL locales, layoutDirection="ltr" is needed in the SDK version 17+. -->
-diff --git a/java/src/com/android/inputmethod/latin/LatinIME.java b/java/src/com/android/inputmethod/latin/LatinIME.java
---- a/java/src/com/android/inputmethod/latin/LatinIME.java
-+++ b/java/src/com/android/inputmethod/latin/LatinIME.java
-@@ -103,6 +103,7 @@
- import com.android.inputmethod.latin.settings.Settings;
- import com.android.inputmethod.latin.settings.SettingsActivity;
- import com.android.inputmethod.latin.settings.SettingsValues;
-+import com.android.inputmethod.latin.shell.ShellKeyBar;
- import com.android.inputmethod.latin.suggestions.SuggestionStripView;
- import com.android.inputmethod.latin.suggestions.SuggestionStripViewAccessor;
- import com.android.inputmethod.latin.touchinputconsumer.GestureConsumer;
-@@ -895,6 +896,7 @@
-     @Override
-     public void setInputView(final View view) {
-         super.setInputView(view);
-+        ShellKeyBar.bind(this, view);
-         mInputView = view;
-         mInsetsUpdater = ViewOutlineProviderCompatUtils.setInsetsOutlineProvider(view);
-         updateSoftInputWindowLayoutParameters();
+     <com.android.inputmethod.keyboard.MainKeyboardView
 diff --git a/java/res/layout/shell_key_bar.xml b/java/res/layout/shell_key_bar.xml
 new file mode 100644
+index 0000000..24e0a99
 --- /dev/null
 +++ b/java/res/layout/shell_key_bar.xml
 @@ -0,0 +1,86 @@
@@ -143,6 +127,7 @@ new file mode 100644
 +</merge>
 diff --git a/java/res/values/shell_bar.xml b/java/res/values/shell_bar.xml
 new file mode 100644
+index 0000000..8ab27ee
 --- /dev/null
 +++ b/java/res/values/shell_bar.xml
 @@ -0,0 +1,197 @@
@@ -343,11 +328,43 @@ new file mode 100644
 +    <string name="shell_bar_desc_at" translatable="false">At sign</string>
 +    <string name="shell_bar_desc_plus" translatable="false">Plus</string>
 +</resources>
+diff --git a/java/src/com/android/inputmethod/latin/LatinIME.java b/java/src/com/android/inputmethod/latin/LatinIME.java
+index dd13879..3cf100a 100644
+--- a/java/src/com/android/inputmethod/latin/LatinIME.java
++++ b/java/src/com/android/inputmethod/latin/LatinIME.java
+@@ -99,6 +99,7 @@ import com.android.inputmethod.latin.personalization.PersonalizationHelper;
+ import com.android.inputmethod.latin.settings.Settings;
+ import com.android.inputmethod.latin.settings.SettingsActivity;
+ import com.android.inputmethod.latin.settings.SettingsValues;
++import com.android.inputmethod.latin.shell.ShellKeyBar;
+ import com.android.inputmethod.latin.suggestions.SuggestionStripView;
+ import com.android.inputmethod.latin.suggestions.SuggestionStripViewAccessor;
+ import com.android.inputmethod.latin.touchinputconsumer.GestureConsumer;
+@@ -890,6 +891,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+     @Override
+     public void setInputView(final View view) {
+         super.setInputView(view);
++        ShellKeyBar.bind(this, view);
+         mInputView = view;
+         mInsetsUpdater = ViewOutlineProviderCompatUtils.setInsetsOutlineProvider(view);
+         updateSoftInputWindowLayoutParameters();
+@@ -1659,6 +1661,10 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+     @Override
+     public void onCodeInput(final int codePoint, final int x, final int y,
+             final boolean isKeyRepeat) {
++        // A sticky modifier of the shell key bar turns this key into a key event.
++        if (ShellKeyBar.onSoftCodeInput(codePoint == Constants.CODE_DELETE ? '\b' : codePoint)) {
++            return;
++        }
+         // TODO: this processing does not belong inside LatinIME, the caller should be doing this.
+         final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
+         // x and y include some padding, but everything down the line (especially native
 diff --git a/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
 new file mode 100644
+index 0000000..ba751f9
 --- /dev/null
 +++ b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
-@@ -0,0 +1,660 @@
+@@ -0,0 +1,695 @@
 +/*
 + * SPDX-FileCopyrightText: Astraloid
 + * SPDX-License-Identifier: Apache-2.0
@@ -382,6 +399,8 @@ new file mode 100644
 +import android.view.inputmethod.InputConnection;
 +import android.widget.LinearLayout;
 +import android.widget.TextView;
++
++import java.lang.ref.WeakReference;
 +
 +import com.android.inputmethod.latin.R;
 +
@@ -615,9 +634,23 @@ new file mode 100644
 +    }
 +
 +    /** Binds the bar of the given input view to the input method service. */
++    /** The bar of the current input view, for the keys of the keyboard itself. */
++    private static WeakReference<ShellKeyBar> sBound = new WeakReference<>(null);
++
++    /**
++     * A key of the keyboard while a sticky modifier of the bar is set: sent as a key event with
++     * that meta state. False when it is not taken (no modifier, no bar shown, no key for the
++     * character), and the keyboard then handles it as usual.
++     */
++    public static boolean onSoftCodeInput(final int codePoint) {
++        final ShellKeyBar bar = sBound.get();
++        return bar != null && bar.isShown() && bar.sendSoftKey(codePoint);
++    }
++
 +    public static void bind(final InputMethodService service, final View inputView) {
 +        if (inputView instanceof ShellKeyBar) {
 +            ((ShellKeyBar) inputView).bindTo(service);
++            sBound = new WeakReference<>((ShellKeyBar) inputView);
 +        } else if (inputView instanceof ViewGroup) {
 +            final ViewGroup group = (ViewGroup) inputView;
 +            for (int index = 0; index < group.getChildCount(); index++) {
@@ -836,13 +869,31 @@ new file mode 100644
 +        send(codeEvent(KeyEvent.ACTION_UP, spec.mPrimary, meta, 0));
 +    }
 +
-+    private void sendCharacter(final Spec spec, final int meta) {
-+        if (mKeyMap == null) {
-+            return;
++    private boolean sendSoftKey(final int codePoint) {
++        final int meta = stickyMeta();
++        if (meta == 0 || codePoint < 0 || codePoint > Character.MAX_VALUE) {
++            return false;
 +        }
-+        final KeyEvent[] events = mKeyMap.getEvents(new char[] { (char) spec.mPrimary });
++        final int keyCode = codePoint == '\n' ? KeyEvent.KEYCODE_ENTER
++                : codePoint == '\t' ? KeyEvent.KEYCODE_TAB
++                : codePoint == '\b' ? KeyEvent.KEYCODE_DEL : KeyEvent.KEYCODE_UNKNOWN;
++        if (keyCode != KeyEvent.KEYCODE_UNKNOWN) {
++            send(codeEvent(KeyEvent.ACTION_DOWN, keyCode, meta, 0));
++            send(codeEvent(KeyEvent.ACTION_UP, keyCode, meta, 0));
++        } else if (!sendCharacter((char) codePoint, meta)) {
++            return false;
++        }
++        consumeOneShots();
++        return true;
++    }
++
++    private boolean sendCharacter(final char character, final int meta) {
++        if (mKeyMap == null) {
++            return false;
++        }
++        final KeyEvent[] events = mKeyMap.getEvents(new char[] { character });
 +        if (events == null || events.length == 0) {
-+            return;
++            return false;
 +        }
 +        for (final KeyEvent event : events) {
 +            send(new KeyEvent(event.getDownTime(), event.getEventTime(), event.getAction(),
@@ -852,6 +903,7 @@ new file mode 100644
 +                            | KeyEvent.FLAG_KEEP_TOUCH_MODE,
 +                    event.getSource()));
 +        }
++        return true;
 +    }
 +
 +    /** The character map of the virtual keyboard device, for the shell symbols. */
@@ -998,7 +1050,7 @@ new file mode 100644
 +                default: {
 +                    final int meta = mSpec.mMeta | stickyMeta();
 +                    if (mSpec.mKind == Spec.KIND_CHAR) {
-+                        sendCharacter(mSpec, meta);
++                        sendCharacter((char) mSpec.mPrimary, meta);
 +                    } else {
 +                        sendCode(mSpec, meta, 0);
 +                    }

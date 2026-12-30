@@ -42,6 +42,11 @@ for meta in META_CTRL_ON META_ALT_ON META_ALT_LEFT_ON META_ALT_RIGHT_ON META_SHI
     has "$bar" "$meta" "the state $meta is carried by the bar"
 done
 
+# The letter keys of the keyboard itself take the sticky modifiers too (tk-fb2294).
+has "$bar" 'ShellKeyBar.onSoftCodeInput(' 'the service offers the keyboard keys to the bar'
+has "$bar" 'public static boolean onSoftCodeInput(final int codePoint)' 'the bar takes a keyboard key'
+has "$bar" '+++ b/java/src/com/android/inputmethod/latin/LatinIME.java' 'the service is patched'
+
 # Sticky modifiers: tap is a one shot, double tap is locked, off otherwise.
 has "$bar" 'STATE_ONE_SHOT' 'a tapped sticky modifier is a one shot'
 has "$bar" 'STATE_LOCKED' 'a double tapped sticky modifier is locked'
