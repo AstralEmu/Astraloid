@@ -55,6 +55,80 @@ has "$bar" 'repeatCount' 'the repeated events increment the repeat count'
 has "$bar" 'postDelayed' 'the auto repeat is scheduled while a key is held'
 has "$bar" 'removeCallbacks' 'the auto repeat stops on release'
 
+# The Termius layout (tk-fb2294, owner order 2026-12-30): one bar row always visible above the
+# letter keys, and a keypad panel that takes the letters' place when toggled, in the same area
+# at the same height, every key of the bar still reachable, sticky modifiers still armed.
+python3 - "$bar" <<'PY'
+import re, sys
+text = open(sys.argv[1]).read()
+
+def hunk(name, context=False):
+    # The added lines (with the untouched context on demand) of the section about name.
+    i = text.index(name)
+    j = text.find('diff --git', i)
+    if j == -1:
+        j = len(text)
+    return '\n'.join(line[1:] for line in text[i:j].splitlines()
+        if (line.startswith('+') or (context and line.startswith(' '))) and line.strip())
+
+java = hunk('+++ b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java')
+layout = hunk('+++ b/java/res/layout/shell_key_bar.xml')
+frame = hunk('+++ b/java/res/layout/main_keyboard_frame.xml', True)
+
+def one_d(name):
+    m = re.search(re.escape(name) + r'\s*=\s*new Spec\[\]\s*\{(.*?)\n    \};', java, re.S)
+    assert m, name + ' is missing from the bar class'
+    return re.findall(r'R\.string\.shell_bar_label_(\w+)', m.group(1))
+
+def page(name):
+    m = re.search(re.escape(name) + r'\s*=\s*new Spec\[\]\[\]\s*\{(.*?)\n    \};', java, re.S)
+    assert m, name + ' is missing from the bar class'
+    return re.findall(r'R\.string\.shell_bar_label_(\w+)', m.group(1))
+
+# Row 1: the keypad toggle first, then the ten keys the owner ordered, nothing else.
+bar = one_d('static final Spec[] BAR_SPECS')
+assert bar == ['keypad', 'esc', 'tab', 'ctrl', 'alt', 'left', 'down', 'up', 'right', 'home', 'end'], \
+    'the bar row holds ' + str(bar)
+# The groups of the keypad panel: every key that is not in row 1 lives there, none behind.
+edit = page('PAGE_EDIT')
+want_edit = ['altgr', 'shift', 'super', 'fn', 'shift_tab', 'bksp', 'del', 'ins', 'enter',
+    'pageup', 'pagedown', 'copy', 'paste', 'sel', 'ctrl_left', 'ctrl_up', 'ctrl_down',
+    'ctrl_right', 'shift_pageup', 'shift_pagedown']
+assert sorted(edit) == sorted(want_edit), 'the Edit panel holds ' + str(edit)
+fkeys = page('PAGE_FKEYS')
+assert sorted(fkeys) == sorted('f%d' % n for n in range(1, 13)), 'the F-Keys panel holds ' + str(fkeys)
+syms = page('PAGE_SYMBOLS')
+assert len(syms) == 30 and len(set(syms)) == 30, 'the Sym panel holds ' + str(syms)
+cmd = page('PAGE_COMMANDS')
+assert len(cmd) == 17 and len(set(cmd)) == 17, 'the Cmd panel holds ' + str(cmd)
+# No key lost and none left out of its group.
+every = set(bar) | set(edit) | set(fkeys) | set(syms) | set(cmd) \
+    | {'keypad', 'page_edit', 'page_fkeys', 'page_sym', 'page_cmd'}
+labels = set(re.findall(r'R\.string\.shell_bar_label_(\w+)', java))
+orphan = labels - every
+assert not orphan, 'keys outside the groups: ' + str(sorted(orphan))
+# Equal weights in the row, no selector weight left from the old layout.
+assert '0.8f' not in java, 'the bar row does not give every key the same width'
+# The keypad panel is built once, hidden, from its selector and the group tables, at the row height.
+m = re.search(r'private void buildPanel\(\) \{(.*?)\n    \}', java, re.S)
+assert m, 'buildPanel is missing from the bar class'
+for token in ('setVisibility(View.GONE)', 'TAB_SPECS', 'PAGES', 'R.dimen.shell_bar_row_height'):
+    assert token in m.group(1), 'buildPanel misses ' + token
+# The toggle swaps the panel and the letters, and the panel keeps the area at the same height.
+m = re.search(r'private void toggleKeypad\(\) \{(.*?)\n    \}', java, re.S)
+assert m, 'toggleKeypad is missing from the bar class'
+for token in ('View.GONE', 'View.VISIBLE', 'getHeight()'):
+    assert token in m.group(1), 'toggleKeypad misses ' + token
+# The keys of the keyboard live in the wrapper the toggle swaps.
+w = frame.find('@+id/shell_keypad_area')
+k = frame.find('@+id/keyboard_view')
+e = frame.find('</FrameLayout>', w)
+assert 0 <= w < k < e, 'the keyboard view is not inside the @+id/shell_keypad_area wrapper'
+# One row only in the bar layout: the panel is built by the code, not by the layout.
+assert layout.count('android:layout_height="@dimen/shell_bar_row_height"') == 1, \
+    'the bar layout is not a single row'
+PY
+
 # Theme: attributes, never literals; no scrolling row; labels shrink to their cell.
 has "$bar" 'android.R.style.Theme_DeviceDefault_DayNight' 'the bar follows the light and dark theme'
 has "$bar" 'android.R.attr.colorBackground' 'its background is a theme attribute'
@@ -92,7 +166,7 @@ done
 python3 - "$bar" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 text = open(sys.argv[1]).read()
-values, java = [], []
+values, java, xmls = [], [], []
 in_file = ""
 for line in text.splitlines():
     if line.startswith('+++ '):
@@ -101,6 +175,8 @@ for line in text.splitlines():
     if line.startswith('+') and in_file in ('b/java/res/values/shell_bar.xml',
             'b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java'):
         (values if in_file.endswith("shell_bar.xml") else java).append(line[1:])
+    elif line.startswith('+') and in_file.endswith('.xml'):
+        xmls.append(line[1:])
 xml_text = '<root>' + '\n'.join(v for v in values if not v.startswith('<?xml')) + '</root>'
 root = ET.fromstring(xml_text)
 def aapt_value(rendered):
@@ -140,6 +216,7 @@ expect = {
     'shell_bar_label_shift': 'Shift', 'shell_bar_label_super': 'Super',
     'shell_bar_label_fn': 'Fn', 'shell_bar_label_copy': 'Copy',
     'shell_bar_label_paste': 'Paste', 'shell_bar_label_sel': 'Sel',
+    'shell_bar_label_keypad': 'Keypad',
     'shell_bar_label_ctrl_c': 'Ctrl+C', 'shell_bar_label_ctrl_d': 'Ctrl+D',
     'shell_bar_label_ctrl_z': 'Ctrl+Z', 'shell_bar_label_ctrl_l': 'Ctrl+L',
     'shell_bar_label_ctrl_a': 'Ctrl+A', 'shell_bar_label_ctrl_e': 'Ctrl+E',
@@ -164,9 +241,11 @@ bad = [n for n in names_all if ('<string name="%s" translatable="false"' % n) no
 assert not bad, "strings not marked translatable=false: %s" % sorted(bad)
 declared = {'string': names_all,
     'dimen': set(re.findall(r'<dimen name="(\w+)"', '\n'.join(values))),
-    'id': set(re.findall(r'@\+?id/(\w+)', '\n'.join(java)))}
+    'id': set(re.findall(r'@\+?id/(\w+)', '\n'.join(java)))
+        | set(re.findall(r'@\+id/(\w+)', '\n'.join(xmls)))}
 unbacked = [kind + "." + n for kind, n in refs if n not in declared[kind]]
 assert not unbacked, "resources the code reads but the values lack: %s" % sorted(unbacked)
+assert 'shell_bar_desc_keypad' in names_all, 'the keypad description is missing'
 assert len([n for n in names_all if n.startswith('shell_bar_desc_')]) >= 40, 'descriptions are missing'
 PY
 
@@ -180,7 +259,7 @@ import sys, xml.parsers.expat
 # Read the patch file: the argument is a path, not the patch text itself.
 patch = open(sys.argv[1]).read()
 path = sys.argv[2]
-out, in_file = [], False
+out, in_file, full = [], False, False
 for line in patch.splitlines():
     if line.startswith('+++ '):
         in_file = line[4:] == "b/" + path
@@ -189,8 +268,14 @@ for line in patch.splitlines():
         payload = line[1:]
         if not payload.startswith('<?xml'):
             out.append(payload)
+        else:
+            full = True
 # A fragment of a modified file carries android: attributes without the root namespace
-# declaration: this checks well formedness, not namespace resolution.
+# declaration, and may hold several top-level elements that the upstream document wraps:
+# this checks well formedness, not namespace resolution. A payload that is a whole
+# resource file, marked by its xml declaration, stays one document.
+if not full:
+    out = ['<patch-fragment>'] + out + ['</patch-fragment>']
 parser = xml.parsers.expat.ParserCreate()
 parser.Parse("\n".join(out), True)
 print(path + ": xml ok")
