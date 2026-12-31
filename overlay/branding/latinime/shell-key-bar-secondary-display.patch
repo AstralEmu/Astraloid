@@ -11,60 +11,42 @@ index e4a6484..47f548a 100644
 +# and its inner classes must survive the code shrinking.
 +-keep class com.android.inputmethod.latin.shell.** { *; }
 diff --git a/java/res/layout/main_keyboard_frame.xml b/java/res/layout/main_keyboard_frame.xml
-index cd4a1d9..77b70b3 100644
+index cd4a1d9..331f815 100644
 --- a/java/res/layout/main_keyboard_frame.xml
 +++ b/java/res/layout/main_keyboard_frame.xml
-@@ -35,13 +35,32 @@
-         android:gravity="center_vertical"
-         style="?attr/suggestionStripViewStyle" />
+@@ -25,6 +25,18 @@
+     android:layout_gravity="bottom"
+     android:orientation="vertical" >
  
--    <!-- To ensure that key preview popup is correctly placed when the current system locale is
--         one of RTL locales, layoutDirection="ltr" is needed in the SDK version 17+. -->
--    <com.android.inputmethod.keyboard.MainKeyboardView
--        android:id="@+id/keyboard_view"
 +    <!-- The shell key bar of the pinned keyboard (tk-9088d9): the shell keys of a
 +         terminal application above the keys, only shown on a secondary built-in panel. -->
 +    <com.android.inputmethod.latin.shell.ShellKeyBar
 +        android:id="@+id/shell_key_bar"
-         android:layoutDirection="ltr"
-         android:layout_width="match_parent"
--        android:layout_height="wrap_content" />
++        android:layoutDirection="ltr"
++        android:layout_width="match_parent"
 +        android:layout_height="wrap_content"
 +        android:orientation="vertical"
 +        android:visibility="gone">
 +        <include layout="@layout/shell_key_bar" />
 +    </com.android.inputmethod.latin.shell.ShellKeyBar>
 +
-+    <!-- The keypad panel covers the keys of this area when the toggle of the bar shows it (tk-fb2294). -->
-+    <FrameLayout
-+        android:id="@+id/shell_keypad_area"
-+        android:layout_width="match_parent"
-+        android:layout_height="wrap_content">
-+    <!-- To ensure that key preview popup is correctly placed when the current system locale is
-+         one of RTL locales, layoutDirection="ltr" is needed in the SDK version 17+. -->
-+        <com.android.inputmethod.keyboard.MainKeyboardView
-+            android:id="@+id/keyboard_view"
-+            android:layoutDirection="ltr"
-+            android:layout_width="match_parent"
-+            android:layout_height="wrap_content" />
-+
-+    </FrameLayout>
- 
-     <FrameLayout
-         android:id="@+id/floating_drag_handle"
+     <!-- To ensure that key preview popup is correctly placed when the current system locale is
+          one of RTL locales, layoutDirection="ltr" is needed in the SDK version 17+. -->
+     <com.android.inputmethod.latin.suggestions.SuggestionStripView
 diff --git a/java/res/layout/shell_key_bar.xml b/java/res/layout/shell_key_bar.xml
 new file mode 100644
-index 0000000..9650fd1
+index 0000000..fdaf617
 --- /dev/null
 +++ b/java/res/layout/shell_key_bar.xml
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,13 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!--
 +    SPDX-FileCopyrightText: Astraloid
 +    SPDX-License-Identifier: Apache-2.0
 +-->
-+<!-- The one bar row (tk-fb2294): the keypad toggle and the ten keys; the code adds them
-+     and builds the keypad panel that covers the letter keys when toggled. -->
++<!-- The one bar row (tk-fb2294): the code fills it with the bar button and the keys of
++     the shown category, or with the choice of categories when the bar button is
++     tapped. -->
 +<merge xmlns:android="http://schemas.android.com/apk/res/android">
 +    <LinearLayout
 +        android:layout_width="match_parent"
@@ -72,10 +54,10 @@ index 0000000..9650fd1
 +</merge>
 diff --git a/java/res/values/shell_bar.xml b/java/res/values/shell_bar.xml
 new file mode 100644
-index 0000000..228b0f5
+index 0000000..6c9a751
 --- /dev/null
 +++ b/java/res/values/shell_bar.xml
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,201 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!--
 +    SPDX-FileCopyrightText: Astraloid
@@ -114,7 +96,8 @@ index 0000000..228b0f5
 +    <string name="shell_bar_label_page_fkeys" translatable="false">F-Keys</string>
 +    <string name="shell_bar_label_page_sym" translatable="false">Sym</string>
 +    <string name="shell_bar_label_page_cmd" translatable="false">Cmd</string>
-+    <string name="shell_bar_label_keypad" translatable="false">Keypad</string>
++    <string name="shell_bar_label_base" translatable="false">Base</string>
++    <string name="shell_bar_label_bar" translatable="false">Bar</string>
 +    <string name="shell_bar_label_ctrl_c" translatable="false">Ctrl+C</string>
 +    <string name="shell_bar_label_ctrl_d" translatable="false">Ctrl+D</string>
 +    <string name="shell_bar_label_ctrl_z" translatable="false">Ctrl+Z</string>
@@ -208,7 +191,8 @@ index 0000000..228b0f5
 +    <string name="shell_bar_desc_page_fkeys" translatable="false">Show the function keys</string>
 +    <string name="shell_bar_desc_page_sym" translatable="false">Show the shell symbols</string>
 +    <string name="shell_bar_desc_page_cmd" translatable="false">Show the shell combinations</string>
-+    <string name="shell_bar_desc_keypad" translatable="false">Toggle the keypad panel over the letter keys</string>
++    <string name="shell_bar_desc_base" translatable="false">Show the base shell keys</string>
++    <string name="shell_bar_desc_bar" translatable="false">Show the choice of action rows</string>
 +    <string name="shell_bar_desc_ctrl_c" translatable="false">Control and C, interrupt the running program</string>
 +    <string name="shell_bar_desc_ctrl_d" translatable="false">Control and D, end of input</string>
 +    <string name="shell_bar_desc_ctrl_z" translatable="false">Control and Z, suspend the running program</string>
@@ -275,31 +259,6 @@ index 0000000..228b0f5
 +    <string name="shell_bar_desc_at" translatable="false">At sign</string>
 +    <string name="shell_bar_desc_plus" translatable="false">Plus</string>
 +</resources>
-diff --git a/java/src/com/android/inputmethod/latin/InputView.java b/java/src/com/android/inputmethod/latin/InputView.java
-index f3a8ca1..2e5c6aa 100644
---- a/java/src/com/android/inputmethod/latin/InputView.java
-+++ b/java/src/com/android/inputmethod/latin/InputView.java
-@@ -25,6 +25,7 @@ import android.widget.FrameLayout;
- 
- import com.android.inputmethod.accessibility.AccessibilityUtils;
- import com.android.inputmethod.keyboard.MainKeyboardView;
-+import com.android.inputmethod.latin.shell.ShellKeyBar;
- import com.android.inputmethod.latin.suggestions.MoreSuggestionsView;
- import com.android.inputmethod.latin.suggestions.SuggestionStripView;
- 
-@@ -74,8 +75,10 @@ public final class InputView extends FrameLayout {
-         final int y = (int)me.getY(index) + rect.top;
- 
-         // The touch events that hit the top padding of keyboard should be forwarded to
--        // {@link SuggestionStripView}.
--        if (mKeyboardTopPaddingForwarder.onInterceptTouchEvent(x, y, me)) {
-+        // {@link SuggestionStripView}. The keypad panel covers the keys while shown:
-+        // nothing then forwards, no padding is stored and none needs a restore.
-+        if (!ShellKeyBar.keypadPanelShown()
-+                && mKeyboardTopPaddingForwarder.onInterceptTouchEvent(x, y, me)) {
-             mActiveForwarder = mKeyboardTopPaddingForwarder;
-             return true;
-         }
 diff --git a/java/src/com/android/inputmethod/latin/LatinIME.java b/java/src/com/android/inputmethod/latin/LatinIME.java
 index dd13879..3cf100a 100644
 --- a/java/src/com/android/inputmethod/latin/LatinIME.java
@@ -333,10 +292,10 @@ index dd13879..3cf100a 100644
          // x and y include some padding, but everything down the line (especially native
 diff --git a/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
 new file mode 100644
-index 0000000..bbcf798
+index 0000000..068b5f1
 --- /dev/null
 +++ b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
-@@ -0,0 +1,852 @@
+@@ -0,0 +1,762 @@
 +/*
 + * SPDX-FileCopyrightText: Astraloid
 + * SPDX-License-Identifier: Apache-2.0
@@ -370,26 +329,28 @@ index 0000000..bbcf798
 +import android.view.View;
 +import android.view.ViewGroup;
 +import android.view.inputmethod.InputConnection;
-+import android.widget.FrameLayout;
 +import android.widget.LinearLayout;
 +import android.widget.TextView;
 +
 +import java.lang.ref.WeakReference;
 +import java.util.ArrayList;
++import java.util.Arrays;
 +import java.util.List;
 +
 +import com.android.inputmethod.latin.R;
 +
 +/**
 + * The shell key bar of the pinned keyboard (tk-9088d9): the classical keys of a terminal
-+ * application. One row is always visible, with a keypad toggle and ten keys; the toggle
-+ * covers the letter keys with a keypad panel of the same area and the same height
-+ * (tk-fb2294, Termius layout). Sticky
-+ * modifiers (tap = one shot, double tap = locked), editing keys, arrows and page keys with
-+ * auto repeat, function keys, shell symbols and one tap shell combinations. Every key
-+ * leaves through the input connection as a real key event with its meta state on the
-+ * virtual keyboard device, so the focused editor, the terminals and the SSH client receive
-+ * it as if a physical keyboard had produced it.
++ * application. One row only: a fixed bar button first, then the keys of the shown category.
++ * Tapping the bar button replaces the rest of the row with the choice of categories, the way
++ * the ?123 key switches the keyboard; tapping a choice brings the keys of its category back,
++ * and the current category just returns. The letter keys are never covered (tk-fb2294, owner
++ * orders 2026-12-31). Sticky modifiers (tap = one shot, double tap = locked) survive a
++ * category switch; editing and motion keys carry auto repeat; the rest are the function
++ * keys, the shell symbols and the one tap shell combinations. Every key leaves through the
++ * input connection as a real key event with its meta state on the virtual keyboard device,
++ * so the focused editor, the terminals and the SSH client receive it as if a physical
++ * keyboard had produced it.
 + */
 +public final class ShellKeyBar extends LinearLayout {
 +    private static final String TAG = "ShellKeyBar";
@@ -416,9 +377,16 @@ index 0000000..bbcf798
 +    private static final float LABEL_SIZE_STEP_SP = 0.5f;
 +    private static final float LABEL_SIZE_FLOOR_SP = 8f;
 +
-+    /** Row 1 (tk-fb2294): the keypad toggle and the ten always visible keys. */
-+    private static final Spec[] BAR_SPECS = new Spec[] {
-+            Spec.panel(R.string.shell_bar_label_keypad, R.string.shell_bar_desc_keypad),
++    /** The categories of action rows (tk-fb2294, owner orders 2026-12-31). */
++    private static final int CATI_BASE = 0;
++    private static final int CATI_EDIT = 1;
++    private static final int CATI_FKEYS = 2;
++    private static final int CATI_SYMBOLS = 3;
++    private static final int CATI_COMMANDS = 4;
++
++
++    /** The Base row: escape, tab, the sticky modifiers and the cursor keys of the old row. */
++    private static final Spec[] CAT_BASE = new Spec[] {
 +            Spec.code(KeyEvent.KEYCODE_ESCAPE, 0, R.string.shell_bar_label_esc, R.string.shell_bar_desc_esc, false),
 +            Spec.code(KeyEvent.KEYCODE_TAB, 0, R.string.shell_bar_label_tab, R.string.shell_bar_desc_tab, false),
 +            Spec.sticky(0, R.string.shell_bar_label_ctrl, R.string.shell_bar_desc_ctrl),
@@ -430,137 +398,120 @@ index 0000000..bbcf798
 +            Spec.code(KeyEvent.KEYCODE_MOVE_HOME, 0, R.string.shell_bar_label_home, R.string.shell_bar_desc_home, true),
 +            Spec.code(KeyEvent.KEYCODE_MOVE_END, 0, R.string.shell_bar_label_end, R.string.shell_bar_desc_end, true),
 +    };
-+    private static final Spec[] TAB_SPECS = new Spec[] {
-+            Spec.tab(0, R.string.shell_bar_label_page_edit, R.string.shell_bar_desc_page_edit),
-+            Spec.tab(1, R.string.shell_bar_label_page_fkeys, R.string.shell_bar_desc_page_fkeys),
-+            Spec.tab(2, R.string.shell_bar_label_page_sym, R.string.shell_bar_desc_page_sym),
-+            Spec.tab(3, R.string.shell_bar_label_page_cmd, R.string.shell_bar_desc_page_cmd),
++
++    /** The Edit row: the four remaining sticky modifiers, then the editing keys of one row. */
++    private static final Spec[] CAT_EDIT = new Spec[] {
++            Spec.sticky(2, R.string.shell_bar_label_altgr, R.string.shell_bar_desc_altgr),
++            Spec.sticky(3, R.string.shell_bar_label_shift, R.string.shell_bar_desc_shift),
++            Spec.sticky(4, R.string.shell_bar_label_super, R.string.shell_bar_desc_super),
++            Spec.sticky(5, R.string.shell_bar_label_fn, R.string.shell_bar_desc_fn),
++            Spec.code(KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON, R.string.shell_bar_label_shift_tab, R.string.shell_bar_desc_shift_tab, false),
++            Spec.code(KeyEvent.KEYCODE_DEL, 0, R.string.shell_bar_label_bksp, R.string.shell_bar_desc_bksp, true),
++            Spec.code(KeyEvent.KEYCODE_FORWARD_DEL, 0, R.string.shell_bar_label_del, R.string.shell_bar_desc_del, true),
++            Spec.code(KeyEvent.KEYCODE_INSERT, 0, R.string.shell_bar_label_ins, R.string.shell_bar_desc_ins, false),
++            Spec.code(KeyEvent.KEYCODE_ENTER, 0, R.string.shell_bar_label_enter, R.string.shell_bar_desc_enter, false),
++            Spec.code(KeyEvent.KEYCODE_PAGE_UP, 0, R.string.shell_bar_label_pageup, R.string.shell_bar_desc_pageup, true),
++            Spec.code(KeyEvent.KEYCODE_PAGE_DOWN, 0, R.string.shell_bar_label_pagedown, R.string.shell_bar_desc_pagedown, true),
++            Spec.action(Spec.ACTION_COPY, R.string.shell_bar_label_copy, R.string.shell_bar_desc_copy),
++            Spec.action(Spec.ACTION_PASTE, R.string.shell_bar_label_paste, R.string.shell_bar_desc_paste),
++            Spec.action(Spec.ACTION_SELECT_ALL, R.string.shell_bar_label_sel, R.string.shell_bar_desc_sel),
++            Spec.code(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_left, R.string.shell_bar_desc_ctrl_left, false),
++            Spec.code(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_up, R.string.shell_bar_desc_ctrl_up, false),
++            Spec.code(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_down, R.string.shell_bar_desc_ctrl_down, false),
++            Spec.code(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_right, R.string.shell_bar_desc_ctrl_right, false),
++            Spec.code(KeyEvent.KEYCODE_PAGE_UP, KeyEvent.META_SHIFT_ON, R.string.shell_bar_label_shift_pageup, R.string.shell_bar_desc_shift_pageup, false),
++            Spec.code(KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.META_SHIFT_ON, R.string.shell_bar_label_shift_pagedown, R.string.shell_bar_desc_shift_pagedown, false),
 +    };
 +
-+    // One page of keys per tab: edit, function keys, shell symbols, shell combinations.
-+    /** The Edit panel: the four sticky modifiers of the old bar row, then the editing keys. */
-+    private static final Spec[][] PAGE_EDIT = new Spec[][] {
-+            new Spec[] {
-+                    Spec.sticky(2, R.string.shell_bar_label_altgr, R.string.shell_bar_desc_altgr),
-+                    Spec.sticky(3, R.string.shell_bar_label_shift, R.string.shell_bar_desc_shift),
-+                    Spec.sticky(4, R.string.shell_bar_label_super, R.string.shell_bar_desc_super),
-+                    Spec.sticky(5, R.string.shell_bar_label_fn, R.string.shell_bar_desc_fn),
-+                    Spec.code(KeyEvent.KEYCODE_TAB, KeyEvent.META_SHIFT_ON, R.string.shell_bar_label_shift_tab, R.string.shell_bar_desc_shift_tab, false),
-+                    Spec.code(KeyEvent.KEYCODE_DEL, 0, R.string.shell_bar_label_bksp, R.string.shell_bar_desc_bksp, true),
-+                    Spec.code(KeyEvent.KEYCODE_FORWARD_DEL, 0, R.string.shell_bar_label_del, R.string.shell_bar_desc_del, true),
-+                    Spec.code(KeyEvent.KEYCODE_INSERT, 0, R.string.shell_bar_label_ins, R.string.shell_bar_desc_ins, false),
-+            },
-+            new Spec[] {
-+                    Spec.code(KeyEvent.KEYCODE_ENTER, 0, R.string.shell_bar_label_enter, R.string.shell_bar_desc_enter, false),
-+                    Spec.code(KeyEvent.KEYCODE_PAGE_UP, 0, R.string.shell_bar_label_pageup, R.string.shell_bar_desc_pageup, true),
-+                    Spec.code(KeyEvent.KEYCODE_PAGE_DOWN, 0, R.string.shell_bar_label_pagedown, R.string.shell_bar_desc_pagedown, true),
-+                    Spec.action(Spec.ACTION_COPY, R.string.shell_bar_label_copy, R.string.shell_bar_desc_copy),
-+                    Spec.action(Spec.ACTION_PASTE, R.string.shell_bar_label_paste, R.string.shell_bar_desc_paste),
-+                    Spec.action(Spec.ACTION_SELECT_ALL, R.string.shell_bar_label_sel, R.string.shell_bar_desc_sel),
-+                    Spec.code(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_left, R.string.shell_bar_desc_ctrl_left, false),
-+                    Spec.code(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_up, R.string.shell_bar_desc_ctrl_up, false),
-+            },
-+            new Spec[] {
-+                    Spec.code(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_down, R.string.shell_bar_desc_ctrl_down, false),
-+                    Spec.code(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_right, R.string.shell_bar_desc_ctrl_right, false),
-+                    Spec.code(KeyEvent.KEYCODE_PAGE_UP, KeyEvent.META_SHIFT_ON, R.string.shell_bar_label_shift_pageup, R.string.shell_bar_desc_shift_pageup, false),
-+                    Spec.code(KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.META_SHIFT_ON, R.string.shell_bar_label_shift_pagedown, R.string.shell_bar_desc_shift_pagedown, false),
-+            },
++    /** The F-Keys row. */
++    private static final Spec[] CAT_FKEYS = new Spec[] {
++            Spec.code(KeyEvent.KEYCODE_F1, 0, R.string.shell_bar_label_f1, R.string.shell_bar_desc_f1, false),
++            Spec.code(KeyEvent.KEYCODE_F2, 0, R.string.shell_bar_label_f2, R.string.shell_bar_desc_f2, false),
++            Spec.code(KeyEvent.KEYCODE_F3, 0, R.string.shell_bar_label_f3, R.string.shell_bar_desc_f3, false),
++            Spec.code(KeyEvent.KEYCODE_F4, 0, R.string.shell_bar_label_f4, R.string.shell_bar_desc_f4, false),
++            Spec.code(KeyEvent.KEYCODE_F5, 0, R.string.shell_bar_label_f5, R.string.shell_bar_desc_f5, false),
++            Spec.code(KeyEvent.KEYCODE_F6, 0, R.string.shell_bar_label_f6, R.string.shell_bar_desc_f6, false),
++            Spec.code(KeyEvent.KEYCODE_F7, 0, R.string.shell_bar_label_f7, R.string.shell_bar_desc_f7, false),
++            Spec.code(KeyEvent.KEYCODE_F8, 0, R.string.shell_bar_label_f8, R.string.shell_bar_desc_f8, false),
++            Spec.code(KeyEvent.KEYCODE_F9, 0, R.string.shell_bar_label_f9, R.string.shell_bar_desc_f9, false),
++            Spec.code(KeyEvent.KEYCODE_F10, 0, R.string.shell_bar_label_f10, R.string.shell_bar_desc_f10, false),
++            Spec.code(KeyEvent.KEYCODE_F11, 0, R.string.shell_bar_label_f11, R.string.shell_bar_desc_f11, false),
++            Spec.code(KeyEvent.KEYCODE_F12, 0, R.string.shell_bar_label_f12, R.string.shell_bar_desc_f12, false),
 +    };
-+    private static final Spec[][] PAGE_FKEYS = new Spec[][] {
-+            new Spec[] {
-+                    Spec.code(KeyEvent.KEYCODE_F1, 0, R.string.shell_bar_label_f1, R.string.shell_bar_desc_f1, false),
-+                    Spec.code(KeyEvent.KEYCODE_F2, 0, R.string.shell_bar_label_f2, R.string.shell_bar_desc_f2, false),
-+                    Spec.code(KeyEvent.KEYCODE_F3, 0, R.string.shell_bar_label_f3, R.string.shell_bar_desc_f3, false),
-+                    Spec.code(KeyEvent.KEYCODE_F4, 0, R.string.shell_bar_label_f4, R.string.shell_bar_desc_f4, false),
-+            },
-+            new Spec[] {
-+                    Spec.code(KeyEvent.KEYCODE_F5, 0, R.string.shell_bar_label_f5, R.string.shell_bar_desc_f5, false),
-+                    Spec.code(KeyEvent.KEYCODE_F6, 0, R.string.shell_bar_label_f6, R.string.shell_bar_desc_f6, false),
-+                    Spec.code(KeyEvent.KEYCODE_F7, 0, R.string.shell_bar_label_f7, R.string.shell_bar_desc_f7, false),
-+                    Spec.code(KeyEvent.KEYCODE_F8, 0, R.string.shell_bar_label_f8, R.string.shell_bar_desc_f8, false),
-+            },
-+            new Spec[] {
-+                    Spec.code(KeyEvent.KEYCODE_F9, 0, R.string.shell_bar_label_f9, R.string.shell_bar_desc_f9, false),
-+                    Spec.code(KeyEvent.KEYCODE_F10, 0, R.string.shell_bar_label_f10, R.string.shell_bar_desc_f10, false),
-+                    Spec.code(KeyEvent.KEYCODE_F11, 0, R.string.shell_bar_label_f11, R.string.shell_bar_desc_f11, false),
-+                    Spec.code(KeyEvent.KEYCODE_F12, 0, R.string.shell_bar_label_f12, R.string.shell_bar_desc_f12, false),
-+            },
-+    };
-+    private static final Spec[][] PAGE_SYMBOLS = new Spec[][] {
-+            new Spec[] {
-+                    Spec.character('|', R.string.shell_bar_label_pipe, R.string.shell_bar_desc_pipe),
-+                    Spec.character('/', R.string.shell_bar_label_slash, R.string.shell_bar_desc_slash),
-+                    Spec.character('\\', R.string.shell_bar_label_backslash, R.string.shell_bar_desc_backslash),
-+                    Spec.character('-', R.string.shell_bar_label_minus, R.string.shell_bar_desc_minus),
-+                    Spec.character('_', R.string.shell_bar_label_underscore, R.string.shell_bar_desc_underscore),
-+                    Spec.character('~', R.string.shell_bar_label_tilde, R.string.shell_bar_desc_tilde),
-+                    Spec.character('`', R.string.shell_bar_label_grave, R.string.shell_bar_desc_grave),
-+                    Spec.character('$', R.string.shell_bar_label_dollar, R.string.shell_bar_desc_dollar),
-+                    Spec.character('&', R.string.shell_bar_label_ampersand, R.string.shell_bar_desc_ampersand),
-+                    Spec.character(';', R.string.shell_bar_label_semicolon, R.string.shell_bar_desc_semicolon),
-+            },
-+            new Spec[] {
-+                    Spec.character(':', R.string.shell_bar_label_colon, R.string.shell_bar_desc_colon),
-+                    Spec.character('*', R.string.shell_bar_label_asterisk, R.string.shell_bar_desc_asterisk),
-+                    Spec.character('?', R.string.shell_bar_label_question, R.string.shell_bar_desc_question),
-+                    Spec.character('!', R.string.shell_bar_label_exclamation, R.string.shell_bar_desc_exclamation),
-+                    Spec.character('#', R.string.shell_bar_label_number_sign, R.string.shell_bar_desc_number_sign),
-+                    Spec.character('=', R.string.shell_bar_label_equals, R.string.shell_bar_desc_equals),
-+                    Spec.character('<', R.string.shell_bar_label_less, R.string.shell_bar_desc_less),
-+                    Spec.character('>', R.string.shell_bar_label_greater, R.string.shell_bar_desc_greater),
-+                    Spec.character('[', R.string.shell_bar_label_left_bracket, R.string.shell_bar_desc_left_bracket),
-+                    Spec.character(']', R.string.shell_bar_label_right_bracket, R.string.shell_bar_desc_right_bracket),
-+            },
-+            new Spec[] {
-+                    Spec.character('{', R.string.shell_bar_label_left_brace, R.string.shell_bar_desc_left_brace),
-+                    Spec.character('}', R.string.shell_bar_label_right_brace, R.string.shell_bar_desc_right_brace),
-+                    Spec.character('(', R.string.shell_bar_label_left_paren, R.string.shell_bar_desc_left_paren),
-+                    Spec.character(')', R.string.shell_bar_label_right_paren, R.string.shell_bar_desc_right_paren),
-+                    Spec.character('\'', R.string.shell_bar_label_apostrophe, R.string.shell_bar_desc_apostrophe),
-+                    Spec.character('"', R.string.shell_bar_label_double_quote, R.string.shell_bar_desc_double_quote),
-+                    Spec.character('^', R.string.shell_bar_label_circumflex, R.string.shell_bar_desc_circumflex),
-+                    Spec.character('%', R.string.shell_bar_label_percent, R.string.shell_bar_desc_percent),
-+                    Spec.character('@', R.string.shell_bar_label_at, R.string.shell_bar_desc_at),
-+                    Spec.character('+', R.string.shell_bar_label_plus, R.string.shell_bar_desc_plus),
-+            },
-+    };
-+    private static final Spec[][] PAGE_COMMANDS = new Spec[][] {
-+            new Spec[] {
-+                    Spec.code(KeyEvent.KEYCODE_C, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_c, R.string.shell_bar_desc_ctrl_c, false),
-+                    Spec.code(KeyEvent.KEYCODE_D, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_d, R.string.shell_bar_desc_ctrl_d, false),
-+                    Spec.code(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_z, R.string.shell_bar_desc_ctrl_z, false),
-+                    Spec.code(KeyEvent.KEYCODE_L, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_l, R.string.shell_bar_desc_ctrl_l, false),
-+                    Spec.code(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_a, R.string.shell_bar_desc_ctrl_a, false),
-+                    Spec.code(KeyEvent.KEYCODE_E, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_e, R.string.shell_bar_desc_ctrl_e, false),
-+                    Spec.code(KeyEvent.KEYCODE_U, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_u, R.string.shell_bar_desc_ctrl_u, false),
-+                    Spec.code(KeyEvent.KEYCODE_K, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_k, R.string.shell_bar_desc_ctrl_k, false),
-+            },
-+            new Spec[] {
-+                    Spec.code(KeyEvent.KEYCODE_W, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_w, R.string.shell_bar_desc_ctrl_w, false),
-+                    Spec.code(KeyEvent.KEYCODE_Y, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_y, R.string.shell_bar_desc_ctrl_y, false),
-+                    Spec.code(KeyEvent.KEYCODE_R, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_r, R.string.shell_bar_desc_ctrl_r, false),
-+                    Spec.code(KeyEvent.KEYCODE_S, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_s, R.string.shell_bar_desc_ctrl_s, false),
-+                    Spec.code(KeyEvent.KEYCODE_Q, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_q, R.string.shell_bar_desc_ctrl_q, false),
-+                    Spec.code(KeyEvent.KEYCODE_BACKSLASH, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_backslash, R.string.shell_bar_desc_ctrl_backslash, false),
-+                    Spec.code(KeyEvent.KEYCODE_B, KeyEvent.META_ALT_ON, R.string.shell_bar_label_alt_b, R.string.shell_bar_desc_alt_b, false),
-+                    Spec.code(KeyEvent.KEYCODE_F, KeyEvent.META_ALT_ON, R.string.shell_bar_label_alt_f, R.string.shell_bar_desc_alt_f, false),
-+                    Spec.code(KeyEvent.KEYCODE_PERIOD, KeyEvent.META_ALT_ON, R.string.shell_bar_label_alt_dot, R.string.shell_bar_desc_alt_dot, false),
-+            },
-+            new Spec[] {},
-+    };
-+    private static final Spec[][][] PAGES =
-+            new Spec[][][] { PAGE_EDIT, PAGE_FKEYS, PAGE_SYMBOLS, PAGE_COMMANDS };
 +
++    /** The Sym row: the 30 shell symbols. */
++    private static final Spec[] CAT_SYMBOLS = new Spec[] {
++            Spec.character('|', R.string.shell_bar_label_pipe, R.string.shell_bar_desc_pipe),
++            Spec.character('/', R.string.shell_bar_label_slash, R.string.shell_bar_desc_slash),
++            Spec.character('\\', R.string.shell_bar_label_backslash, R.string.shell_bar_desc_backslash),
++            Spec.character('-', R.string.shell_bar_label_minus, R.string.shell_bar_desc_minus),
++            Spec.character('_', R.string.shell_bar_label_underscore, R.string.shell_bar_desc_underscore),
++            Spec.character('~', R.string.shell_bar_label_tilde, R.string.shell_bar_desc_tilde),
++            Spec.character('`', R.string.shell_bar_label_grave, R.string.shell_bar_desc_grave),
++            Spec.character('$', R.string.shell_bar_label_dollar, R.string.shell_bar_desc_dollar),
++            Spec.character('&', R.string.shell_bar_label_ampersand, R.string.shell_bar_desc_ampersand),
++            Spec.character(';', R.string.shell_bar_label_semicolon, R.string.shell_bar_desc_semicolon),
++            Spec.character(':', R.string.shell_bar_label_colon, R.string.shell_bar_desc_colon),
++            Spec.character('*', R.string.shell_bar_label_asterisk, R.string.shell_bar_desc_asterisk),
++            Spec.character('?', R.string.shell_bar_label_question, R.string.shell_bar_desc_question),
++            Spec.character('!', R.string.shell_bar_label_exclamation, R.string.shell_bar_desc_exclamation),
++            Spec.character('#', R.string.shell_bar_label_number_sign, R.string.shell_bar_desc_number_sign),
++            Spec.character('=', R.string.shell_bar_label_equals, R.string.shell_bar_desc_equals),
++            Spec.character('<', R.string.shell_bar_label_less, R.string.shell_bar_desc_less),
++            Spec.character('>', R.string.shell_bar_label_greater, R.string.shell_bar_desc_greater),
++            Spec.character('[', R.string.shell_bar_label_left_bracket, R.string.shell_bar_desc_left_bracket),
++            Spec.character(']', R.string.shell_bar_label_right_bracket, R.string.shell_bar_desc_right_bracket),
++            Spec.character('{', R.string.shell_bar_label_left_brace, R.string.shell_bar_desc_left_brace),
++            Spec.character('}', R.string.shell_bar_label_right_brace, R.string.shell_bar_desc_right_brace),
++            Spec.character('(', R.string.shell_bar_label_left_paren, R.string.shell_bar_desc_left_paren),
++            Spec.character(')', R.string.shell_bar_label_right_paren, R.string.shell_bar_desc_right_paren),
++            Spec.character('\'', R.string.shell_bar_label_apostrophe, R.string.shell_bar_desc_apostrophe),
++            Spec.character('"', R.string.shell_bar_label_double_quote, R.string.shell_bar_desc_double_quote),
++            Spec.character('^', R.string.shell_bar_label_circumflex, R.string.shell_bar_desc_circumflex),
++            Spec.character('%', R.string.shell_bar_label_percent, R.string.shell_bar_desc_percent),
++            Spec.character('@', R.string.shell_bar_label_at, R.string.shell_bar_desc_at),
++            Spec.character('+', R.string.shell_bar_label_plus, R.string.shell_bar_desc_plus),
++    };
++
++    /** The Cmd row: the 17 one tap shell combinations. */
++    private static final Spec[] CAT_COMMANDS = new Spec[] {
++            Spec.code(KeyEvent.KEYCODE_C, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_c, R.string.shell_bar_desc_ctrl_c, false),
++            Spec.code(KeyEvent.KEYCODE_D, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_d, R.string.shell_bar_desc_ctrl_d, false),
++            Spec.code(KeyEvent.KEYCODE_Z, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_z, R.string.shell_bar_desc_ctrl_z, false),
++            Spec.code(KeyEvent.KEYCODE_L, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_l, R.string.shell_bar_desc_ctrl_l, false),
++            Spec.code(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_a, R.string.shell_bar_desc_ctrl_a, false),
++            Spec.code(KeyEvent.KEYCODE_E, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_e, R.string.shell_bar_desc_ctrl_e, false),
++            Spec.code(KeyEvent.KEYCODE_U, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_u, R.string.shell_bar_desc_ctrl_u, false),
++            Spec.code(KeyEvent.KEYCODE_K, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_k, R.string.shell_bar_desc_ctrl_k, false),
++            Spec.code(KeyEvent.KEYCODE_W, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_w, R.string.shell_bar_desc_ctrl_w, false),
++            Spec.code(KeyEvent.KEYCODE_Y, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_y, R.string.shell_bar_desc_ctrl_y, false),
++            Spec.code(KeyEvent.KEYCODE_R, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_r, R.string.shell_bar_desc_ctrl_r, false),
++            Spec.code(KeyEvent.KEYCODE_S, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_s, R.string.shell_bar_desc_ctrl_s, false),
++            Spec.code(KeyEvent.KEYCODE_Q, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_q, R.string.shell_bar_desc_ctrl_q, false),
++            Spec.code(KeyEvent.KEYCODE_BACKSLASH, KeyEvent.META_CTRL_ON, R.string.shell_bar_label_ctrl_backslash, R.string.shell_bar_desc_ctrl_backslash, false),
++            Spec.code(KeyEvent.KEYCODE_B, KeyEvent.META_ALT_ON, R.string.shell_bar_label_alt_b, R.string.shell_bar_desc_alt_b, false),
++            Spec.code(KeyEvent.KEYCODE_F, KeyEvent.META_ALT_ON, R.string.shell_bar_label_alt_f, R.string.shell_bar_desc_alt_f, false),
++            Spec.code(KeyEvent.KEYCODE_PERIOD, KeyEvent.META_ALT_ON, R.string.shell_bar_label_alt_dot, R.string.shell_bar_desc_alt_dot, false),
++    };
++
++    private static final Spec[][] CATEGORIES =
++            new Spec[][] { CAT_BASE, CAT_EDIT, CAT_FKEYS, CAT_SYMBOLS, CAT_COMMANDS };
++
++    /** The choice row the bar button shows: one entry per category, current one included. */
++    private static final Spec[] PICKER_SPECS = new Spec[] {
++            Spec.category(CATI_BASE, R.string.shell_bar_label_base, R.string.shell_bar_desc_base),
++            Spec.category(CATI_EDIT, R.string.shell_bar_label_page_edit, R.string.shell_bar_desc_page_edit),
++            Spec.category(CATI_FKEYS, R.string.shell_bar_label_page_fkeys, R.string.shell_bar_desc_page_fkeys),
++            Spec.category(CATI_SYMBOLS, R.string.shell_bar_label_page_sym, R.string.shell_bar_desc_page_sym),
++            Spec.category(CATI_COMMANDS, R.string.shell_bar_label_page_cmd, R.string.shell_bar_desc_page_cmd),
++    };
 +    private final int[] mSticky = new int[STICKY_META.length];
 +    private final TextView[] mStickyKeys = new TextView[STICKY_META.length];
-+    private final TextView[] mTabKeys = new TextView[TAB_SPECS.length];
-+    private KeyView mToggleKey;
-+    private LinearLayout mPanel;
-+    private boolean mPanelShown;
++    private KeyView mPickerKey;
++    private boolean mPicking;
++    private int mCategory = CATI_BASE;
 +    private InputMethodService mService;
 +    private KeyCharacterMap mKeyMap;
-+    private int mPage = 0;
 +    private int mBackground;
 +    private int mColorAccent;
 +    private int mColorHighlight;
@@ -573,9 +524,9 @@ index 0000000..bbcf798
 +        private static final int KIND_CODE = 0;
 +        private static final int KIND_CHAR = 1;
 +        private static final int KIND_STICKY = 2;
-+        private static final int KIND_TAB = 3;
-+        private static final int KIND_PANEL = 5;
++        private static final int KIND_PICKER = 3;
 +        private static final int KIND_ACTION = 4;
++        private static final int KIND_CATEGORY = 5;
 +
 +        private static final int ACTION_COPY = 0;
 +        private static final int ACTION_PASTE = 1;
@@ -611,12 +562,12 @@ index 0000000..bbcf798
 +            return new Spec(KIND_STICKY, index, 0, label, description, false);
 +        }
 +
-+        private static Spec tab(final int page, final int label, final int description) {
-+            return new Spec(KIND_TAB, page, 0, label, description, false);
++        private static Spec picker(final int label, final int description) {
++            return new Spec(KIND_PICKER, 0, 0, label, description, false);
 +        }
 +
-+        private static Spec panel(final int label, final int description) {
-+            return new Spec(KIND_PANEL, 0, 0, label, description, false);
++        private static Spec category(final int which, final int label, final int description) {
++            return new Spec(KIND_CATEGORY, which, 0, label, description, false);
 +        }
 +
 +        private static Spec action(final int action, final int label, final int description) {
@@ -628,7 +579,6 @@ index 0000000..bbcf798
 +        super(context, attrs);
 +    }
 +
-+    /** Binds the bar of the given input view to the input method service. */
 +    /** The bar of the current input view, for the keys of the keyboard itself. */
 +    private static WeakReference<ShellKeyBar> sBound = new WeakReference<>(null);
 +
@@ -640,17 +590,6 @@ index 0000000..bbcf798
 +    public static boolean onSoftCodeInput(final int codePoint) {
 +        final ShellKeyBar bar = sBound.get();
 +        return bar != null && bar.isShown() && bar.sendSoftKey(codePoint);
-+    }
-+
-+
-+    /** True while the keypad panel of the bound bar covers the letter keys. */
-+
-+    public static boolean keypadPanelShown() {
-+
-+        final ShellKeyBar bar = sBound.get();
-+
-+        return bar != null && bar.mPanelShown;
-+
 +    }
 +
 +    public static void bind(final InputMethodService service, final View inputView) {
@@ -679,7 +618,7 @@ index 0000000..bbcf798
 +        mService = service;
 +        mKeyMap = virtualKeyMap();
 +        resolveColors();
-+        buildKeys();
++        buildRow();
 +        updateVisibility();
 +    }
 +
@@ -752,32 +691,60 @@ index 0000000..bbcf798
 +        return params;
 +    }
 +
-+    private void buildKeys() {
++    /** The whole row as shown: the bar button first, then the keys. */
++    private static Spec[] barRow(final Spec[] category) {
++        final Spec[] row = new Spec[category.length + 1];
++        row[0] = Spec.picker(R.string.shell_bar_label_bar, R.string.shell_bar_desc_bar);
++        System.arraycopy(category, 0, row, 1, category.length);
++        return row;
++    }
++
++    /** The one row: the bar button, then the keys of the shown category, or the choice. */
++    private void buildRow() {
 +        final View rowView = getChildCount() > 0 ? getChildAt(0) : null;
 +        if (!(rowView instanceof ViewGroup) || getChildCount() > 1) {
 +            Log.e(TAG, "shell key bar: the layout is not one bar row");
 +            return;
 +        }
 +        final ViewGroup row = (ViewGroup) rowView;
-+        if (row.getChildCount() != 0) {
++        if (mPickerKey == null && row.getChildCount() != 0) {
 +            Log.e(TAG, "shell key bar: the bar row is not empty");
 +            return;
 +        }
 +        final int gap = (int) getResources().getDimension(R.dimen.shell_bar_key_gap);
 +        mRadius = gap * 2;
 +        setPadding(gap, 0, gap, 0);
-+        for (final Spec spec : BAR_SPECS) {
-+            final KeyView key = new KeyView(getContext(), spec,
-+                    spec.mKind == Spec.KIND_STICKY || spec.mKind == Spec.KIND_PANEL);
++        if (mPickerKey == null) {
++            mPickerKey = new KeyView(getContext(),
++                    Spec.picker(R.string.shell_bar_label_bar, R.string.shell_bar_desc_bar), false);
++        }
++        row.removeAllViews();
++        Arrays.fill(mStickyKeys, null);
++        row.addView(mPickerKey, cellParams(gap, 1f));
++        final Spec[] specs = mPicking ? PICKER_SPECS : CATEGORIES[mCategory];
++        for (final Spec spec : specs) {
++            final KeyView key = new KeyView(getContext(), spec, spec.mKind == Spec.KIND_STICKY);
 +            if (spec.mKind == Spec.KIND_STICKY) {
 +                mStickyKeys[spec.mPrimary] = key;
-+            }
-+            if (spec.mKind == Spec.KIND_PANEL) {
-+                mToggleKey = key;
 +            }
 +            row.addView(key, cellParams(gap, 1f));
 +        }
 +        refreshStickyVisuals();
++        fitLabels(getWidth());
++    }
++
++    /** The bar button: the choice row replaces the keys, or the keys come back. */
++    private void togglePicker() {
++        mPicking = !mPicking;
++        buildRow();
++    }
++
++    /** A category of the choice row: its keys replace the choice. The armed sticky modifiers
++     * survive the switch: this touches nothing of the sticky state. */
++    private void pickCategory(final int category) {
++        mCategory = category;
++        mPicking = false;
++        buildRow();
 +    }
 +
 +    @Override
@@ -787,26 +754,20 @@ index 0000000..bbcf798
 +        fitLabels(width);
 +    }
 +
-+    /** One label size for every key of the bar and of the panel: the widest label fits its cell. */
++    /** One label size for every row the bar can ever show: it never changes with the shown
++     * category, so a switch reflows neither the size nor the height. */
 +    private void fitLabels(final int width) {
 +        if (width <= 0) {
 +            return;
 +        }
 +        final int gap = (int) getResources().getDimension(R.dimen.shell_bar_key_gap);
 +        final List<Spec[]> rows = new ArrayList<>();
-+        rows.add(BAR_SPECS);
-+        if (mPanel != null) {
-+            for (final Spec[][] page : PAGES) {
-+                for (final Spec[] row : page) {
-+                    rows.add(row);
-+                }
-+            }
++        rows.add(barRow(PICKER_SPECS));
++        for (final Spec[] category : CATEGORIES) {
++            rows.add(barRow(category));
 +        }
 +        final List<TextView> keys = new ArrayList<>();
 +        collectLabels(this, keys);
-+        if (mPanel != null) {
-+            collectLabels(mPanel, keys);
-+        }
 +        float sp = LABEL_SIZE_START_SP;
 +        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 +        while (!labelsFit(rows, paint, sp, gap, width) && sp > LABEL_SIZE_FLOOR_SP) {
@@ -817,7 +778,7 @@ index 0000000..bbcf798
 +        }
 +    }
 +
-+    /** The TextView keys of the subtree, bar row and panel rows alike. */
++    /** The TextView keys of the subtree. */
 +    private static void collectLabels(final ViewGroup group, final List<TextView> keys) {
 +        for (int index = 0; index < group.getChildCount(); index++) {
 +            final View child = group.getChildAt(index);
@@ -847,98 +808,6 @@ index 0000000..bbcf798
 +            }
 +        }
 +        return true;
-+    }
-+
-+    /** The keypad panel: the selector row and the rows of the shown group, over the letters. */
-+    private void buildPanel() {
-+        final int gap = (int) getResources().getDimension(R.dimen.shell_bar_key_gap);
-+        mPanel = new LinearLayout(getContext());
-+        mPanel.setOrientation(LinearLayout.VERTICAL);
-+        // Opaque whatever the theme alpha is: the letters must not show through.
-+        mPanel.setBackgroundColor(Color.argb(255, Color.red(mBackground),
-+                Color.green(mBackground), Color.blue(mBackground)));
-+        mPanel.setPadding(gap, 0, gap, 0);
-+        // Every touch stays in the panel: the keys under it hear nothing of it.
-+        mPanel.setClickable(true);
-+        mPanel.setLayoutParams(new FrameLayout.LayoutParams(
-+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-+        final LinearLayout.LayoutParams selectorParams =
-+                new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f);
-+        final LinearLayout selector = new LinearLayout(getContext());
-+        selector.setOrientation(LinearLayout.HORIZONTAL);
-+        selector.setLayoutParams(selectorParams);
-+        for (final Spec spec : TAB_SPECS) {
-+            final KeyView key = new KeyView(getContext(), spec, true);
-+            mTabKeys[spec.mPrimary] = key;
-+            selector.addView(key, cellParams(gap, 1f));
-+        }
-+        mPanel.addView(selector);
-+        for (final Spec[][] group : PAGES) {
-+            final LinearLayout groupView = new LinearLayout(getContext());
-+            groupView.setOrientation(LinearLayout.VERTICAL);
-+            final LinearLayout.LayoutParams groupParams =
-+                    new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 3f);
-+            groupView.setLayoutParams(groupParams);
-+            for (final Spec[] rowSpecs : group) {
-+                final LinearLayout row = new LinearLayout(getContext());
-+                row.setOrientation(LinearLayout.HORIZONTAL);
-+                final LinearLayout.LayoutParams rowParams =
-+                        new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f);
-+                row.setLayoutParams(rowParams);
-+                for (final Spec spec : rowSpecs) {
-+                    final KeyView key = new KeyView(getContext(), spec, spec.mKind == Spec.KIND_STICKY);
-+                    if (spec.mKind == Spec.KIND_STICKY) {
-+                        mStickyKeys[spec.mPrimary] = key;
-+                    }
-+                    row.addView(key, cellParams(gap, 1f));
-+                }
-+                groupView.addView(row);
-+            }
-+            mPanel.addView(groupView);
-+        }
-+        mPanel.setVisibility(View.GONE);
-+        setPage(mPage);
-+    }
-+
-+    /** The wrapper of the keyboard frame around the letter keys. */
-+    private ViewGroup keyArea() {
-+        return (ViewGroup) getRootView().findViewById(R.id.shell_keypad_area);
-+    }
-+
-+    /** Shows the keypad panel over the letter keys, or the letters again. */
-+    private void toggleKeypad() {
-+        final ViewGroup area = keyArea();
-+        if (area == null || area.getChildCount() < 1) {
-+            Log.e(TAG, "shell key bar: the keyboard area wrapper is missing from the keyboard");
-+            return;
-+        }
-+        if (mPanel == null) {
-+            buildPanel();
-+            area.addView(mPanel);
-+        }
-+        // The letters keep measured under the opaque panel: the window keeps its width.
-+        mPanelShown = !mPanelShown;
-+        mPanel.setVisibility(mPanelShown ? View.VISIBLE : View.GONE);
-+        if (mPanelShown) {
-+            fitLabels(getWidth());
-+        }
-+        if (mToggleKey != null) {
-+            mToggleKey.setActivated(mPanelShown);
-+        }
-+    }
-+
-+    private void setPage(final int page) {
-+        mPage = page;
-+        if (mPanel != null) {
-+            for (int index = 1; index < mPanel.getChildCount(); index++) {
-+                mPanel.getChildAt(index).setVisibility(index == page + 1 ? View.VISIBLE : View.GONE);
-+            }
-+        }
-+        for (int index = 0; index < mTabKeys.length; index++) {
-+            if (mTabKeys[index] != null) {
-+                mTabKeys[index].setActivated(index == page);
-+            }
-+        }
 +    }
 +
 +    private int stickyMeta() {
@@ -1164,12 +1033,12 @@ index 0000000..bbcf798
 +                    mStickyKeys[index].setSelected(mSticky[index] == STATE_ONE_SHOT);
 +                    return;
 +                }
-+                case Spec.KIND_TAB: {
-+                    setPage(mSpec.mPrimary);
++                case Spec.KIND_PICKER: {
++                    togglePicker();
 +                    return;
 +                }
-+                case Spec.KIND_PANEL: {
-+                    toggleKeypad();
++                case Spec.KIND_CATEGORY: {
++                    pickCategory(mSpec.mPrimary);
 +                    return;
 +                }
 +                case Spec.KIND_ACTION: {
