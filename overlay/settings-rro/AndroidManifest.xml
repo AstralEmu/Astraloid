@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: MPL-2.0
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          package="org.astraloid.overlay.settings">
+    <!-- Above the LineageOS framework overlay (300) and the AYN device overlay (275), the
+         same priority the framework defaults RRO uses. The synced LineageOS 24.0 tree
+         already ships both defaults false and 0 (SettingsProvider defaults.xml:33,118);
+         the overlay pins them, so an upstream change cannot silently re-enable
+         auto-rotate on a newly created settings database. -->
+    <overlay android:targetPackage="com.android.providers.settings"
+             android:isStatic="true"
+             android:priority="400" />
+</manifest>

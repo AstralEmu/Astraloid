@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: MPL-2.0
+// Static runtime resource overlay for the SettingsProvider rotation defaults the
+// settings database copies at creation time (DatabaseHelper.java:2125-2127):
+// auto-rotate off and the landscape lock. Preinstalled vendor overlays may override
+// resources that carry no overlayable declaration (IdmapManager).
+runtime_resource_overlay {
+    name: "AstraloidSettingsProviderOverlay",
+    vendor: true,
+}

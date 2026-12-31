@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-License-Identifier: MPL-2.0
+     The settings database copies these two at creation only (DatabaseHelper.java:2125-2127):
+     a factory reset or a first boot of a new user starts with auto-rotate off and the lock
+     target on rotation 0 (RotationPolicy falls back to the natural panel orientation).
+-->
+<resources>
+    <!-- Settings.System.ACCELEROMETER_ROTATION: auto-rotate off by default. -->
+    <bool name="def_accelerometer_rotation">false</bool>
+    <!-- Settings.System.USER_ROTATION: rotation 0 (the natural orientation) while locked. -->
+    <integer name="def_user_rotation">0</integer>
+</resources>

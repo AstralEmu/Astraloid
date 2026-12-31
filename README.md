@@ -184,7 +184,10 @@ verified on device.
 ### Defaults and module parity
 
 Restored from the module as first-boot defaults that a user change is never overwritten by: screen timeout, night mode,
-lock screen off, Wi-Fi scan throttling off, and a debloat list (`overlay/module-parity`, `docs/defaults.md`). The
+lock screen off, Wi-Fi scan throttling off, and a debloat list (`overlay/module-parity`, `docs/defaults.md`).
+Auto-rotate is off by default and the console boots landscape-locked: the SettingsProvider overlay pins auto-rotate
+off and user rotation 0 for a freshly created settings database (`overlay/settings-rro`), and a console that already
+carries a database takes both once at boot (`overlay/module-parity`, `docs/defaults.md`). The
 lock screen is off by default, as in the module: this is a security trade-off. The first-boot Material You palette is
 seeded from the Astraloid wallpaper, not the LineageOS teal, so the wizard and system UI open in the Astraloid colours
 (`overlay/defaults`, `docs/branding.md`, tk-2fa174); the seed was verified on the console with the module pushed.
