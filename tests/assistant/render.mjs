@@ -40,12 +40,25 @@ function fakeDevice() {
     ],
   }
   const none = query.get('packs') === 'none'
-  const rows = none
-    ? []
-    : [
-        { id: 'a', label: 'Game', state: 'pending', linked: true },
-        { id: 'b', label: 'App', state: 'idle', linked: false, error: 'cannot reach the server' },
-      ]
+  const failure = query.get('packs') === 'error'
+  let rows = [
+    { id: 'a', label: 'Game', state: 'pending', linked: true },
+    { id: 'b', label: 'App', state: 'idle', linked: false, error: 'cannot reach the server' },
+  ]
+  if (none) rows = []
+  if (failure) {
+    rows = [{
+      id: '',
+      repo: 'owner/mirror',
+      state: 'error',
+      linked: false,
+      label: '',
+      icon: '',
+      error: 'Unable to resolve host api.github.com',
+      files: 0,
+      changes: 0,
+    }]
+  }
   const files = ['create', 'update', 'unchanged', 'skip', 'large', 'keep', 'delete', 'gone'].map(
     (status) => ({ dest: status, status, kept: 12, updated: 34, added: 56 }),
   )
@@ -154,6 +167,7 @@ const main = [
   { name: 'packs', reload: true, click: ['[role="tab"]', 2] },
   { name: 'pack detail', click: ['[role="tabpanel"] button.w-full', 0] },
   { name: 'no pack', reload: true, query: '&packs=none', click: ['[role="tab"]', 2] },
+  { name: 'pack error', reload: true, query: '&packs=error', click: ['[role="tab"]', 2] },
 ]
 const TABS = 'button.flex-1.h-12.font-mono'
 const mapping = [

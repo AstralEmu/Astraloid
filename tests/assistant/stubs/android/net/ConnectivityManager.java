@@ -4,6 +4,7 @@ package android.net;
 public class ConnectivityManager {
     public static class NetworkCallback {
         public void onAvailable(Network network) { }
+        public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) { }
     }
     /** The last registered callback: the test plays the network coming up. */
     public NetworkCallback callback;

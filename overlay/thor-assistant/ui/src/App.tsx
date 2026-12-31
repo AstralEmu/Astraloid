@@ -109,6 +109,7 @@ declare global {
       getSystemPalette(): string
       getConfigPackAuto(): boolean
       isConfigPacksLoading(): boolean
+      isConfigPacksFailed(): boolean
       setConfigPackAuto(enabled: boolean): void
     }
   }

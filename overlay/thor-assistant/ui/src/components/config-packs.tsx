@@ -89,6 +89,12 @@ export default function ConfigPacksView() {
     load()
   }, [load])
 
+  // The last pass failed and none runs (tk-211b50): opening the tab retries it,
+  // ungated - a network that never validates needs this fallback.
+  useEffect(() => {
+    if (bridge()?.isConfigPacksFailed()) bridge()?.refreshConfigPacks()
+  }, [])
+
   // A check runs in the service; the panel follows it until every pack settled.
   useEffect(() => {
     if (!loading && !list.some((p) => p.state === 'checking')) return
@@ -190,8 +196,6 @@ export default function ConfigPacksView() {
 
   const checking = loading || list.some((p) => p.state === 'checking')
   const ordered = [...list].sort((a, b) => Number(b.linked) - Number(a.linked))
-  // A row without an id is a source that answered nothing: alone, it is no result.
-  const compatible = list.some((p) => p.id)
 
   const tap = (pack: PackStatus) => {
     if (!pack.id || pack.state === 'checking') return
@@ -243,18 +247,20 @@ export default function ConfigPacksView() {
       </div>
       {/* Settings groups its rows in one rounded card, 2 dp of the window between them. */}
       <div className="flex flex-1 flex-col gap-0.5 overflow-y-auto">
-        {!compatible && !checking && (
+        {list.length === 0 && !checking && (
           <p className="flex flex-1 items-center justify-center px-3 text-center text-base text-muted-foreground">
             {t('pack.none')}
           </p>
         )}
-        {compatible &&
-          ordered.map((pack) => {
+        {ordered
+          .filter((pack) => pack.id || pack.error)
+          .map((pack) => {
             const busy = pack.state === 'checking'
             const label = pack.label || pack.id
+            const source = !pack.id
             return (
               <button
-                key={pack.id || pack.error}
+                key={pack.id || pack.repo || pack.error || 'sources'}
                 type="button"
                 disabled={busy || !pack.id}
                 onClick={() => tap(pack)}
@@ -282,8 +288,14 @@ export default function ConfigPacksView() {
                       {label.slice(0, 1).toUpperCase()}
                     </span>
                   ))}
-                <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
-                {pack.error && (
+                {source ? (
+                  <span className="min-w-0 flex-1 truncate text-destructive" role="alert">
+                    {pack.repo ? pack.repo + ': ' + pack.error : pack.error}
+                  </span>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+                )}
+                {!source && pack.error && (
                   <span
                     className="shrink-0 text-base text-destructive"
                     role="alert"
