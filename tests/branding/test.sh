@@ -487,6 +487,56 @@ fi
     has "$b/framework/wallpaper-offset.patch" '!mDisplayContent.isDefaultDisplay ? 0.5f' 'centred on a secondary display'
 )
 
+
+# Panel dim ratio (tk-515538): DisplayDimModifier computes the dim level from absolute
+# config values only, so the bottom panel working under that level barely changes
+# (measured: top 0.5098 -> 0.05, bottom 0.0835 -> only 0.0435). The framework patch adds
+# a dim ratio resource and caps the dim level at that fraction of each panel's own
+# brightness. The patched modifier is compiled with the tree javac against test stubs
+# and run with the measured panel values, and the patch must apply on the synced tree
+# HEAD when present, read-only.
+(
+    patch=$b/framework/dim-panel-ratio.patch
+    pkg=$root/tests/branding/clamper
+    clamper=services/core/java/com/android/server/display/brightness/clamper
+    res=core/res/res/values
+    has "$patch" 'config_screenBrightnessDimRatioFloat' 'dim ratio resource'
+    has "$patch" 'name="config_screenBrightnessDimRatioFloat" format="float" type="dimen"' 'dim ratio resource item'
+    has "$patch" '<java-symbol type="dimen" name="config_screenBrightnessDimRatioFloat" />' 'dim ratio java symbol'
+    has "$patch" 'currentBrightness * mScreenBrightnessDimRatio' 'the dim level is capped by the ratio'
+    [ -d "$pkg" ] || die 'the dim ratio contract fixtures are missing'
+    astraloid_home=${ASTRALOID_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}/astraloid}
+    tree=$astraloid_home/tree
+    fb=$tree/frameworks/base
+    jdk=$tree/prebuilts/jdk/jdk21/linux-x86/bin
+    if [ ! -x "$jdk/javac" ] || [ ! -f "$fb/$clamper/DisplayDimModifier.java" ]; then
+        printf 'framework sources absent: the dim ratio contract test was not replayed\n'
+    else
+        rm -rf "$tmp/dim-ratio"
+        dim=$tmp/dim-ratio
+        mkdir -p "$dim/fwrepo/$res" "$dim/fwrepo/$clamper" "$dim/classes"
+        cp "$fb/$res/config.xml" "$fb/$res/symbols.xml"\
+            "$dim/fwrepo/$res/"
+        cp "$fb/$clamper/DisplayDimModifier.java" "$dim/fwrepo/$clamper/"
+        git -C "$dim/fwrepo" init -q
+        git -C "$dim/fwrepo" add .
+        git -C "$dim/fwrepo" apply "$patch" \
+            || die 'the dim ratio patch does not apply to the tree excerpt'
+        ratio=$(grep -F 'name="config_screenBrightnessDimRatioFloat"' "$dim/fwrepo/$res/config.xml" \
+            | head -n 1 | sed 's/^.*>\([^<]*\)<.*$/\1/')
+        case $ratio in '' | *[!0-9.]*) die "the dim ratio resource does not parse: $ratio";; esac
+        mapfile -t fixtures < <(find "$pkg" -name '*.java' | sort)
+        "$jdk/javac" -d "$dim/classes" "${fixtures[@]}" \
+            "$dim/fwrepo/$clamper/DisplayDimModifier.java" \
+            || die 'the patched DisplayDimModifier does not compile with the tree javac'
+        "$jdk/java" -cp "$dim/classes" com.android.server.display.brightness.clamper.DimRatioTest "$ratio" \
+            || die 'the dim ratio contract failed on the measured panel values'
+        # The build runs patch_framework over the synced tree: a patch that no longer
+        # applies there stops the build. Reject it here, read-only, without touching the tree.
+        git -C "$tree/frameworks/base" apply --check "$patch" \
+            || die 'the dim panel ratio patch no longer applies: regenerate it from the synced tree'
+    fi
+)
 # Gesture navigation on the bottom panel: the launcher stops forcing 3-button navigation there.
 # A built-in display follows the device interaction mode; an external one keeps 3 buttons.
 launcher_patch=$b/launcher/navigation-mode-secondary-display.patch

@@ -136,6 +136,9 @@ notification and no permission (`docs/pixel-shift.md`). Status: built, not yet v
 - The default wallpaper is centred on the bottom screen (`overlay/branding/framework/wallpaper-offset.patch`,
   `docs/branding.md`). Verified on the console in ROM `c02e22c`: `dumpsys window wallpaper`
   reports `mWallpaperX=0.5` on display 1 and the logo sits at the panel centre.
+- The bottom screen dims before sleep like the top one instead of barely changing
+  (`overlay/branding/framework/dim-panel-ratio.patch`, `docs/Technique-Displays.md`). Built, not
+  yet verified on device.
 - The bottom panel is a touch surface only: no system gesture, navigation button or taskbar, the whole
   panel is usable. Back and home use the physical keys. The top screen and external displays are unchanged
   (`overlay/branding/launcher/no-gesture-secondary-display.patch`,

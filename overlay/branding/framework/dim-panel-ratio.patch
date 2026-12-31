@@ -1,0 +1,76 @@
+diff --git a/core/res/res/values/config.xml b/core/res/res/values/config.xml
+index a19202f..9907712 100644
+--- a/core/res/res/values/config.xml
++++ b/core/res/res/values/config.xml
+@@ -1699,6 +1699,13 @@
+          -->
+     <item name="config_screenBrightnessMinimumDimAmountFloat" format="float" type="dimen">0.04</item>
+ 
++    <!-- The dim level is also capped by this fraction of the brightness a display
++         currently runs at. A display that already works under the absolute dim
++         level then dims in the same visible ratio as the primary display instead
++         of barely changing, while bright displays keep the absolute dim level.
++         -->
++    <item name="config_screenBrightnessDimRatioFloat" format="float" type="dimen">0.1</item>
++
+     <!-- Minimum allowable screen brightness to use in a very dark room.
+          This value sets the floor for the darkest possible auto-brightness
+          adjustment.  It is expected to be somewhat less than the first entry in
+diff --git a/core/res/res/values/symbols.xml b/core/res/res/values/symbols.xml
+index f20a2b6..5d69d70 100644
+--- a/core/res/res/values/symbols.xml
++++ b/core/res/res/values/symbols.xml
+@@ -2277,6 +2277,7 @@
+   <java-symbol type="dimen" name="config_screenBrightnessDozeFloat" />
+   <java-symbol type="dimen" name="config_screenBrightnessDimFloat" />
+   <java-symbol type="dimen" name="config_screenBrightnessMinimumDimAmountFloat" />
++  <java-symbol type="dimen" name="config_screenBrightnessDimRatioFloat" />
+   <java-symbol type="integer" name="config_screenBrightnessDark" />
+   <java-symbol type="integer" name="config_screenBrightnessDim" />
+   <java-symbol type="integer" name="config_screenBrightnessDoze" />
+diff --git a/services/core/java/com/android/server/display/brightness/clamper/DisplayDimModifier.java b/services/core/java/com/android/server/display/brightness/clamper/DisplayDimModifier.java
+index baa78e6..6b5c872 100644
+--- a/services/core/java/com/android/server/display/brightness/clamper/DisplayDimModifier.java
++++ b/services/core/java/com/android/server/display/brightness/clamper/DisplayDimModifier.java
+@@ -38,6 +38,12 @@ class DisplayDimModifier extends BrightnessModifier {
+     // mScreenBrightnessDimConfig.
+     private final float mScreenBrightnessMinimumDimAmount;
+ 
++    // The dim level of a panel already working at or under the absolute dim level
++    // barely changes with it: cap the dim level by this fraction of the panel's own
++    // current brightness, so every display dims by the same visible ratio while
++    // bright panels keep the configured dim level.
++    private final float mScreenBrightnessDimRatio;
++
+     DisplayDimModifier(int displayId, Context context) {
+         PowerManager pm = Objects.requireNonNull(context.getSystemService(PowerManager.class));
+         Resources resources = context.getResources();
+@@ -46,6 +52,8 @@ class DisplayDimModifier extends BrightnessModifier {
+                 pm.getBrightnessConstraint(displayId, PowerManager.BRIGHTNESS_CONSTRAINT_TYPE_DIM));
+         mScreenBrightnessMinimumDimAmount = resources.getFloat(
+                 R.dimen.config_screenBrightnessMinimumDimAmountFloat);
++        mScreenBrightnessDimRatio = resources.getFloat(
++                R.dimen.config_screenBrightnessDimRatioFloat);
+     }
+ 
+ 
+@@ -57,10 +65,15 @@ class DisplayDimModifier extends BrightnessModifier {
+     @Override
+     float getBrightnessAdjusted(float currentBrightness,
+             DisplayManagerInternal.DisplayPowerRequest request) {
+-        return Math.max(
+-                Math.min(currentBrightness - mScreenBrightnessMinimumDimAmount,
+-                        mScreenBrightnessDimConfig),
+-                PowerManager.BRIGHTNESS_MIN);
++        // The dimmest of the two absolute terms and of a fraction of the panel's own
++        // brightness: the ratio term is what makes the dim visible on a panel working
++        // under the absolute dim level, where the two absolute terms move little.
++        return Math.min(
++                Math.max(
++                        Math.min(currentBrightness - mScreenBrightnessMinimumDimAmount,
++                                mScreenBrightnessDimConfig),
++                        PowerManager.BRIGHTNESS_MIN),
++                currentBrightness * mScreenBrightnessDimRatio);
+     }
+ 
+     @Override
