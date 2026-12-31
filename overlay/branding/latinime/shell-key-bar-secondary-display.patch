@@ -35,10 +35,10 @@ index cd4a1d9..331f815 100644
      <com.android.inputmethod.latin.suggestions.SuggestionStripView
 diff --git a/java/res/layout/shell_key_bar.xml b/java/res/layout/shell_key_bar.xml
 new file mode 100644
-index 0000000..fdaf617
+index 0000000..9a7589d
 --- /dev/null
 +++ b/java/res/layout/shell_key_bar.xml
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,14 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!--
 +    SPDX-FileCopyrightText: Astraloid
@@ -50,14 +50,15 @@ index 0000000..fdaf617
 +<merge xmlns:android="http://schemas.android.com/apk/res/android">
 +    <LinearLayout
 +        android:layout_width="match_parent"
-+        android:layout_height="@dimen/shell_bar_row_height" />
++        android:layout_height="@dimen/shell_bar_row_height"
++        android:orientation="horizontal" />
 +</merge>
 diff --git a/java/res/values/shell_bar.xml b/java/res/values/shell_bar.xml
 new file mode 100644
-index 0000000..6c9a751
+index 0000000..1c88e43
 --- /dev/null
 +++ b/java/res/values/shell_bar.xml
-@@ -0,0 +1,201 @@
+@@ -0,0 +1,202 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!--
 +    SPDX-FileCopyrightText: Astraloid
@@ -66,7 +67,8 @@ index 0000000..6c9a751
 +<!-- Labels and spoken descriptions of the shell key bar (tk-9088d9). The keys are the
 +     same shell keys on every locale, so the strings stay in English. -->
 +<resources>
-+    <dimen name="shell_bar_row_height">36dp</dimen>
++    <dimen name="shell_bar_row_height">48dp</dimen>
++    <dimen name="shell_bar_key_min">48dp</dimen>
 +    <dimen name="shell_bar_key_gap">3dp</dimen>
 +    <string name="shell_bar_label_esc" translatable="false">Esc</string>
 +    <string name="shell_bar_label_tab" translatable="false">Tab</string>
@@ -260,10 +262,10 @@ index 0000000..6c9a751
 +    <string name="shell_bar_desc_plus" translatable="false">Plus</string>
 +</resources>
 diff --git a/java/src/com/android/inputmethod/latin/LatinIME.java b/java/src/com/android/inputmethod/latin/LatinIME.java
-index dd13879..3cf100a 100644
+index 4467e4b..3156b15 100644
 --- a/java/src/com/android/inputmethod/latin/LatinIME.java
 +++ b/java/src/com/android/inputmethod/latin/LatinIME.java
-@@ -99,6 +99,7 @@ import com.android.inputmethod.latin.personalization.PersonalizationHelper;
+@@ -103,6 +103,7 @@ import com.android.inputmethod.latin.personalization.PersonalizationHelper;
  import com.android.inputmethod.latin.settings.Settings;
  import com.android.inputmethod.latin.settings.SettingsActivity;
  import com.android.inputmethod.latin.settings.SettingsValues;
@@ -271,7 +273,7 @@ index dd13879..3cf100a 100644
  import com.android.inputmethod.latin.suggestions.SuggestionStripView;
  import com.android.inputmethod.latin.suggestions.SuggestionStripViewAccessor;
  import com.android.inputmethod.latin.touchinputconsumer.GestureConsumer;
-@@ -890,6 +891,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+@@ -895,6 +896,7 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
      @Override
      public void setInputView(final View view) {
          super.setInputView(view);
@@ -279,7 +281,7 @@ index dd13879..3cf100a 100644
          mInputView = view;
          mInsetsUpdater = ViewOutlineProviderCompatUtils.setInsetsOutlineProvider(view);
          updateSoftInputWindowLayoutParameters();
-@@ -1659,6 +1661,10 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+@@ -1715,6 +1717,10 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
      @Override
      public void onCodeInput(final int codePoint, final int x, final int y,
              final boolean isKeyRepeat) {
@@ -292,10 +294,10 @@ index dd13879..3cf100a 100644
          // x and y include some padding, but everything down the line (especially native
 diff --git a/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
 new file mode 100644
-index 0000000..068b5f1
+index 0000000..8aa22d2
 --- /dev/null
 +++ b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
-@@ -0,0 +1,762 @@
+@@ -0,0 +1,749 @@
 +/*
 + * SPDX-FileCopyrightText: Astraloid
 + * SPDX-License-Identifier: Apache-2.0
@@ -308,7 +310,6 @@ index 0000000..068b5f1
 +import android.content.res.Resources;
 +import android.content.res.TypedArray;
 +import android.graphics.Color;
-+import android.graphics.Paint;
 +import android.graphics.Typeface;
 +import android.graphics.drawable.GradientDrawable;
 +import android.graphics.drawable.StateListDrawable;
@@ -329,19 +330,21 @@ index 0000000..068b5f1
 +import android.view.View;
 +import android.view.ViewGroup;
 +import android.view.inputmethod.InputConnection;
++import android.widget.HorizontalScrollView;
 +import android.widget.LinearLayout;
 +import android.widget.TextView;
 +
 +import java.lang.ref.WeakReference;
-+import java.util.ArrayList;
 +import java.util.Arrays;
-+import java.util.List;
 +
 +import com.android.inputmethod.latin.R;
 +
 +/**
 + * The shell key bar of the pinned keyboard (tk-9088d9): the classical keys of a terminal
 + * application. One row only: a fixed bar button first, then the keys of the shown category.
++ * The keys sit in one horizontal scroll, so every key keeps its 48 dp cell at one readable
++ * size and the owner scrolls to the rest of the row (owner order 2027-01-01): a swipe
++ * scrolls and fires no key, a tap fires, a held key repeats.
 + * Tapping the bar button replaces the rest of the row with the choice of categories, the way
 + * the ?123 key switches the keyboard; tapping a choice brings the keys of its category back,
 + * and the current category just returns. The letter keys are never covered (tk-fb2294, owner
@@ -369,13 +372,14 @@ index 0000000..068b5f1
 +            KeyEvent.META_FUNCTION_ON,
 +    };
 +
-+    private static final long AUTO_REPEAT_INITIAL_DELAY_MS = 400;
++    /** A repeating key fires after this delay when held, then repeats every
++     * AUTO_REPEAT_DELAY_MS. It never fires on the touch down itself, so a swipe that
++     * starts on a key fires nothing: the scroller takes the move, the key sees CANCEL. */
++    private static final long AUTO_REPEAT_FIRST_FIRE_MS = 150;
 +    private static final long AUTO_REPEAT_DELAY_MS = 50;
 +
-+    /** The one label size of every key: starts at 14 sp and steps down to a 8 sp floor. */
-+    private static final float LABEL_SIZE_START_SP = 14f;
-+    private static final float LABEL_SIZE_STEP_SP = 0.5f;
-+    private static final float LABEL_SIZE_FLOOR_SP = 8f;
++    /** The one label size of every key: readable and fixed, the row scrolls instead. */
++    private static final float LABEL_SIZE_SP = 14f;
 +
 +    /** The categories of action rows (tk-fb2294, owner orders 2026-12-31). */
 +    private static final int CATI_BASE = 0;
@@ -508,6 +512,8 @@ index 0000000..068b5f1
 +    private final int[] mSticky = new int[STICKY_META.length];
 +    private final TextView[] mStickyKeys = new TextView[STICKY_META.length];
 +    private KeyView mPickerKey;
++    private HorizontalScrollView mScroller;
++    private LinearLayout mKeysRow;
 +    private boolean mPicking;
 +    private int mCategory = CATI_BASE;
 +    private InputMethodService mService;
@@ -684,22 +690,26 @@ index 0000000..068b5f1
 +        key.setTextColor(stateful ? mStateTextColors : mTextColor);
 +    }
 +
-+    private LinearLayout.LayoutParams cellParams(final int gap, final float weight) {
++    /** The scroller fills what remains of the row after the fixed bar button. */
++    private LinearLayout.LayoutParams scrollerParams(final int gap) {
 +        final LinearLayout.LayoutParams params =
-+                new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, weight);
++                new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f);
 +        params.setMargins(gap, 0, gap, 0);
 +        return params;
 +    }
 +
-+    /** The whole row as shown: the bar button first, then the keys. */
-+    private static Spec[] barRow(final Spec[] category) {
-+        final Spec[] row = new Spec[category.length + 1];
-+        row[0] = Spec.picker(R.string.shell_bar_label_bar, R.string.shell_bar_desc_bar);
-+        System.arraycopy(category, 0, row, 1, category.length);
-+        return row;
++    /** The keys take the width their label needs, never below the 48 dp minimum. */
++    private LinearLayout.LayoutParams cellParams(final int gap) {
++        final LinearLayout.LayoutParams params =
++                new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT);
++        params.setMargins(gap, 0, gap, 0);
++        return params;
 +    }
 +
-+    /** The one row: the bar button, then the keys of the shown category, or the choice. */
++    /** The one row: the bar button, then the keys of the shown category, or the choice.
++     * The keys live in one horizontal scroller, so every key keeps its 48 dp cell and the
++     * owner still scrolls to the rest of the row (owner order 2027-01-01). The bar button
++     * stays fixed first, outside the scroller, in the choice state too. */
 +    private void buildRow() {
 +        final View rowView = getChildCount() > 0 ? getChildAt(0) : null;
 +        if (!(rowView instanceof ViewGroup) || getChildCount() > 1) {
@@ -707,30 +717,39 @@ index 0000000..068b5f1
 +            return;
 +        }
 +        final ViewGroup row = (ViewGroup) rowView;
-+        if (mPickerKey == null && row.getChildCount() != 0) {
++        if (mScroller == null && row.getChildCount() != 0) {
 +            Log.e(TAG, "shell key bar: the bar row is not empty");
 +            return;
 +        }
 +        final int gap = (int) getResources().getDimension(R.dimen.shell_bar_key_gap);
 +        mRadius = gap * 2;
 +        setPadding(gap, 0, gap, 0);
-+        if (mPickerKey == null) {
-+            mPickerKey = new KeyView(getContext(),
-+                    Spec.picker(R.string.shell_bar_label_bar, R.string.shell_bar_desc_bar), false);
++        if (mScroller == null) {
++            if (mPickerKey == null) {
++                mPickerKey = new KeyView(getContext(),
++                        Spec.picker(R.string.shell_bar_label_bar, R.string.shell_bar_desc_bar), false);
++            }
++            row.addView(mPickerKey, cellParams(gap));
++            mKeysRow = new LinearLayout(getContext());
++            mKeysRow.setOrientation(LinearLayout.HORIZONTAL);
++            mScroller = new HorizontalScrollView(getContext());
++            mScroller.setFillViewport(false);
++            mScroller.addView(mKeysRow, new HorizontalScrollView.LayoutParams(
++                    LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
++            row.addView(mScroller, scrollerParams(gap));
 +        }
-+        row.removeAllViews();
++        mKeysRow.removeAllViews();
 +        Arrays.fill(mStickyKeys, null);
-+        row.addView(mPickerKey, cellParams(gap, 1f));
 +        final Spec[] specs = mPicking ? PICKER_SPECS : CATEGORIES[mCategory];
 +        for (final Spec spec : specs) {
 +            final KeyView key = new KeyView(getContext(), spec, spec.mKind == Spec.KIND_STICKY);
 +            if (spec.mKind == Spec.KIND_STICKY) {
 +                mStickyKeys[spec.mPrimary] = key;
 +            }
-+            row.addView(key, cellParams(gap, 1f));
++            mKeysRow.addView(key, cellParams(gap));
 +        }
++        mScroller.scrollTo(0, 0);
 +        refreshStickyVisuals();
-+        fitLabels(getWidth());
 +    }
 +
 +    /** The bar button: the choice row replaces the keys, or the keys come back. */
@@ -745,69 +764,6 @@ index 0000000..068b5f1
 +        mCategory = category;
 +        mPicking = false;
 +        buildRow();
-+    }
-+
-+    @Override
-+    protected void onSizeChanged(final int width, final int height, final int oldWidth,
-+            final int oldHeight) {
-+        super.onSizeChanged(width, height, oldWidth, oldHeight);
-+        fitLabels(width);
-+    }
-+
-+    /** One label size for every row the bar can ever show: it never changes with the shown
-+     * category, so a switch reflows neither the size nor the height. */
-+    private void fitLabels(final int width) {
-+        if (width <= 0) {
-+            return;
-+        }
-+        final int gap = (int) getResources().getDimension(R.dimen.shell_bar_key_gap);
-+        final List<Spec[]> rows = new ArrayList<>();
-+        rows.add(barRow(PICKER_SPECS));
-+        for (final Spec[] category : CATEGORIES) {
-+            rows.add(barRow(category));
-+        }
-+        final List<TextView> keys = new ArrayList<>();
-+        collectLabels(this, keys);
-+        float sp = LABEL_SIZE_START_SP;
-+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-+        while (!labelsFit(rows, paint, sp, gap, width) && sp > LABEL_SIZE_FLOOR_SP) {
-+            sp = Math.max(LABEL_SIZE_FLOOR_SP, sp - LABEL_SIZE_STEP_SP);
-+        }
-+        for (final TextView key : keys) {
-+            key.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-+        }
-+    }
-+
-+    /** The TextView keys of the subtree. */
-+    private static void collectLabels(final ViewGroup group, final List<TextView> keys) {
-+        for (int index = 0; index < group.getChildCount(); index++) {
-+            final View child = group.getChildAt(index);
-+            if (child instanceof TextView) {
-+                keys.add((TextView) child);
-+            } else if (child instanceof ViewGroup) {
-+                collectLabels((ViewGroup) child, keys);
-+            }
-+        }
-+    }
-+
-+    /** True when the widest label of every row fits its equal cell at this text size. */
-+    private boolean labelsFit(final List<Spec[]> rows, final Paint paint, final float sizeSp,
-+            final int gap, final int width) {
-+        final float px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sizeSp,
-+                getResources().getDisplayMetrics());
-+        paint.setTextSize(px);
-+        final int available = width - 2 * gap;
-+        final Resources resources = getResources();
-+        for (final Spec[] row : rows) {
-+            float widest = 0f;
-+            for (final Spec spec : row) {
-+                widest = Math.max(widest, paint.measureText(resources.getString(spec.mLabel)));
-+            }
-+            if (widest > 0f && row.length * (widest + 2 * gap) > available) {
-+                return false;
-+            }
-+        }
-+        return true;
 +    }
 +
 +    private int stickyMeta() {
@@ -947,6 +903,19 @@ index 0000000..068b5f1
 +    private final class KeyView extends TextView {
 +        private final Spec mSpec;
 +        private final boolean mStateful;
++        /** The first fire of a repeating key: scheduled on the touch down, so a swipe that
++         * takes the touch (CANCEL) or leaves the key fires nothing. */
++        private final Runnable mFirstFire = new Runnable() {
++            @Override
++            public void run() {
++                mScheduled = false;
++                mRepeatCount = 0;
++                mRepeatMeta = mSpec.mMeta | stickyMeta();
++                consumeOneShots();
++                sendCode(mSpec, mRepeatMeta, mRepeatCount);
++                postDelayed(mRepeat, AUTO_REPEAT_DELAY_MS);
++            }
++        };
 +        private final Runnable mRepeat = new Runnable() {
 +            @Override
 +            public void run() {
@@ -958,6 +927,7 @@ index 0000000..068b5f1
 +        private int mRepeatCount;
 +        private int mRepeatMeta;
 +        private boolean mInside;
++        private boolean mScheduled;
 +
 +        private KeyView(final Context context, final Spec spec, final boolean stateful) {
 +            super(context);
@@ -966,6 +936,9 @@ index 0000000..068b5f1
 +            setMaxLines(1);
 +            setGravity(Gravity.CENTER);
 +            setClickable(true);
++            setTextSize(TypedValue.COMPLEX_UNIT_SP, LABEL_SIZE_SP);
++            setMinimumWidth(getResources().getDimensionPixelSize(R.dimen.shell_bar_key_min));
++            setPadding(mRadius, 0, mRadius, 0);
 +            decorate(this, mStateful);
 +            setText(spec.mLabel);
 +            setContentDescription(getResources().getString(spec.mDescription));
@@ -973,6 +946,7 @@ index 0000000..068b5f1
 +
 +        @Override
 +        protected void onDetachedFromWindow() {
++            removeCallbacks(mFirstFire);
 +            removeCallbacks(mRepeat);
 +            super.onDetachedFromWindow();
 +        }
@@ -986,23 +960,29 @@ index 0000000..068b5f1
 +                    mInside = true;
 +                    setPressed(true);
 +                    if (mSpec.mRepeat) {
-+                        mRepeatMeta = mSpec.mMeta | stickyMeta();
-+                        consumeOneShots();
-+                        mRepeatCount = 0;
-+                        sendCode(mSpec, mRepeatMeta, 0);
-+                        postDelayed(mRepeat, AUTO_REPEAT_INITIAL_DELAY_MS);
++                        mScheduled = true;
++                        postDelayed(mFirstFire, AUTO_REPEAT_FIRST_FIRE_MS);
 +                    }
 +                    return true;
 +                case MotionEvent.ACTION_MOVE:
 +                    if (x < 0 || x >= getWidth() || y < 0 || y >= getHeight()) {
 +                        mInside = false;
 +                        setPressed(false);
-+                        removeCallbacks(mRepeat);
++                        stopRepeat();
 +                    }
 +                    return true;
 +                case MotionEvent.ACTION_UP:
 +                    setPressed(false);
-+                    removeCallbacks(mRepeat);
++                    if (mScheduled) {
++                        mScheduled = false;
++                        if (mInside && mSpec.mRepeat) {
++                            mFirstFire.run();
++                        } else {
++                            removeCallbacks(mFirstFire);
++                        }
++                    } else if (mSpec.mRepeat) {
++                        removeCallbacks(mRepeat);
++                    }
 +                    if (mInside && !mSpec.mRepeat) {
 +                        activate();
 +                    }
@@ -1010,11 +990,20 @@ index 0000000..068b5f1
 +                case MotionEvent.ACTION_CANCEL:
 +                    mInside = false;
 +                    setPressed(false);
++                    removeCallbacks(mFirstFire);
++                    mScheduled = false;
 +                    removeCallbacks(mRepeat);
 +                    return true;
 +                default:
 +                    return true;
 +            }
++        }
++
++        /** Everything a held key scheduled: the first fire and the repeats. */
++        private void stopRepeat() {
++            removeCallbacks(mFirstFire);
++            mScheduled = false;
++            removeCallbacks(mRepeat);
 +        }
 +
 +        @Override
