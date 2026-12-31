@@ -495,14 +495,20 @@ has "$pack_src/ConfigPacks.java" 'info.loadLabel(pm)' 'ConfigPacks (app name)'
 has "$pack_src/ConfigPacks.java" 'synchronized boolean download(String id)' 'ConfigPacks (one pack at a time)'
 has "$pack_src/ConfigPacks.java" 'if (!isLinked(pack.id)) {' 'ConfigPacks (a pack not downloaded is never fetched by auto update)'
 has "$js" 'downloadConfigPack' 'ThorJsBridge (download)'
+has "$js" 'isConfigPacksFailed' 'ThorJsBridge (a failed pass is readable)'
 has "$js" 'unlinkConfigPack' 'ThorJsBridge (unlink)'
 has "$js" 'getSystemPalette' 'ThorJsBridge (system colours)'
 # Ready with the console (tk-211b50): the bottom WebView is built at service
 # start, and the pack list survives a start before the network is up.
 has "$ov" 'public void prepare()' 'ThorOverlay (WebView built ahead)'
 has "$svc" 'mainHandler.post(overlay::prepare)' 'ThorAssistantService (WebView built at start)'
-has "$pack_src/ConfigPacks.java" 'registerDefaultNetworkCallback(network)' 'ConfigPacks (retry once online)'
-has "$pack_src/ConfigPacks.java" 'if (pass.networkAvailable()) refresh();' 'ConfigPacks (retry once online)'
+has "$pack_src/ConfigPacks.java" 'registerDefaultNetworkCallback(network)' 'ConfigPacks (the network callback is registered)'
+has "$pack_src/ConfigPacks.java" 'NET_CAPABILITY_VALIDATED' 'ConfigPacks (the retry rides the validated network alone)'
+has "$pack_src/ConfigPacks.java" 'if (pass.failed()) refresh();' 'ConfigPacks (the validated transition retries a failed pass)'
+has "$pack_src/ConfigPacks.java" 'main.postDelayed(retry, delay);' 'ConfigPacks (the backoff of a failed pass is scheduled)'
+has "$pack_src/ConfigPacks.java" 'main.removeCallbacks(retry);' 'ConfigPacks (stop and success cancel the backoff)'
+has "$pack_src/ConfigPacks.java" '"packs: check start"' 'ConfigPacks (one line at pass start)'
+has "$pack_src/ConfigPacks.java" '"packs: check ok"' 'ConfigPacks (one line at pass end)'
 has "$app/AndroidManifest.xml" 'android.permission.ACCESS_NETWORK_STATE' 'manifest (network callback)'
 has "$pack_src/ConfigPacks.java" 'registerCallback(callback)' 'ConfigPacks (install callback)'
 has "$pack_src/ConfigPacks.java" 'onPackageAdded' 'ConfigPacks (auto-apply on install)'
@@ -526,7 +532,7 @@ for want in \
     "t('pack.added')" "t('pack.limit')" 'text-pack-del' 'text-pack-add' \
     'applyConfigPack(' 'denyConfigPack(' 'aria-label=' 'tFile(file.status)' \
     'downloadConfigPack(' 'unlinkConfigPack(' 'setConfigPackAuto(' 'refreshConfigPacks(' \
-    'UnlinkIcon' 'Download01Icon' 'RefreshIcon' 'pack.linked' 'pack.icon'; do
+    'UnlinkIcon' 'Download01Icon' 'RefreshIcon' 'pack.linked' 'pack.icon' 'isConfigPacksFailed()'; do
     has "$view" "$want" 'config-packs.tsx'
 done
 # Touch targets (tk-ac3a01): Settings measures 48 dp buttons on the console
@@ -1117,32 +1123,42 @@ try {
   const { default: ConfigPacksView } = await server.ssrLoadModule('/src/components/config-packs.tsx')
   const html = renderToStaticMarkup(createElement(ConfigPacksView))
   // The message is translated (tk-fe6926): compare with the dictionary, never an English literal.
+
   const { t } = await server.ssrLoadModule('/src/lib/i18n.ts')
   const empty = '>' + t('pack.none') + '<'
-  assert.match(html, /mirror not found/, 'the error is shown on its own row')
+  // A row without an app id is a failed mirror: its error is the text on the row.
+  assert.match(html, />mirror not found</, 'the failed mirror is not rendered as text')
   const tiles = html.match(/class="flex size-\d+ /g) ?? []
   assert.equal(tiles.length, 1, 'only a row that names an app gets an icon tile')
   assert.ok(!html.includes(empty), 'the empty message is shown beside a compatible app')
-  // No compatible app (owner, 2026-12-16): a centred message and no row at all.
+  // Only failures (owner, 2026-12-31): the errors are the tab content, not the empty message.
   packs.splice(1)
-  const none = renderToStaticMarkup(createElement(ConfigPacksView))
-  assert.ok(none.includes('items-center justify-center') && none.includes(empty),
+  const failed = renderToStaticMarkup(createElement(ConfigPacksView))
+  assert.match(failed, />mirror not found</, 'the failed mirror is not shown on an app-less tab')
+  assert.ok(!failed.includes(empty), 'the empty message is shown where the error belongs')
+  assert.doesNotMatch(failed, /class="flex size-\d+ /, 'a failed mirror got an icon tile')
+  // A mirror list that is genuinely empty is the only pack.none message.
+  packs.length = 0
+  globalThis.window.ThorBridge.isConfigPacksLoading = () => false
+  const blank = renderToStaticMarkup(createElement(ConfigPacksView))
+  assert.ok(blank.includes('items-center justify-center') && blank.includes(empty),
     'the empty state does not show the translated message')
-  assert.doesNotMatch(none, /mirror not found/, 'an app-less row is drawn on the empty tab')
   // The first pass is still running: no verdict yet, so no empty message.
   packs.splice(0, 1, { id: '', state: 'checking', error: '' })
   const waiting = renderToStaticMarkup(createElement(ConfigPacksView))
   assert.ok(!waiting.includes(empty), 'the empty message is shown while the first check runs')
+  assert.doesNotMatch(waiting, /class="flex size-\d+ /, 'a running check drew a verdict row')
   // The first check is still running: an empty list is not an answer yet.
   packs.length = 0
   globalThis.window.ThorBridge.isConfigPacksLoading = () => true
   const loading = renderToStaticMarkup(createElement(ConfigPacksView))
   assert.ok(!loading.includes(empty), 'the empty message is shown while the list loads')
+
 } finally {
   await server.close()
 }
 JS
-( cd "$tmp/ui" && node packs-rows.test.mjs ) || die 'an app-less row renders a blank icon tile'
+( cd "$tmp/ui" && node packs-rows.test.mjs ) || die 'a failed mirror is not rendered on the packs tab'
 # The inset is measured on the window, never assumed, and follows the bar.
 for want in 'setOnApplyWindowInsetsListener' 'WindowInsets.Type.statusBars()' \
     'bridge.setStatusBarInset(' 'statusBarInset' 'getDisplayMetrics().density'; do

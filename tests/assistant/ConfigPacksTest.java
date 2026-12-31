@@ -6,6 +6,7 @@ import android.content.pm.LauncherApps;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 
 import java.io.File;
 import java.io.IOException;
@@ -65,6 +66,50 @@ public final class ConfigPacksTest {
             .getBytes(StandardCharsets.UTF_8);
     }
 
+    private static NetworkCapabilities caps() {
+        NetworkCapabilities c = new NetworkCapabilities();
+        c.addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        return c;
+    }
+
+    /** Waits for the backoff timer the service scheduled; null when none came. */
+    private static Runnable scheduledWithin(ConfigPacks packs) throws InterruptedException {
+        for (int i = 0; i < 500; i++) {
+            Runnable due = packs.pendingRetry();
+            if (due != null) return due;
+            Thread.sleep(10);
+        }
+        return null;
+    }
+
+    /** Waits until no backoff timer waits; false when one stayed. */
+    private static boolean clearedWithin(ConfigPacks packs) throws InterruptedException {
+        for (int i = 0; i < 500; i++) {
+            if (packs.pendingRetry() == null) return true;
+            Thread.sleep(10);
+        }
+        return false;
+    }
+
+    /** A window of Log lines: the stub writes them to the standard output. */
+    private static final class LogWindow {
+        private final java.io.ByteArrayOutputStream data = new java.io.ByteArrayOutputStream();
+        private final java.io.PrintStream print = new java.io.PrintStream(data, true, StandardCharsets.UTF_8);
+        private final java.io.PrintStream saved = System.out;
+
+        void take() {
+            System.out.flush();
+            data.reset();
+            System.setOut(print);
+        }
+
+        String text() {
+            System.out.flush();
+            System.setOut(saved);
+            return data.toString(StandardCharsets.UTF_8);
+        }
+    }
+
     private static String status(ConfigPacks packs) throws Exception {
         // The bridge thread: it must get an answer while the network is slow.
         FutureTask<String> read = new FutureTask<>(packs::statusJson);
@@ -122,7 +167,7 @@ public final class ConfigPacksTest {
         await(busy);
         busy.stop();
 
-        // No network at boot: the check runs again once the network is there.
+        // No network at boot: the check runs again when the network validates.
         Device offline = new Device(dir);
         boolean[] up = {false};
         ConfigPacks late = new ConfigPacks(offline, sources,
@@ -135,9 +180,9 @@ public final class ConfigPacksTest {
         check(status(late).contains("no network"), "the failed check is not reported");
         check(offline.network.callback != null, "nothing watches the network");
         up[0] = true;
-        offline.network.callback.onAvailable(new Network());
+        offline.network.callback.onCapabilitiesChanged(new Network(), caps());
         await(late);
-        check(status(late).contains(PKG), "the list stays empty once the network is up");
+        check(status(late).contains(PKG), "the list stays empty once the network validates");
         check(!status(late).contains("no network"), "the old error stays");
         late.stop();
         // The service is destroyed during a check that a network event marked for
@@ -166,6 +211,87 @@ public final class ConfigPacksTest {
         Thread.setDefaultUncaughtExceptionHandler(null);
         check(crash[0] == null, "a stopped service queued a new check: " + crash[0]);
         check(!stopped.isLoading(), "the stopped service is still marked as loading");
+
+        // The retry rides the VALIDATED transition and then a bounded, cancellable
+        // backoff (tk-211b50); a bare onAvailable answers before the DNS of the
+        // new network resolves.
+        Device flaky = new Device(dir);
+        boolean[] mirrorUp = {false};
+        ConfigPacks retrying = new ConfigPacks(flaky, sources,
+            new PackClient("https://api.invalid", (url, max) -> {
+                if (!mirrorUp[0]) throw new IOException("no network");
+                return releases();
+            }));
+        retrying.start();
+        await(retrying);
+        check(status(retrying).contains("no network"), "the first failed check is not reported");
+        check(!retrying.isLoading(), "the first check never settled");
+
+        LogWindow logged = new LogWindow();
+        // The network is there but nothing validated it: no check may run on it.
+        logged.take();
+        flaky.network.callback.onAvailable(new Network());
+        Thread.sleep(200);
+        check(!retrying.isLoading(), "a bare onAvailable started a check");
+        check(!logged.text().contains("packs: check start"), "a bare onAvailable logged a check");
+        check(status(retrying).contains("no network"), "the bare onAvailable lost the error");
+
+        // The VALIDATED transition opens the check: it fails again, the backoff takes over.
+        logged.take();
+        flaky.network.callback.onCapabilitiesChanged(new Network(), caps());
+        await(retrying);
+        check(status(retrying).contains("no network"), "the failed validated check is not reported");
+        String passLines = logged.text();
+        check(passLines.split("packs: check start", -1).length == 2, "the pass logged more than one start line");
+        check(passLines.split("packs: check ok", -1).length + passLines.split("packs: check failed", -1).length == 3,
+            "the pass logged more than one end line");
+
+        Runnable due = scheduledWithin(retrying);
+        check(due != null, "the failed pass scheduled nothing");
+        check(retrying.retryDelay() == 60_000L, "the backoff did not grow from its first step");
+        // The mirror stays down for the scheduled attempt: the backoff grows again.
+        due.run();
+        await(retrying);
+        check(status(retrying).contains("no network"), "the failed scheduled check is not reported");
+        check(retrying.retryDelay() == 120_000L, "the backoff did not grow");
+
+        // The transition is spent: a second validated event opens nothing.
+        flaky.network.callback.onCapabilitiesChanged(new Network(), caps());
+        Thread.sleep(200);
+        check(!retrying.isLoading(), "a repeated validated event started a check");
+
+        // The scheduled attempt succeeds with the mirror up: the backoff is reset.
+        mirrorUp[0] = true;
+        Runnable win = scheduledWithin(retrying);
+        check(win != null, "the retry vanished before the mirror answered");
+        win.run();
+        await(retrying);
+        check(status(retrying).contains(PKG), "the backoff never delivered the pack");
+        check(!status(retrying).contains("no network"), "the old error stayed");
+        check(clearedWithin(retrying), "a success left a retry scheduled");
+        check(retrying.retryDelay() == 0, "a success did not reset the backoff");
+
+        // A manual refresh is never gated: the network that never validates needs it.
+        mirrorUp[0] = false;
+        check(retrying.refresh(), "the manual refresh was gated");
+        await(retrying);
+        check(status(retrying).contains("no network"), "the failed manual check is not reported");
+        check(scheduledWithin(retrying) != null, "the failed manual pass scheduled nothing");
+        check(retrying.retryDelay() == 30_000L, "a failed pass after a success did not restart the backoff");
+
+        // The bound holds: the delays stop growing past the cap.
+        for (int round = 0; round < 7; round++) {
+            Runnable next = scheduledWithin(retrying);
+            check(next != null, "the backoff ran out of retries at round " + round);
+            check(retrying.retryDelay() <= 600_000L, "the backoff passed its bound");
+            next.run();
+            await(retrying);
+        }
+        check(retrying.retryDelay() == 600_000L, "the backoff did not hold its bound");
+
+        // stop() cancels the scheduled retry: nothing runs on the stopped loader.
+        retrying.stop();
+        check(clearedWithin(retrying), "stop() left the backoff scheduled");
         System.out.println("config packs: ok");
     }
 }

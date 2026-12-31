@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Network;
 import android.os.Handler;
 import android.os.Looper;
@@ -56,6 +57,9 @@ final class ConfigPacks {
     private static final String API = "https://api.github.com";
     private static final String PREFS = "thor";
     private static final String AUTO = "config_packs_auto";
+    /** The bounded backoff of a failed pass: 30 s, then doubled, never past 10 min. */
+    private static final long RETRY_FIRST_MS = 30_000;
+    private static final long RETRY_MAX_MS = 600_000;
     /** Packs the user downloaded: only these are ever updated, never a new one. */
     private static final String LINKED = "config_packs_linked";
     private static final int ICON_PX = 64;
@@ -88,6 +92,12 @@ final class ConfigPacks {
     private final Map<String, String> mirrorErrors = new LinkedHashMap<>();
     private String sourcesError = "";
     private final PackRefresh pass = new PackRefresh();
+    /** The scheduled retry of a failed pass; at most one waits. */
+    private final Runnable retry = this::retried;
+    private boolean retryPending;
+    private long retryMs;
+    /** The VALIDATED state the callback last saw: only its transition is a trigger. */
+    private boolean validatedLink;
     private ConnectivityManager.NetworkCallback network;
     private String forcePackage;
     private LauncherApps.Callback callback;
@@ -177,8 +187,20 @@ final class ConfigPacks {
         if (connectivity != null) {
             network = new ConnectivityManager.NetworkCallback() {
                 @Override
-                public void onAvailable(Network available) {
-                    if (pass.networkAvailable()) refresh();
+                public void onCapabilitiesChanged(Network changed, NetworkCapabilities caps) {
+                    boolean validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                    if (!validated) {
+                        validatedLink = false;
+                        return;
+                    }
+                    // Only the transition counts: a bare onAvailable answers before
+                    // the DNS of the new network resolves (console measure, tk-211b50).
+                    if (validatedLink) return;
+                    validatedLink = true;
+                    synchronized (ConfigPacks.this) {
+                        if (pass.running()) pass.validated();
+                        else if (pass.failed()) refresh();
+                    }
                 }
             };
             connectivity.registerDefaultNetworkCallback(network);
@@ -194,6 +216,11 @@ final class ConfigPacks {
             connectivity.unregisterNetworkCallback(network);
         }
         network = null;
+        synchronized (this) {
+            cancelRetry();
+            retryMs = 0;
+            validatedLink = false;
+        }
         worker.shutdownNow();
     }
 
@@ -247,6 +274,7 @@ final class ConfigPacks {
 
     /** The loader thread never dies: whatever goes wrong is logged and the check ends. */
     private void runLoad() {
+        Log.i(TAG, "packs: check start");
         boolean failed = true;
         try {
             failed = !loadAll();
@@ -254,10 +282,45 @@ final class ConfigPacks {
             Log.e(TAG, "pack check failed", e);
         } finally {
             final boolean failure = failed;
-            main.post(() -> {
-                if (pass.finish(failure)) refresh();
-            });
+            main.post(() -> ended(failure));
         }
+    }
+
+    /** One pass ended: the summary line and the retry policy. The immediate retry
+     *  is only the VALIDATED transition the pass saw; other failures wait for a
+     *  bounded backoff, starting 30 s, doubled, capped at 10 min; a success cancels it. */
+    private synchronized void ended(boolean failure) {
+        Log.i(TAG, failure ? "packs: check failed" : "packs: check ok");
+        pass.end(failure);
+        if (failure) {
+            scheduleRetry();
+            if (pass.validatedDue()) refresh();
+        } else {
+            cancelRetry();
+            retryMs = 0;
+        }
+    }
+
+    /** Schedules the next attempt of a failed pass: doubled from the last one, capped,
+     *  and never queued on a stopped loader. */
+    private synchronized void scheduleRetry() {
+        if (worker.isShutdown()) return;
+        long delay = retryMs == 0 ? RETRY_FIRST_MS : Math.min(retryMs * 2, RETRY_MAX_MS);
+        retryMs = delay;
+        main.removeCallbacks(retry);
+        main.postDelayed(retry, delay);
+        retryPending = true;
+    }
+
+    private synchronized void cancelRetry() {
+        retryPending = false;
+        main.removeCallbacks(retry);
+    }
+
+    /** The backoff timer: a failed pass runs again, unless a fresh check holds the slot. */
+    private synchronized void retried() {
+        retryPending = false;
+        if (pass.failed()) refresh();
     }
 
     /** One pass; false when a mirror or a pack could not be fetched. The network
@@ -526,6 +589,21 @@ final class ConfigPacks {
     /** True while a pass runs: an empty list is not an answer yet. */
     boolean isLoading() {
         return pass.running();
+    }
+
+    /** True when the last pass failed and none runs: the page may retry it on open. */
+    boolean lastFailed() {
+        return pass.failed();
+    }
+
+    /** The scheduled backoff timer, for the host test; null when none waits. */
+    synchronized Runnable pendingRetry() {
+        return retryPending ? retry : null;
+    }
+
+    /** The delay the scheduled backoff timer waits for, for the host test. */
+    synchronized long retryDelay() {
+        return retryMs;
     }
 
     synchronized String statusJson() {
