@@ -24,6 +24,14 @@ once() { # <step name> <function>
 # customize.sh "SYSTEM SETTINGS"
 screen_off_timeout() { settings put system screen_off_timeout 300000; }
 dark_theme() { cmd uimode night yes; }
+
+# Auto-rotate off and the landscape lock on 0 (tk-ddd6df): a console whose settings
+# database predates this ROM takes it here, recorded once like the other steps, so a
+# user who re-enables auto-rotate is never flipped back at the next boot.
+locked_landscape() {
+    settings put system accelerometer_rotation 0 &&
+        settings put system user_rotation 0
+}
 no_lockscreen() { locksettings set-disabled true; }
 
 # customize.sh "SURGICAL DEBLOAT", without the com.odin packages, which are not
@@ -49,6 +57,7 @@ case ${1:-} in
 user)
     once screen_off_timeout screen_off_timeout
     once dark_theme dark_theme
+    once locked_landscape locked_landscape
     once no_lockscreen no_lockscreen
     once debloat debloat
     ;;

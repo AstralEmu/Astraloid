@@ -35,6 +35,9 @@ $(call inherit-product, vendor/extra/performance/product.mk)
 # First-boot defaults of the old module.
 $(call inherit-product, vendor/extra/module-parity/product.mk)
 
+# The SettingsProvider rotation defaults RRO (tk-ddd6df).
+$(call inherit-product, vendor/extra/settings-rro/product.mk)
+
 PRODUCT_PRODUCT_PROPERTIES += \
     ro.astraloid.version=$(ASTRALOID_VERSION) \
     ro.astraloid.release=$(ASTRALOID_RELEASE_VERSION) \

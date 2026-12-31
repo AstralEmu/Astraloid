@@ -44,6 +44,47 @@ has "$bp" 'vendor: true' 'Android.bp'
 lacks "$bp" 'system_ext_specific' 'Android.bp'
 lacks "$bp" 'certificate:' 'Android.bp'
 
+
+# The display rotation defaults ride their own static RRO: accelerometer_rotation and
+# user_rotation are Settings.System keys (SettingsProvider), not framework resources,
+# and the settings database of an updated console is never recreated, so the same two
+# values are also applied exactly once by the parity step locked_landscape
+# (overlay/module-parity, tests/module-parity/test.sh).
+d2=$root/overlay/settings-rro
+[ -d "$d2" ] || die "overlay/settings-rro is missing"
+mk2=$d2/product.mk
+has "$mk2" 'PRODUCT_PACKAGES += AstraloidSettingsProviderOverlay' 'settings product fragment'
+# shellcheck disable=SC2016
+has "$root/overlay/product.mk" "\$(call inherit-product, vendor/extra/settings-rro/product.mk)" 'settings-rro wiring'
+bp2=$d2/Android.bp
+has "$bp2" 'runtime_resource_overlay {' 'settings-rro Android.bp'
+has "$bp2" 'name: "AstraloidSettingsProviderOverlay"' 'settings-rro Android.bp'
+has "$bp2" 'vendor: true' 'settings-rro Android.bp'
+lacks "$bp2" 'certificate:' 'settings-rro Android.bp'
+[ "$(find "$d2/res" -type f | wc -l)" -eq 1 ] || die "unexpected resource files in settings-rro"
+python3 - "$d2" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+d = sys.argv[1]
+A = '{http://schemas.android.com/apk/res/android}'
+manifest = ET.parse(d + '/AndroidManifest.xml').getroot()
+assert manifest.get('package') == 'org.astraloid.overlay.settings', manifest.get('package')
+overlays = manifest.findall('overlay')
+assert len(overlays) == 1, len(overlays)
+overlay = overlays[0]
+assert overlay.get(A + 'targetPackage') == 'com.android.providers.settings', overlay.get(A + 'targetPackage')
+assert overlay.get(A + 'isStatic') == 'true', 'settings-rro overlay is not static'
+assert int(overlay.get(A + 'priority')) > 300, int(overlay.get(A + 'priority'))
+res = ET.parse(d + '/res/values/defaults.xml').getroot()
+got = {}
+for element in res:
+    got[(element.tag, element.get('name'))] = (element.text or '').strip()
+assert got == {
+    ('bool', 'def_accelerometer_rotation'): 'false',
+    ('integer', 'def_user_rotation'): '0',
+}, got
+PY
+
 # The overlay forces no country, no locale and no user preference.
 if grep -REn -I \
     -e 'ro\.boot\.wificountrycode' \
@@ -52,12 +93,13 @@ if grep -REn -I \
     -e 'settings put' \
     -e '/data/adb' \
     -e '/home/' \
-    -e '/tmp/' "$d" >/dev/null; then
+    -e '/tmp/' "$d" "$d2" >/dev/null; then
     die "overlay/defaults-rro forces a country, locale or user preference"
 fi
 
 # One resource file only: no leftover stock-only keys.
 [ "$(find "$d/res" -type f | wc -l)" -eq 1 ] || die "unexpected resource files"
+
 
 # XML: overlay contract, exact resource set, component matches ThorDream.
 python3 - "$root" "$d" <<'PY'
@@ -111,6 +153,10 @@ PY
 for want in \
     'defaults-rro' \
     'AstraloidDefaultsOverlay' \
+    'settings-rro' \
+    'AstraloidSettingsProviderOverlay' \
+    'def_accelerometer_rotation' \
+    'locked_landscape' \
     'theming_defaults' \
     'lineage-linux' \
     'defaults-settings' \

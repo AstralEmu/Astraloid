@@ -45,7 +45,8 @@ rm "$work/db"/*
 : > "$STUB_LOG"
 run user
 for want in 'settings put system screen_off_timeout 300000' 'cmd uimode night yes' \
-    'locksettings set-disabled true' 'pm disable-user --user 0 com.android.deskclock'; do
+    'locksettings set-disabled true' 'pm disable-user --user 0 com.android.deskclock' \
+    'settings put system accelerometer_rotation 0' 'settings put system user_rotation 0'; do
     grep -Fq -- "$want" "$STUB_LOG" || die "missing command: $want"
 done
 grep -Fq -- 'pm disable-user --user 0 org.lineageos.twelve' "$STUB_LOG" || die "the LineageOS music player is not disabled"
