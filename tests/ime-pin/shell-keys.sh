@@ -55,9 +55,12 @@ has "$bar" 'repeatCount' 'the repeated events increment the repeat count'
 has "$bar" 'postDelayed' 'the auto repeat is scheduled while a key is held'
 has "$bar" 'removeCallbacks' 'the auto repeat stops on release'
 
-# The Termius layout (tk-fb2294, owner order 2026-12-30): one bar row always visible above the
-# letter keys, and a keypad panel that takes the letters' place when toggled, in the same area
-# at the same height, every key of the bar still reachable, sticky modifiers still armed.
+# The final bar layout (tk-fb2294, owner orders 2026-12-31): one row only. The bar button is
+# the first cell; tapping it replaces the rest of the row with the choice of categories, the
+# way the ?123 key switches the keyboard; tapping a choice brings the keys of its category
+# back, the current one just returns. The letters are never covered: the keypad panel, the
+# keyboard area wrapper and the forwarder neutralisation are gone, and a category switch
+# touches nothing of the sticky state, so the armed modifiers survive it.
 python3 - "$bar" <<'PY'
 import re, sys
 text = open(sys.argv[1]).read()
@@ -68,11 +71,10 @@ def hunk(name, context=False):
     j = text.find('diff --git', i)
     if j == -1:
         j = len(text)
-    return '\n'.join(line[1:] for line in text[i:j].splitlines()
+    return chr(10).join(line[1:] for line in text[i:j].splitlines()
         if (line.startswith('+') or (context and line.startswith(' '))) and line.strip())
 
 java = hunk('+++ b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java')
-inputview = hunk('+++ b/java/src/com/android/inputmethod/latin/InputView.java')
 layout = hunk('+++ b/java/res/layout/shell_key_bar.xml')
 frame = hunk('+++ b/java/res/layout/main_keyboard_frame.xml', True)
 
@@ -81,65 +83,73 @@ def one_d(name):
     assert m, name + ' is missing from the bar class'
     return re.findall(r'R\.string\.shell_bar_label_(\w+)', m.group(1))
 
-def page(name):
-    m = re.search(re.escape(name) + r'\s*=\s*new Spec\[\]\[\]\s*\{(.*?)\n    \};', java, re.S)
-    assert m, name + ' is missing from the bar class'
-    return re.findall(r'R\.string\.shell_bar_label_(\w+)', m.group(1))
-
-# Row 1: the keypad toggle first, then the ten keys the owner ordered, nothing else.
-bar = one_d('static final Spec[] BAR_SPECS')
-assert bar == ['keypad', 'esc', 'tab', 'ctrl', 'alt', 'left', 'down', 'up', 'right', 'home', 'end'], \
-    'the bar row holds ' + str(bar)
-# The groups of the keypad panel: every key that is not in row 1 lives there, none behind.
-edit = page('PAGE_EDIT')
+bar = one_d('static final Spec[] CAT_BASE')
+assert bar == ['esc', 'tab', 'ctrl', 'alt', 'left', 'down', 'up', 'right', 'home', 'end'], \
+    'the Base row holds ' + str(bar)
+edit = one_d('static final Spec[] CAT_EDIT')
 want_edit = ['altgr', 'shift', 'super', 'fn', 'shift_tab', 'bksp', 'del', 'ins', 'enter',
     'pageup', 'pagedown', 'copy', 'paste', 'sel', 'ctrl_left', 'ctrl_up', 'ctrl_down',
     'ctrl_right', 'shift_pageup', 'shift_pagedown']
-assert sorted(edit) == sorted(want_edit), 'the Edit panel holds ' + str(edit)
-fkeys = page('PAGE_FKEYS')
-assert sorted(fkeys) == sorted('f%d' % n for n in range(1, 13)), 'the F-Keys panel holds ' + str(fkeys)
-syms = page('PAGE_SYMBOLS')
-assert len(syms) == 30 and len(set(syms)) == 30, 'the Sym panel holds ' + str(syms)
-cmd = page('PAGE_COMMANDS')
-assert len(cmd) == 17 and len(set(cmd)) == 17, 'the Cmd panel holds ' + str(cmd)
-# No key lost and none left out of its group.
+assert sorted(edit) == sorted(want_edit), 'the Edit row holds ' + str(edit)
+fkeys = one_d('static final Spec[] CAT_FKEYS')
+assert sorted(fkeys) == sorted('f%d' % n for n in range(1, 13)), 'the F-Keys row holds ' + str(fkeys)
+syms = one_d('static final Spec[] CAT_SYMBOLS')
+assert len(syms) == 30 and len(set(syms)) == 30, 'the Sym row holds ' + str(syms)
+cmd = one_d('static final Spec[] CAT_COMMANDS')
+assert len(cmd) == 17 and len(set(cmd)) == 17, 'the Cmd row holds ' + str(cmd)
+assert java.count('static final Spec[] CAT_') == 5, 'unexpected category rows'
+picks = one_d('static final Spec[] PICKER_SPECS')
+assert picks == ['base', 'page_edit', 'page_fkeys', 'page_sym', 'page_cmd'], \
+    'the choice row holds ' + str(picks)
+assert 'static final Spec[][][]' not in java, 'the keypad pages of two rows are gone'
+# No key lost and none left out of its row; the choice names and the bar button included.
 every = set(bar) | set(edit) | set(fkeys) | set(syms) | set(cmd) \
-    | {'keypad', 'page_edit', 'page_fkeys', 'page_sym', 'page_cmd'}
+    | {'bar', 'base', 'page_edit', 'page_fkeys', 'page_sym', 'page_cmd'}
 labels = set(re.findall(r'R\.string\.shell_bar_label_(\w+)', java))
 orphan = labels - every
-assert not orphan, 'keys outside the groups: ' + str(sorted(orphan))
+assert not orphan, 'keys outside the rows: ' + str(sorted(orphan))
 # Equal weights in the row, no selector weight left from the old layout.
 assert '0.8f' not in java, 'the bar row does not give every key the same width'
-# The panel covers the letters (they keep VISIBLE, no height is measured): opaque, clickable,
-# weighted rows, one fitted label size, and the strip forwarder neutralised (tk-fb2294).
-assert 'ShellKeyBar.keypadPanelShown()' in inputview, \
-    'the top padding forwarder is not neutralised while the panel shows'
-assert 'keypadPanelShown' in java, 'the bar does not publish the panel state'
+# No keypad panel any more: the letters are never covered.
+for token in ('buildPanel', 'toggleKeypad', 'keypadPanelShown', 'mPanel', 'keypad_area'):
+    assert token not in java, 'the keypad panel remnants: ' + token
+assert '+++ b/java/src/com/android/inputmethod/latin/InputView.java' not in text, \
+    'the forwarder neutralisation patch came back'
+assert 'keypadPanelShown' not in text, 'the panel state is still published'
+assert 'keypad_area' not in frame, 'the keyboard area wrapper is still in the frame'
 assert 'setAutoSizeTextTypeUniformWithConfiguration' not in java, 'the bar keeps autosize'
-for token in ('fitLabels(', 'onSizeChanged', 'measureText', 'COMPLEX_UNIT_SP'):
-    assert token in java, 'one fitted label size misses ' + token
-m = re.search(r'private void buildPanel\(\) \{(.*?)\n    \}', java, re.S)
-assert m, 'buildPanel is missing from the bar class'
-for token in ('setVisibility(View.GONE)', 'TAB_SPECS', 'PAGES', 'setClickable(true)', 'Color.argb(255,'):
-    assert token in m.group(1), 'buildPanel misses ' + token
-assert 'R.dimen.shell_bar_row_height' not in m.group(1), \
-    'the panel keeps a fixed row height instead of weights'
-assert 'new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, ' in m.group(1), \
-    'the selector and the rows of the panel carry no weights'
-m = re.search(r'private void toggleKeypad\(\) \{(.*?)\n    \}', java, re.S)
-assert m, 'toggleKeypad is missing from the bar class'
-for token in ('View.GONE', 'View.VISIBLE'):
-    assert token in m.group(1), 'toggleKeypad misses ' + token
-for token in ('getHeight()', 'params.height', 'letters.setVisibility'):
-    assert token not in m.group(1), 'toggleKeypad still does ' + token
-# The keys of the keyboard live in the wrapper the toggle swaps.
-w = frame.find('@+id/shell_keypad_area')
-k = frame.find('@+id/keyboard_view')
-e = frame.find('</FrameLayout>', w)
-assert 0 <= w < k < e, 'the keyboard view is not inside the @+id/shell_keypad_area wrapper'
-# One row only in the bar layout: the panel is built by the code, not by the layout.
+# One row only in the bar layout: the choice is the same row with other content, not a row more.
 assert layout.count('android:layout_height="@dimen/shell_bar_row_height"') == 1, \
     'the bar layout is not a single row'
+# The switch: the bar button rebuilds the same row in place, and a switch touches nothing of
+# the sticky state, so the armed modifiers survive it.
+for token in ('static final Spec[][] CATEGORIES', 'static final Spec[] PICKER_SPECS'):
+    assert token in java, 'the categories are not a table the code walks: ' + token
+m = re.search(r'private void buildRow\(\) \{(.*?)\n    \}', java, re.S)
+assert m, 'buildRow is missing from the bar class'
+for token in ('removeAllViews', 'mPicking ?', 'CATEGORIES[mCategory]', 'Spec.picker(',
+        'refreshStickyVisuals()', 'fitLabels(getWidth())', 'cellParams(gap, 1f)'):
+    assert token in m.group(1), 'buildRow misses ' + token
+assert 'consumeOneShots()' not in m.group(1), 'the switch must not consume the sticky state'
+m = re.search(r'private void togglePicker\(\) \{(.*?)\n    \}', java, re.S)
+assert m, 'togglePicker is missing from the bar class'
+assert 'consumeOneShots()' not in m.group(1), 'the bar button must not consume the sticky state'
+m = re.search(r'private void pickCategory\(final int category\) \{(.*?)\n    \}', java, re.S)
+assert m, 'pickCategory is missing from the bar class'
+for token in ('mCategory = category', 'mPicking = false', 'buildRow()'):
+    assert token in m.group(1), 'pickCategory misses ' + token
+assert 'consumeOneShots()' not in m.group(1), 'picking must not consume the sticky state'
+for kind in ('KIND_PICKER', 'KIND_CATEGORY'):
+    m = re.search(r'case Spec\.' + kind + r': \{(.*?)\n                \}', java, re.S)
+    assert m, 'the ' + kind + ' case is missing from activate()'
+    assert 'consumeOneShots()' not in m.group(1), kind + ' consumes the sticky state'
+# One fitted label size over every row the bar can show, so a switch reflows nothing.
+for token in ('fitLabels(', 'onSizeChanged', 'measureText', 'COMPLEX_UNIT_SP'):
+    assert token in java, 'one fitted label size misses ' + token
+m = re.search(r'private void fitLabels\(final int width\) \{(.*?)\n    \}', java, re.S)
+assert m, 'fitLabels is missing from the bar class'
+for token in ('CATEGORIES', 'barRow(', 'collectLabels(this, keys)', 'PICKER_SPECS'):
+    assert token in m.group(1), 'fitLabels misses ' + token
 PY
 
 # Theme: attributes, never literals; no scrolling row; labels shrink to their cell.
@@ -231,7 +241,8 @@ expect = {
     'shell_bar_label_shift': 'Shift', 'shell_bar_label_super': 'Super',
     'shell_bar_label_fn': 'Fn', 'shell_bar_label_copy': 'Copy',
     'shell_bar_label_paste': 'Paste', 'shell_bar_label_sel': 'Sel',
-    'shell_bar_label_keypad': 'Keypad',
+    'shell_bar_label_base': 'Base',
+    'shell_bar_label_bar': 'Bar',
     'shell_bar_label_ctrl_c': 'Ctrl+C', 'shell_bar_label_ctrl_d': 'Ctrl+D',
     'shell_bar_label_ctrl_z': 'Ctrl+Z', 'shell_bar_label_ctrl_l': 'Ctrl+L',
     'shell_bar_label_ctrl_a': 'Ctrl+A', 'shell_bar_label_ctrl_e': 'Ctrl+E',
@@ -260,7 +271,7 @@ declared = {'string': names_all,
         | set(re.findall(r'@\+id/(\w+)', '\n'.join(xmls)))}
 unbacked = [kind + "." + n for kind, n in refs if n not in declared[kind]]
 assert not unbacked, "resources the code reads but the values lack: %s" % sorted(unbacked)
-assert 'shell_bar_desc_keypad' in names_all, 'the keypad description is missing'
+assert 'shell_bar_desc_bar' in names_all and 'shell_bar_desc_base' in names_all, 'the bar and base descriptions are missing'
 assert len([n for n in names_all if n.startswith('shell_bar_desc_')]) >= 40, 'descriptions are missing'
 PY
 
