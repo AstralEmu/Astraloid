@@ -108,8 +108,12 @@ every = set(bar) | set(edit) | set(fkeys) | set(syms) | set(cmd) \
 labels = set(re.findall(r'R\.string\.shell_bar_label_(\w+)', java))
 orphan = labels - every
 assert not orphan, 'keys outside the rows: ' + str(sorted(orphan))
-# Equal weights in the row, no selector weight left from the old layout.
+# Equal weights are gone: the keys take the width their label needs and the row
+# scrolls; only the scroller keeps a weight, it fills the row after the fixed bar
+# button (owner order 2027-01-01).
 assert '0.8f' not in java, 'the bar row does not give every key the same width'
+assert 'cellParams(gap, 1f)' not in java, 'the shrink-to-fit equal cells stay'
+assert 'mScroller.addView(mPickerKey' not in java, 'the bar button must be outside the scroll'
 # No keypad panel any more: the letters are never covered.
 for token in ('buildPanel', 'toggleKeypad', 'keypadPanelShown', 'mPanel', 'keypad_area'):
     assert token not in java, 'the keypad panel remnants: ' + token
@@ -128,7 +132,8 @@ for token in ('static final Spec[][] CATEGORIES', 'static final Spec[] PICKER_SP
 m = re.search(r'private void buildRow\(\) \{(.*?)\n    \}', java, re.S)
 assert m, 'buildRow is missing from the bar class'
 for token in ('removeAllViews', 'mPicking ?', 'CATEGORIES[mCategory]', 'Spec.picker(',
-        'refreshStickyVisuals()', 'fitLabels(getWidth())', 'cellParams(gap, 1f)'):
+        'refreshStickyVisuals()', 'mKeysRow.removeAllViews()', 'row.addView(mPickerKey',
+        'new HorizontalScrollView(', 'scrollTo(0, 0)'):
     assert token in m.group(1), 'buildRow misses ' + token
 assert 'consumeOneShots()' not in m.group(1), 'the switch must not consume the sticky state'
 m = re.search(r'private void togglePicker\(\) \{(.*?)\n    \}', java, re.S)
@@ -143,22 +148,42 @@ for kind in ('KIND_PICKER', 'KIND_CATEGORY'):
     m = re.search(r'case Spec\.' + kind + r': \{(.*?)\n                \}', java, re.S)
     assert m, 'the ' + kind + ' case is missing from activate()'
     assert 'consumeOneShots()' not in m.group(1), kind + ' consumes the sticky state'
-# One fitted label size over every row the bar can show, so a switch reflows nothing.
-for token in ('fitLabels(', 'onSizeChanged', 'measureText', 'COMPLEX_UNIT_SP'):
-    assert token in java, 'one fitted label size misses ' + token
-m = re.search(r'private void fitLabels\(final int width\) \{(.*?)\n    \}', java, re.S)
-assert m, 'fitLabels is missing from the bar class'
-for token in ('CATEGORIES', 'barRow(', 'collectLabels(this, keys)', 'PICKER_SPECS'):
-    assert token in m.group(1), 'fitLabels misses ' + token
+# The 48 dp cells, the one fixed label size and the swipe contract (owner order
+# 2027-01-01): keys at least 48 dp wide and high, one readable size for every label,
+# and a repeating key schedules its first fire on the touch down, so a swipe that
+# takes the touch fires nothing while a tap and a hold still do.
+for token in ('LABEL_SIZE_SP', 'COMPLEX_UNIT_SP', 'setMinimumWidth(',
+        'R.dimen.shell_bar_key_min'):
+    assert token in java, 'the 48 dp keys miss ' + token
+for token in ('fitLabels(', 'labelsFit(', 'collectLabels(', 'barRow(', 'onSizeChanged',
+        'LABEL_SIZE_STEP_SP', 'LABEL_SIZE_FLOOR_SP'):
+    assert token not in java, 'the shrink-to-fit sizing stays: ' + token
+m = re.search(r'private KeyView\(final Context context, final Spec spec, '
+        r'final boolean stateful\) \{(.*?)\n        \}', java, re.S)
+assert m, 'the KeyView constructor is missing from the bar class'
+for token in ('setTextSize(TypedValue.COMPLEX_UNIT_SP, LABEL_SIZE_SP)', 'setMinimumWidth('):
+    assert token in m.group(1), 'the KeyView 48 dp cell misses ' + token
+m = re.search(r'case MotionEvent\.ACTION_DOWN:\n(.*?)\n                    return true;',
+        java, re.S)
+assert m, 'the touch DOWN case is missing from the bar class'
+assert 'sendCode(' not in m.group(1), 'a swipe that starts on a key must not fire it'
+assert 'mFirstFire' in m.group(1), 'the hold-to-repeat keys do not schedule the first fire'
+m = re.search(r'case MotionEvent\.ACTION_CANCEL:\n(.*?)\n                    return true;',
+        java, re.S)
+assert m, 'the touch CANCEL case is missing from the bar class'
+assert 'removeCallbacks(mFirstFire' in m.group(1),     'a scroll that takes the touch must not fire the scheduled key'
 PY
 
-# Theme: attributes, never literals; no scrolling row; labels shrink to their cell.
+# Theme: attributes, never literals. The keys are at least 48 dp and the row scrolls
+# horizontally; the bar button stays fixed first (owner order 2027-01-01).
 has "$bar" 'android.R.style.Theme_DeviceDefault_DayNight' 'the bar follows the light and dark theme'
 has "$bar" 'android.R.attr.colorBackground' 'its background is a theme attribute'
-has "$bar" 'fitLabels(' 'the key labels take one fitted size'
-has "$bar" 'onSizeChanged' 'the label size is refitted to the width'
-has "$bar" 'measureText' 'the label widths are measured'
-! grep -qE 'ScrollView|FadingEdge' "$bar" || die 'the shell key bar scrolls: it must fit the panel'
+has "$bar" 'HorizontalScrollView' 'the keys row scrolls horizontally'
+has "$bar" '<dimen name="shell_bar_row_height">48dp</dimen>' 'the keys are 48 dp high'
+has "$bar" '<dimen name="shell_bar_key_min">48dp</dimen>' 'the keys are at least 48 dp wide'
+has "$bar" 'LABEL_SIZE_SP' 'one readable label size, fixed'
+has "$bar" 'scrollTo(0, 0)' 'a switch scrolls the row back to its start'
+! grep -qE 'FadingEdge' "$bar" || die 'decorative fading edges on the scrolled row'
 ! grep -qE '^\+.*(#[0-9a-fA-F]{6}|0x[0-9a-fA-F]{8}|Color\.(WHITE|BLACK|GRAY))' "$bar" \
     || die 'the shell key bar hardcodes a colour'
 ! grep -qE '^\+.*(displayId|DisplayId) *(==|=) *[0-9]' "$bar" \
