@@ -347,6 +347,18 @@ patch_appdata_neverallows() { # <repository> <tree>
         || die "the app-data neverallow patch no longer applies: update overlay/apps-ast/sepolicy/domain-applist.patch"
 }
 
+# Apply the app-list patch on the module-integrated policy. Unlike
+# patch_appdata_neverallows, nothing is restored first: the module's own
+# neverallow patch shares private/domain.te and private/file_contexts with it,
+# and a restore here would compile those exemptions away. The astraloid_applist
+# domain must stay in the ROM the build produces.
+apply_appdata_list() { # <repository> <tree>
+    local sep=$2/system/sepolicy
+    [ -e "$sep/.git" ] || die "system/sepolicy is missing from $2: the sync did not complete"
+    git -C "$sep" apply "$1/overlay/apps-ast/sepolicy/domain-applist.patch" \
+        || die "the app-list patch no longer applies on the module policy: update overlay/apps-ast/sepolicy/domain-applist.patch"
+}
+
 # Put system/sepolicy back to upstream before a run touches it: the modules patch it too, so a
 # file by file restore of the Astraloid patch would leave theirs half applied.
 reset_sepolicy() { # <tree>

@@ -82,9 +82,12 @@ if [ "$rc" -ne 0 ]; then exit "$rc"; fi
 # the module integration, apply them again on top.
 # The framework and Settings patches come off too: the integration verifies the tree and refuses a
 # change no module patch makes (ROM run 52167380591; Settings since the adaptive-refresh module).
+# The app-data patch comes off too: the L66 platform set owns system/sepolicy (0007 relabels
+# /dev/dri in private/file_contexts and contexts/file_contexts_test_data), so the restore refuses
+# the patch's residue (laptop build build-l66-g.log: build-l66-g/g2/i, tk-7251da).
 opts=("${args[@]:1:inner - 2}")
 "$base" run "${opts[@]}" "$image" \
-    bash -c 'source /astraloid/scripts/lib.sh && restore_launcher /tree && restore_framework /astraloid /tree && restore_settings /tree'
+    bash -c 'source /astraloid/scripts/lib.sh && restore_launcher /tree && restore_framework /astraloid /tree && restore_settings /tree && restore_appdata_neverallows /tree'
 # The apps module resolves the {abi} of its upstream assets, and the build
 # itself is the caller that answers: breakfast here runs on the prepared tree
 # (whose inherits tolerate the module files the apply has not written yet) and
@@ -105,5 +108,8 @@ esac
 "$base" run "${opts[@]}" "${env_args[@]}" "${abi_args[@]}" -v "$stack:/stack:ro" "$image" \
     python3 /stack/tools/use_linux_android.py --tree /tree --stack /stack \
     --engine host --no-sync --modules "$modules"
+# The app-data patch goes back on without the restore of patch_appdata_neverallows: the
+# module's own sepolicy patch shares its files, and that restore would compile the module
+# exemptions away after the integration has set them.
 exec "$base" run "${opts[@]}" "$image" \
-    bash -c 'source /astraloid/scripts/lib.sh && patch_framework /astraloid /tree && apply_settings_patches /astraloid /tree && apply_launcher_patches /astraloid /tree'
+    bash -c 'source /astraloid/scripts/lib.sh && patch_framework /astraloid /tree && apply_settings_patches /astraloid /tree && apply_launcher_patches /astraloid /tree && apply_appdata_list /astraloid /tree'

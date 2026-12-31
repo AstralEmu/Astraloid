@@ -115,6 +115,8 @@ env LINUX_ANDROID_MODULES=linux LINUX_ANDROID_STACK="$tmp/stack" "$wrapper" "${p
 # Four runs: the prepare run, the undo of the Astraloid launcher patches, the module integration
 # (restore refuses a project with changes it does not own: ROM run 51012983864), then the
 # Astraloid launcher patches on top of the module ones.
+# tk-7251da (L66): the platform set owns system/sepolicy now, so this repository's
+# app-data patch must sit the integration out and come back for the compile.
 check "injected runs" "$(runs)" 4
 write_argv "$tmp/want3" "${prepare_argv[@]}"
 same "$tmp/want3" "$(argfile "$args" 1)"
@@ -136,9 +138,9 @@ expected_script() { # <script> <prepare argv...> -> stdout
     printf '%s\n' "${src[@]:1:$(( len - 5 ))}"
     printf '%s\n' "${src[$(( len - 4 ))]}" bash -c "$script"
 }
-expected_script 'source /astraloid/scripts/lib.sh && restore_launcher /tree && restore_framework /astraloid /tree && restore_settings /tree' "${prepare_argv[@]}" > "$tmp/expected-undo"
+expected_script 'source /astraloid/scripts/lib.sh && restore_launcher /tree && restore_framework /astraloid /tree && restore_settings /tree && restore_appdata_neverallows /tree' "${prepare_argv[@]}" > "$tmp/expected-undo"
 same "$tmp/expected-undo" "$(argfile "$args" 2)"
-expected_script 'source /astraloid/scripts/lib.sh && patch_framework /astraloid /tree && apply_settings_patches /astraloid /tree && apply_launcher_patches /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-apply"
+expected_script 'source /astraloid/scripts/lib.sh && patch_framework /astraloid /tree && apply_settings_patches /astraloid /tree && apply_launcher_patches /astraloid /tree && apply_appdata_list /astraloid /tree' "${prepare_argv[@]}" > "$tmp/expected-apply"
 same "$tmp/expected-apply" "$(argfile "$args" 4)"
 
 # The apps declaration and the module options ride the integration run: the
