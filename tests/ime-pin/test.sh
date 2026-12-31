@@ -77,9 +77,35 @@ printf 'local\n' > "$lt/other.txt"
 restore_latinime "$tmp/repo" "$tmp/tree"
 [ "$(cat "$lt/a.txt")" = one ] || die 'restore_latinime kept the patch'
 [ ! -e "$lt/new.txt" ] || die 'restore_latinime kept a created file'
-[ -f "$lt/other.txt" ] || die 'restore_latinime discarded a file no patch writes'
+[ -z "$(git -C "$lt" status --porcelain)" ] \
+    || die 'restore_latinime left the patched project dirty'
 printf -- '--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-other\n+two\n' > "$tmp/repo/overlay/branding/latinime/p1.patch"
 if (patch_latinime "$tmp/repo" "$tmp/tree") 2>/dev/null; then die 'a stale LatinIME patch was accepted'; fi
+
+# A build that ran an older patch revision leaves it in the persistent tree; restore undoes it:
+# an edit the current patch set no longer names must not survive, nor a file that revision
+# created (ROM build 2026-12-31: a leftover InputView.java edit still called the removed
+# ShellKeyBar.keypadPanelShown(), "cannot find symbol").
+ro=$tmp/oldrepo/overlay/branding/latinime
+ol=$tmp/oldtree/packages/inputmethods/LatinIME
+mkdir -p "$ro" "$ol"
+printf 'one\n' > "$ol/a.txt"
+printf 'view\n' > "$ol/InputView.txt"
+git -C "$ol" init -q
+git -C "$ol" add .
+git -C "$ol" -c user.name=t -c user.email=t@localhost commit -qm upstream
+printf -- '--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n' > "$ro/p1.patch"
+printf -- '--- a/InputView.txt\n+++ b/InputView.txt\n@@ -1 +1 @@\n-view\n+stale\n' > "$ro/p2.patch"
+printf -- '--- /dev/null\n+++ b/old-new.txt\n@@ -0,0 +1 @@\n+old\n' > "$ro/p3.patch"
+patch_latinime "$tmp/oldrepo" "$tmp/oldtree"
+rm "$ro/p2.patch" "$ro/p3.patch"
+restore_latinime "$tmp/oldrepo" "$tmp/oldtree"
+[ "$(cat "$ol/InputView.txt")" = view ] || die 'restore_latinime kept a stale edit of a dropped patch'
+[ ! -e "$ol/old-new.txt" ] || die 'restore_latinime kept a file a dropped patch created'
+[ -z "$(git -C "$ol" status --porcelain)" ] || die 'restore_latinime left an older patch behind'
+patch_latinime "$tmp/oldrepo" "$tmp/oldtree"
+[ "$(cat "$ol/a.txt")" = two ] || die 'the reduced LatinIME patch was not applied'
+[ "$(cat "$ol/InputView.txt")" = view ] || die 'the reduced patch set brought the stale edit back'
 has "$root/scripts/in-container.sh" 'restore_latinime /astraloid /tree' 'sync restores the LatinIME patches'
 has "$root/scripts/in-container.sh" 'patch_latinime /astraloid /tree' 'build patches LatinIME'
 

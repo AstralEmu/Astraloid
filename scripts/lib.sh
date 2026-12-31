@@ -218,7 +218,7 @@ remove_diagnostics() { # <repository> <tree>
 # The build names its package after the project. vendor/lineage hardcodes its own name in the
 # bacon target, so it is patched: same rules as the framework patches.
 restore_package_name() { # <repository> <tree>
-    restore_patched_files "$2/vendor/lineage" "$1"/overlay/branding/package-name/*.patch
+    restore_patched_files "$2/vendor/lineage"
 }
 
 patch_package_name() { # <repository> <tree>
@@ -235,35 +235,32 @@ patch_targets() { # <patch>
 }
 
 # Undo the framework patches, for the same reason as restore_recovery: repo sync refuses to
-# update a project with local changes. Only the files the patches write are restored, so a local
-# change anywhere else in frameworks/base is kept; a file a patch creates is removed.
+# update a project with local changes. The whole project goes back to upstream, including
+# leftovers of an older patch revision the current one no longer names.
 restore_framework() { # <repository> <tree>
-    restore_patched_files "$2/frameworks/base" "$1"/overlay/branding/framework/*.patch
+    restore_patched_files "$2/frameworks/base"
 }
 
-# Restore the files the given patches write in a project, and remove the ones they create.
-restore_patched_files() { # <project directory> <patch>...
-    local base=$1 patch path
-    shift
+# Restore every local change of a patched project, not only the files its current patches
+# write: the tree is persistent, so a build that ran an older revision of the patch set left
+# edits in files the current set no longer names (ROM run 49026611165 failed se_freeze_test
+# on a leftover public/attributes; the ROM build of 2026-12-31 compiled a stale InputView.java
+# edit that still called the removed ShellKeyBar.keypadPanelShown() and failed with "cannot
+# find symbol"). Files an older revision created and dropped since leave too, and the project
+# ends pristine: the build pipeline is the only writer of these projects. Ignored files stay.
+restore_patched_files() { # <project directory>
+    local base=$1
     [ -e "$base/.git" ] || return 0
-    for patch in "$@"; do
-        [ -e "$patch" ] || continue
-        while IFS= read -r path; do
-            [ -n "$path" ] || continue
-            if git -C "$base" ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
-                git -C "$base" checkout -q -- "$path" \
-                    || die "cannot restore frameworks/base/$path"
-            else
-                rm -f "$base/$path" || die "cannot remove frameworks/base/$path"
-            fi
-        done < <(patch_targets "$patch")
-    done
+    git -C "$base" checkout -q HEAD -- . \
+        || die "cannot restore $base to its upstream state"
+    git -C "$base" clean -q -f -d \
+        || die "cannot remove the files added to $base"
 }
 
 # The keyboard's pin button: LatinIME has no hook for a button, so its sources are patched, like the
 # framework's. Same rules as the framework patches: sorted order, undone before a sync, loud when stale.
 restore_latinime() { # <repository> <tree>
-    restore_patched_files "$2/packages/inputmethods/LatinIME" "$1"/overlay/branding/latinime/*.patch
+    restore_patched_files "$2/packages/inputmethods/LatinIME"
 }
 
 patch_latinime() { # <repository> <tree>
@@ -390,9 +387,10 @@ patch_vold() { # <repository> <tree>
 }
 
 # Undo the Updater patch, for the same reason as restore_recovery: repo sync refuses to
-# update a project with local changes. Only the files the patch writes are restored.
+# update a project with local changes. The whole project goes back to upstream, including
+# leftovers of an older patch revision the current one no longer names.
 restore_updater() { # <repository> <tree>
-    restore_patched_files "$2/packages/apps/Updater" "$1"/overlay/updater/*.patch
+    restore_patched_files "$2/packages/apps/Updater"
 }
 
 # The Updater shows the release text of the feed and the Astraloid version instead of the
