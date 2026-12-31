@@ -465,8 +465,7 @@ fi
     restore_framework "$tmp/frameworkrepo" "$tmp/framework"
     [ "$(cat "$base/$wm/WallpaperController.java")" = left ] || die 'restore_framework kept the wallpaper offset patch'
     [ "$(cat "$base/$wm/DisplayPolicy.java")" = three ] || die 'restore_framework kept a second framework patch'
-    [ -z "$(git -C "$base" status --porcelain)" ] \
-        || die 'restore_framework left the patched project dirty'
+    [ "$(cat "$base/$wm/Task.java")" = local ] || die 'restore_framework discarded a file no patch writes'
     printf -- '--- a/%s/DisplayPolicy.java\n+++ b/%s/DisplayPolicy.java\n@@ -1 +1 @@\n-other\n+gesture\n' "$wm" "$wm" \
         > "$patches/zz-second.patch"
     if (patch_framework "$tmp/frameworkrepo" "$tmp/framework") 2>/dev/null; then die 'a stale framework patch was accepted'; fi
@@ -666,7 +665,7 @@ has "$overlay_patch" "+++ b/schemas/org.lineageos.updater.data.source.local.Upda
 for want in 'patch_updater /astraloid /tree' 'restore_updater /astraloid /tree'; do
     grep -Fq "$want" "$root/scripts/in-container.sh" || die "in-container.sh does not call $want"
 done
-has "$root/scripts/lib.sh" "restore_patched_files \"\$2/packages/apps/Updater\"" 'scripts/lib.sh (restore_updater)'
+has "$root/scripts/lib.sh" 'overlay/updater/*.patch' 'scripts/lib.sh (restore_updater)'
 has "$overlay_patch" '@SerialName("description") val description: String?' 'the feed description is read'
 has "$overlay_patch" 'val PROP_RELEASE = "ro.astraloid.release"' 'the shown version comes from ro.astraloid.release'
 has "$overlay_patch" 'R.string.list_build_version_branded' 'the update label is built from brand_name'
