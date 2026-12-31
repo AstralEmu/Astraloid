@@ -466,6 +466,19 @@ fi
     [ "$(cat "$base/$wm/WallpaperController.java")" = left ] || die 'restore_framework kept the wallpaper offset patch'
     [ "$(cat "$base/$wm/DisplayPolicy.java")" = three ] || die 'restore_framework kept a second framework patch'
     [ "$(cat "$base/$wm/Task.java")" = local ] || die 'restore_framework discarded a file no patch writes'
+    # The receipt of the apply records an older revision: its dropped leftover is undone,
+    # the edit of another patch source (the module) is kept, also once the receipt exists.
+    printf 'old\n' > "$base/$wm/OldView.java"
+    git -C "$base" add "$wm/OldView.java"
+    git -C "$base" -c user.name=t -c user.email=t@localhost commit -qm upstream-old
+    printf -- '--- a/%s/OldView.java\n+++ b/%s/OldView.java\n@@ -1 +1 @@\n-old\n+stale\n' "$wm" "$wm" \
+        > "$patches/aa-old.patch"
+    patch_framework "$tmp/frameworkrepo" "$tmp/framework"
+    rm "$patches/aa-old.patch"
+    printf 'module\n' > "$base/$wm/Task.java"
+    restore_framework "$tmp/frameworkrepo" "$tmp/framework"
+    [ "$(cat "$base/$wm/OldView.java")" = old ] || die 'restore_framework kept a leftover of a dropped patch'
+    [ "$(cat "$base/$wm/Task.java")" = module ] || die 'restore_framework dropped another patch source'
     printf -- '--- a/%s/DisplayPolicy.java\n+++ b/%s/DisplayPolicy.java\n@@ -1 +1 @@\n-other\n+gesture\n' "$wm" "$wm" \
         > "$patches/zz-second.patch"
     if (patch_framework "$tmp/frameworkrepo" "$tmp/framework") 2>/dev/null; then die 'a stale framework patch was accepted'; fi

@@ -218,7 +218,7 @@ remove_diagnostics() { # <repository> <tree>
 # The build names its package after the project. vendor/lineage hardcodes its own name in the
 # bacon target, so it is patched: same rules as the framework patches.
 restore_package_name() { # <repository> <tree>
-    restore_patched_files "$2/vendor/lineage" "$1"/overlay/branding/package-name/*.patch
+    restore_patched_files "$2" "vendor/lineage" "$1"/overlay/branding/package-name/*.patch
 }
 
 patch_package_name() { # <repository> <tree>
@@ -227,6 +227,7 @@ patch_package_name() { # <repository> <tree>
     restore_package_name "$repository" "$tree"
     git -C "$tree/vendor/lineage" apply "$patch" \
         || die "the package name patch no longer applies: update overlay/branding/package-name/vendor-lineage.patch"
+    record_patch_targets "$tree" "vendor/lineage" "$patch"
 }
 
 # The files a unified diff writes, as paths inside the repository it applies to.
@@ -234,36 +235,73 @@ patch_targets() { # <patch>
     sed -n 's|^+++ b/||p' "$1"
 }
 
-# Undo the framework patches, for the same reason as restore_recovery: repo sync refuses to
-# update a project with local changes. Only the files the patches write are restored, so a local
-# change anywhere else in frameworks/base is kept; a file a patch creates is removed.
-restore_framework() { # <repository> <tree>
-    restore_patched_files "$2/frameworks/base" "$1"/overlay/branding/framework/*.patch
-}
-
-# Restore the files the given patches write in a project, and remove the ones they create.
-restore_patched_files() { # <project directory> <patch>...
-    local base=$1 patch path
-    shift
-    [ -e "$base/.git" ] || return 0
+# Record the target paths of a patch set that just applied, one receipt per project
+# under out/: the receipt remembers what this pipeline wrote across the patch
+# revisions the tree has seen, so a later restore undoes the leftovers of a dropped
+# revision (ROM build 2026-12-31: a stale InputView.java edit still called the
+# removed ShellKeyBar.keypadPanelShown() and the build failed with "cannot find
+# symbol") while keeping the edits of the project's other patch writers - the
+# Linux module integration patches frameworks/base while restore_framework runs
+# (scripts/module-engine.sh). Written after the patches applied: a file the set
+# created that a later revision drops has no current target to name it.
+record_patch_targets() { # <tree> <project> <patch>...
+    local tree=$1 project=$2 receipt patch
+    shift 2
+    receipt=$tree/out/.astraloid-patch-receipts/${project//\//_}
+    mkdir -p "$tree/out/.astraloid-patch-receipts" \
+        || die "cannot create $tree/out/.astraloid-patch-receipts"
+    : > "$receipt" || die "cannot write the patch receipt $receipt"
     for patch in "$@"; do
         [ -e "$patch" ] || continue
-        while IFS= read -r path; do
-            [ -n "$path" ] || continue
-            if git -C "$base" ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
-                git -C "$base" checkout -q -- "$path" \
-                    || die "cannot restore frameworks/base/$path"
-            else
-                rm -f "$base/$path" || die "cannot remove frameworks/base/$path"
-            fi
-        done < <(patch_targets "$patch")
+        patch_targets "$patch" >> "$receipt" \
+            || die "cannot record the targets of $patch in $receipt"
     done
+}
+
+# Undo the framework patches, for the same reason as restore_recovery: repo sync refuses to
+# update a project with local changes. Only the files this pipeline wrote are restored (the
+# current patch targets and the ones the receipt remembers), so the edits of the other patch
+# writers of the project - the Linux module integration - are kept.
+restore_framework() { # <repository> <tree>
+    restore_patched_files "$2" "frameworks/base" "$1"/overlay/branding/framework/*.patch
+}
+
+# Restore the files this pipeline wrote in a project: the targets of the given patch
+# set, plus the ones the receipt under out/ remembers from the older revisions the
+# tree has seen, and only those. The leftovers of a dropped revision are undone (a
+# stale edit reaches the build otherwise), while the edits of the project's other
+# patch writers - the Linux module integration patches frameworks/base while
+# restore_framework runs (module-engine.sh) - are never discarded. A tree older
+# than the receipts stays on the pre-receipt behaviour: current targets only.
+restore_patched_files() { # <tree> <project> <patch>...
+    local tree=$1
+    local project=$2
+    local base=$tree/$project
+    local patch path
+    shift 2
+    [ -e "$base/.git" ] || return 0
+    local receipt=$tree/out/.astraloid-patch-receipts/${project//\//_}
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        if git -C "$base" ls-files --error-unmatch -- "$path" >/dev/null 2>&1; then
+            git -C "$base" checkout -q -- "$path" \
+                || die "cannot restore $project/$path"
+        else
+            rm -f "$base/$path" || die "cannot remove $project/$path"
+        fi
+    done < <(
+        if [ -e "$receipt" ]; then cat -- "$receipt"; fi
+        for patch in "$@"; do
+            [ -e "$patch" ] || continue
+            patch_targets "$patch"
+        done
+    )
 }
 
 # The keyboard's pin button: LatinIME has no hook for a button, so its sources are patched, like the
 # framework's. Same rules as the framework patches: sorted order, undone before a sync, loud when stale.
 restore_latinime() { # <repository> <tree>
-    restore_patched_files "$2/packages/inputmethods/LatinIME" "$1"/overlay/branding/latinime/*.patch
+    restore_patched_files "$2" "packages/inputmethods/LatinIME" "$1"/overlay/branding/latinime/*.patch
 }
 
 patch_latinime() { # <repository> <tree>
@@ -276,6 +314,7 @@ patch_latinime() { # <repository> <tree>
         git -C "$base" apply "$patch" \
             || die "the LatinIME patch $patch no longer applies: regenerate it from the synced tree"
     done
+    record_patch_targets "$tree" "packages/inputmethods/LatinIME" "$@"
 }
 
 # Every patch of overlay/branding/framework is applied in sorted order, like the launcher ones.
@@ -291,6 +330,7 @@ patch_framework() { # <repository> <tree>
         git -C "$base" apply "$patch" \
             || die "the framework patch $patch no longer applies: regenerate it from the synced tree"
     done
+    record_patch_targets "$tree" "frameworks/base" "$@"
 }
 
 # The Obtainium list entries and the emulation pack: fetched into
@@ -392,7 +432,7 @@ patch_vold() { # <repository> <tree>
 # Undo the Updater patch, for the same reason as restore_recovery: repo sync refuses to
 # update a project with local changes. Only the files the patch writes are restored.
 restore_updater() { # <repository> <tree>
-    restore_patched_files "$2/packages/apps/Updater" "$1"/overlay/updater/*.patch
+    restore_patched_files "$2" "packages/apps/Updater" "$1"/overlay/updater/*.patch
 }
 
 # The Updater shows the release text of the feed and the Astraloid version instead of the
@@ -408,6 +448,7 @@ patch_updater() { # <repository> <tree>
         git -C "$base" apply "$patch" \
             || die "the Updater patch $patch no longer applies: regenerate it from the synced tree"
     done
+    record_patch_targets "$tree" "packages/apps/Updater" "$@"
 }
 
 # Print name, path and revision of every <project> of a manifest, as TSV.

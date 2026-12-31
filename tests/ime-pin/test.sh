@@ -80,6 +80,41 @@ restore_latinime "$tmp/repo" "$tmp/tree"
 [ -f "$lt/other.txt" ] || die 'restore_latinime discarded a file no patch writes'
 printf -- '--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-other\n+two\n' > "$tmp/repo/overlay/branding/latinime/p1.patch"
 if (patch_latinime "$tmp/repo" "$tmp/tree") 2>/dev/null; then die 'a stale LatinIME patch was accepted'; fi
+
+# A build that ran an older patch revision leaves its edits behind; the receipt written by the
+# apply records them: the next restore undoes what a dropped revision left and keeps the edits
+# of the project's other patch writers (the Linux module integration: module-engine.sh runs
+# patch_framework, whose restore runs while the module patches stand). ROM build 2026-12-31: a
+# stale InputView.java edit still called the removed ShellKeyBar.keypadPanelShown().
+ro=$tmp/oldrepo/overlay/branding/latinime
+ol=$tmp/oldtree/packages/inputmethods/LatinIME
+mkdir -p "$ro" "$ol"
+printf 'one\n' > "$ol/a.txt"
+printf 'view\n' > "$ol/InputView.txt"
+printf 'plain\n' > "$ol/module.txt"
+git -C "$ol" init -q
+git -C "$ol" add .
+git -C "$ol" -c user.name=t -c user.email=t@localhost commit -qm upstream
+printf -- '--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n' > "$ro/p1.patch"
+printf -- '--- a/InputView.txt\n+++ b/InputView.txt\n@@ -1 +1 @@\n-view\n+stale\n' > "$ro/p2.patch"
+printf -- '--- /dev/null\n+++ b/old-new.txt\n@@ -0,0 +1 @@\n+old\n' > "$ro/p3.patch"
+patch_latinime "$tmp/oldrepo" "$tmp/oldtree"
+receipt=$tmp/oldtree/out/.astraloid-patch-receipts/packages_inputmethods_LatinIME
+for want in a.txt InputView.txt old-new.txt; do
+    grep -qxF "$want" "$receipt" || die "the patch receipt lost '$want'"
+done
+rm "$ro/p2.patch" "$ro/p3.patch"
+printf 'module\n' > "$ol/module.txt"
+printf 'module-new\n' > "$ol/other-writer.txt"
+restore_latinime "$tmp/oldrepo" "$tmp/oldtree"
+[ "$(cat "$ol/InputView.txt")" = view ] || die 'restore_latinime kept a stale edit of a dropped patch'
+[ ! -e "$ol/old-new.txt" ] || die 'restore_latinime kept a file a dropped patch created'
+[ "$(cat "$ol/module.txt")" = module ] || die 'restore_latinime dropped another patch source'
+[ -f "$ol/other-writer.txt" ] || die 'restore_latinime dropped another patch source (created file)'
+patch_latinime "$tmp/oldrepo" "$tmp/oldtree"
+[ "$(cat "$ol/a.txt")" = two ] || die 'the reduced LatinIME patch was not applied'
+[ "$(cat "$ol/module.txt")" = module ] || die 'the patch step lost another patch source edit'
+[ "$(cat "$receipt")" = a.txt ] || die 'the patch receipt kept dropped targets after the apply'
 has "$root/scripts/in-container.sh" 'restore_latinime /astraloid /tree' 'sync restores the LatinIME patches'
 has "$root/scripts/in-container.sh" 'patch_latinime /astraloid /tree' 'build patches LatinIME'
 
