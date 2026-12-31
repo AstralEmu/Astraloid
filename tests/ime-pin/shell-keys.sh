@@ -72,6 +72,7 @@ def hunk(name, context=False):
         if (line.startswith('+') or (context and line.startswith(' '))) and line.strip())
 
 java = hunk('+++ b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java')
+inputview = hunk('+++ b/java/src/com/android/inputmethod/latin/InputView.java')
 layout = hunk('+++ b/java/res/layout/shell_key_bar.xml')
 frame = hunk('+++ b/java/res/layout/main_keyboard_frame.xml', True)
 
@@ -109,16 +110,28 @@ orphan = labels - every
 assert not orphan, 'keys outside the groups: ' + str(sorted(orphan))
 # Equal weights in the row, no selector weight left from the old layout.
 assert '0.8f' not in java, 'the bar row does not give every key the same width'
-# The keypad panel is built once, hidden, from its selector and the group tables, at the row height.
+# The panel covers the letters (they keep VISIBLE, no height is measured): opaque, clickable,
+# weighted rows, one fitted label size, and the strip forwarder neutralised (tk-fb2294).
+assert 'ShellKeyBar.keypadPanelShown()' in inputview, \
+    'the top padding forwarder is not neutralised while the panel shows'
+assert 'keypadPanelShown' in java, 'the bar does not publish the panel state'
+assert 'setAutoSizeTextTypeUniformWithConfiguration' not in java, 'the bar keeps autosize'
+for token in ('fitLabels(', 'onSizeChanged', 'measureText', 'COMPLEX_UNIT_SP'):
+    assert token in java, 'one fitted label size misses ' + token
 m = re.search(r'private void buildPanel\(\) \{(.*?)\n    \}', java, re.S)
 assert m, 'buildPanel is missing from the bar class'
-for token in ('setVisibility(View.GONE)', 'TAB_SPECS', 'PAGES', 'R.dimen.shell_bar_row_height'):
+for token in ('setVisibility(View.GONE)', 'TAB_SPECS', 'PAGES', 'setClickable(true)', 'Color.argb(255,'):
     assert token in m.group(1), 'buildPanel misses ' + token
-# The toggle swaps the panel and the letters, and the panel keeps the area at the same height.
+assert 'R.dimen.shell_bar_row_height' not in m.group(1), \
+    'the panel keeps a fixed row height instead of weights'
+assert 'new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, ' in m.group(1), \
+    'the selector and the rows of the panel carry no weights'
 m = re.search(r'private void toggleKeypad\(\) \{(.*?)\n    \}', java, re.S)
 assert m, 'toggleKeypad is missing from the bar class'
-for token in ('View.GONE', 'View.VISIBLE', 'getHeight()'):
+for token in ('View.GONE', 'View.VISIBLE'):
     assert token in m.group(1), 'toggleKeypad misses ' + token
+for token in ('getHeight()', 'params.height', 'letters.setVisibility'):
+    assert token not in m.group(1), 'toggleKeypad still does ' + token
 # The keys of the keyboard live in the wrapper the toggle swaps.
 w = frame.find('@+id/shell_keypad_area')
 k = frame.find('@+id/keyboard_view')
@@ -132,7 +145,9 @@ PY
 # Theme: attributes, never literals; no scrolling row; labels shrink to their cell.
 has "$bar" 'android.R.style.Theme_DeviceDefault_DayNight' 'the bar follows the light and dark theme'
 has "$bar" 'android.R.attr.colorBackground' 'its background is a theme attribute'
-has "$bar" 'setAutoSizeTextTypeUniformWithConfiguration' 'the key labels shrink to their cell'
+has "$bar" 'fitLabels(' 'the key labels take one fitted size'
+has "$bar" 'onSizeChanged' 'the label size is refitted to the width'
+has "$bar" 'measureText' 'the label widths are measured'
 ! grep -qE 'ScrollView|FadingEdge' "$bar" || die 'the shell key bar scrolls: it must fit the panel'
 ! grep -qE '^\+.*(#[0-9a-fA-F]{6}|0x[0-9a-fA-F]{8}|Color\.(WHITE|BLACK|GRAY))' "$bar" \
     || die 'the shell key bar hardcodes a colour'
