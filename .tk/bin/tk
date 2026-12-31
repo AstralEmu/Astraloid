@@ -843,6 +843,27 @@ def backend_try(ctx, kind):
     return backend_class(kind)(ctx).ensure()
 
 
+def conflict_registry():
+    sys.path.insert(0, tk_home())
+    import conflicts
+    return conflicts
+
+
+def take_answers(rest, usage):
+    """--replaces K, --updates K, --compatible K=why (each repeatable), removed from the arguments."""
+    answers = {}
+    for name in ("replaces", "updates", "compatible"):
+        flag = "--" + name
+        while flag in rest:
+            i = rest.index(flag)
+            if i + 1 >= len(rest) or not rest[i + 1]:
+                die("%s (%s needs a ticket: no ticket created)" % (usage, flag))
+            tid, _, why = rest[i + 1].partition("=")
+            answers[tid.lstrip("#")] = (name, why)
+            del rest[i:i + 2]
+    return answers
+
+
 def cmd_new(ctx, a):
     """A ticket the gantt can launch: estimate and sub-agent brief required (owner 2026-12-20)."""
     USAGE = ('usage: tk new "<title: the owner request, verbatim>" [<body>] '
@@ -862,6 +883,7 @@ def cmd_new(ctx, a):
 
     minutes_raw = take("--minutes")
     prompt = take("--prompt")
+    answers = take_answers(rest, USAGE)
     if any(x.startswith("--") for x in rest):
         die("%s (unknown option: no ticket created)" % USAGE)
     if not rest or len(rest) > 2:
@@ -878,8 +900,22 @@ def cmd_new(ctx, a):
         die("%s (--prompt <sub-agent brief> is required: no ticket created)" % USAGE)
     init(ctx)
     b = backend(ctx)
-    tid = b.new(rest[0], rest[1] if len(rest) > 1 else "")
+    conflicts = conflict_registry()
+    body = rest[1] if len(rest) > 1 else ""
+    try:
+        plan = conflicts.check(ctx.top, rest[0], body,
+                               [(t["id"], t["status"], t["title"]) for t in b.list(True)], answers)
+    except conflicts.Refused as e:
+        die(str(e))
+    tid = b.new(rest[0], body)
     print(tid)
+    conflicts.record(ctx.top, tid, plan)
+    for old, (how, _why) in plan.items():
+        if how != "compatible" and not frozen(b.get(old)):
+            b.note(old, conflicts.banner(ctx.top, old))
+    kept = ["compatible with %s: %s" % (old, why) for old, (how, why) in plan.items() if how == "compatible"]
+    if kept:
+        b.note(tid, "judged by the model, not validated by the owner: " + " ; ".join(kept))
     sys.path.insert(0, os.path.join(tk_home(), "sched"))
     import store as sched_store
     try:
@@ -917,6 +953,9 @@ def stamp_times(ctx, tid, status):
 
 def cmd_status(ctx, tid, status, b=None):
     b = b or backend(ctx)
+    gone = conflict_registry().banner(ctx.top, tid) if status == "in-progress" else ""
+    if gone:
+        die("ticket %s: %s" % (tid, gone))
     if status != "done" and frozen(b.get(tid)):
         die("ticket %s is validated: frozen. Open a new ticket for the follow-up (tk reopen is the owner's)." % tid)
     b.set_status(tid, status)
@@ -951,7 +990,8 @@ def cmd_handover(ctx, tid, why=""):
 BLOCKER_SHAPE = ("a blocker note must have these lines:\n"
                  "  kind: command\n  claim: <what is blocked>\n  cmd: <command that still fails>\n"
                  "or\n  kind: decision\n  claim: <what is blocked>\n  ref: <where the decision is asked>\n"
-                 "lift it later with a note: kind: unblocked")
+                 "lift it later with a note: kind: unblocked\n"
+                 "a ticket still under discussion: kind: discussion + claim: (held until unblocked)")
 
 
 def malformed_blocker(text):
@@ -964,6 +1004,22 @@ def malformed_blocker(text):
         fields.setdefault(m.group(1).lower(), m.group(2))
     need = {"command": "cmd", "decision": "ref"}.get(fields.get("kind", "").lower())
     return not (need and fields.get("claim") and fields.get(need))
+
+
+def note_text(args):
+    """The note words, or with -F the content of the named file."""
+    if args[0] != "-F":
+        return " ".join(args)
+    if len(args) != 2:
+        die('usage: tk note <id> -F <file>')
+    try:
+        with open(args[1], encoding="utf-8") as fh:
+            text = fh.read().strip()
+    except OSError as e:
+        die("note refused: cannot read %s (%s)" % (args[1], e.strerror))
+    if not text:
+        die("note refused: %s is empty" % args[1])
+    return text
 
 
 def cmd_note(ctx, tid, text):
@@ -997,17 +1053,25 @@ def cmd_read(ctx, tid):
     t = backend(ctx).read(tid)
     write_receipt(ctx, "read-" + str(tid), {"digest": digest(t), "ts": time.time()})
     print("#%s [%s] %s" % (t["id"], t["status"], t["title"]))
+    gone = conflict_registry().banner(ctx.top, t["id"])
+    if gone:
+        print(gone)
     print(t["body"])
     for n in t["notes"]:
         print("--- note ---")
         print(n)
 
 
+def superseded_mark(ctx, tid):
+    got = conflict_registry().superseded(ctx.top).get(str(tid))
+    return "  [SUPERSEDED by %s]" % got["by"] if got else ""
+
+
 def cmd_search(ctx, term):
     res = backend(ctx).search(term)
     write_receipt(ctx, "search", {"term": term, "ts": time.time()})
     for t in res:
-        print("%s\t%s\t%s" % (t["id"], t["status"], t["title"]))
+        print("%s\t%s\t%s%s" % (t["id"], t["status"], t["title"], superseded_mark(ctx, t["id"])))
 
 
 def cmd_detect(ctx):
@@ -2254,7 +2318,7 @@ def main(argv):
     elif c == "note":
         if len(a) < 2:
             die('usage: tk note <id> "<plan or report>"')
-        cmd_note(ctx, a[0], " ".join(a[1:]))
+        cmd_note(ctx, a[0], note_text(a[1:]))
     elif c == "read":
         if not a:
             die("usage: tk read <id>")
@@ -2267,7 +2331,7 @@ def main(argv):
         print(json.dumps(backend(ctx).get(a[0])))
     elif c == "list":
         for t in backend(ctx).list("--all" in a):
-            print("%s\t%s\t%s" % (t["id"], t["status"], t["title"]))
+            print("%s\t%s\t%s%s" % (t["id"], t["status"], t["title"], superseded_mark(ctx, t["id"])))
     elif c == "active":
         print(ctx.state().get("active", ""))
     elif c == "ci":
