@@ -1,0 +1,113 @@
+diff --git a/java/res/layout/main_keyboard_frame.xml b/java/res/layout/main_keyboard_frame.xml
+index 331f815..a264ea3 100644
+--- a/java/res/layout/main_keyboard_frame.xml
++++ b/java/res/layout/main_keyboard_frame.xml
+@@ -25,8 +25,19 @@
+     android:layout_gravity="bottom"
+     android:orientation="vertical" >
+ 
++    <!-- To ensure that key preview popup is correctly placed when the current system locale is
++         one of RTL locales, layoutDirection="ltr" is needed in the SDK version 17+. -->
++    <com.android.inputmethod.latin.suggestions.SuggestionStripView
++        android:id="@+id/suggestion_strip_view"
++        android:layoutDirection="ltr"
++        android:layout_width="match_parent"
++        android:layout_height="@dimen/config_suggestions_strip_height"
++        android:gravity="center_vertical"
++        style="?attr/suggestionStripViewStyle" />
++
+     <!-- The shell key bar of the pinned keyboard (tk-9088d9): the shell keys of a
+-         terminal application above the keys, only shown on a secondary built-in panel. -->
++         terminal application directly above the letters (below the strip, so no strip slot sits between
++         them), only shown on a secondary built-in panel. -->
+     <com.android.inputmethod.latin.shell.ShellKeyBar
+         android:id="@+id/shell_key_bar"
+         android:layoutDirection="ltr"
+@@ -37,16 +48,6 @@
+         <include layout="@layout/shell_key_bar" />
+     </com.android.inputmethod.latin.shell.ShellKeyBar>
+ 
+-    <!-- To ensure that key preview popup is correctly placed when the current system locale is
+-         one of RTL locales, layoutDirection="ltr" is needed in the SDK version 17+. -->
+-    <com.android.inputmethod.latin.suggestions.SuggestionStripView
+-        android:id="@+id/suggestion_strip_view"
+-        android:layoutDirection="ltr"
+-        android:layout_width="match_parent"
+-        android:layout_height="@dimen/config_suggestions_strip_height"
+-        android:gravity="center_vertical"
+-        style="?attr/suggestionStripViewStyle" />
+-
+     <!-- To ensure that key preview popup is correctly placed when the current system locale is
+          one of RTL locales, layoutDirection="ltr" is needed in the SDK version 17+. -->
+     <com.android.inputmethod.keyboard.MainKeyboardView
+diff --git a/java/src/com/android/inputmethod/latin/LatinIME.java b/java/src/com/android/inputmethod/latin/LatinIME.java
+index 3156b15..30d3998 100644
+--- a/java/src/com/android/inputmethod/latin/LatinIME.java
++++ b/java/src/com/android/inputmethod/latin/LatinIME.java
+@@ -103,6 +103,7 @@ import com.android.inputmethod.latin.personalization.PersonalizationHelper;
+ import com.android.inputmethod.latin.settings.Settings;
+ import com.android.inputmethod.latin.settings.SettingsActivity;
+ import com.android.inputmethod.latin.settings.SettingsValues;
++import com.android.inputmethod.latin.shell.ShellInsets;
+ import com.android.inputmethod.latin.shell.ShellKeyBar;
+ import com.android.inputmethod.latin.suggestions.SuggestionStripView;
+ import com.android.inputmethod.latin.suggestions.SuggestionStripViewAccessor;
+@@ -1349,7 +1350,8 @@ public class LatinIME extends InputMethodService implements KeyboardActionListen
+         final int suggestionsHeight = (!mKeyboardSwitcher.isShowingEmojiPalettes()
+                 && mSuggestionStripView.getVisibility() == View.VISIBLE)
+                 ? mSuggestionStripView.getHeight() : 0;
+-        final int visibleTopY = inputHeight - visibleKeyboardView.getHeight() - suggestionsHeight;
++        final int visibleTopY = ShellInsets.visibleTop(inputHeight, visibleKeyboardView.getHeight(),
++                suggestionsHeight, ShellKeyBar.shownHeight());
+         mSuggestionStripView.setMoreSuggestionsHeight(visibleTopY);
+         // Need to set expanded touchable region only if a keyboard view is being shown.
+         if (visibleKeyboardView.isShown()) {
+diff --git a/java/src/com/android/inputmethod/latin/shell/ShellInsets.java b/java/src/com/android/inputmethod/latin/shell/ShellInsets.java
+new file mode 100644
+index 0000000..5c322dd
+--- /dev/null
++++ b/java/src/com/android/inputmethod/latin/shell/ShellInsets.java
+@@ -0,0 +1,23 @@
++/*
++ * SPDX-FileCopyrightText: Astraloid
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.inputmethod.latin.shell;
++
++/**
++ * The top of the region the keyboard claims (tk-fb2294). The shell key bar is a row of the
++ * keyboard frame, between the suggestion strip and the letters: it belongs to the content and
++ * visible insets and to the touchable region, otherwise the window manager hands its touches to
++ * the window below. No Android import: the host tests run this class.
++ */
++public final class ShellInsets {
++    private ShellInsets() {
++    }
++
++    /** Top of the claimed region, in the input view coordinates; never above the view. */
++    public static int visibleTop(final int inputHeight, final int keyboardHeight,
++            final int stripHeight, final int barHeight) {
++        return Math.max(0, inputHeight - keyboardHeight - stripHeight - Math.max(0, barHeight));
++    }
++}
+diff --git a/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
+index 9edfe3a..434af3f 100644
+--- a/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
++++ b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
+@@ -285,6 +285,15 @@ public final class ShellKeyBar extends LinearLayout {
+         super(context, attrs);
+     }
+ 
++    /**
++     * Height the bar takes in the input view right now: 0 when it is hidden or not laid out.
++     * The service counts it in the insets and in the touchable region (tk-fb2294).
++     */
++    public static int shownHeight() {
++        final ShellKeyBar bar = sBound.get();
++        return bar != null && bar.isShown() ? bar.getHeight() : 0;
++    }
++
+     /** The bar of the current input view, for the keys of the keyboard itself. */
+     private static WeakReference<ShellKeyBar> sBound = new WeakReference<>(null);
+ 
