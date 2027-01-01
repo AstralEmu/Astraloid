@@ -433,6 +433,9 @@ bash "$root/tests/ime-pin/shell-keys.sh"
 # Touch state machine of a shell key, the real KeyView run on a virtual clock (tk-fb2294).
 bash "$root/tests/ime-pin/key-touch.sh"
 
+# The region the pinned keyboard claims counts the shell key bar (tk-fb2294).
+bash "$root/tests/ime-pin/insets.sh"
+
 # Every translated string of the project, in every Android locale (tk-fe6926).
 bash "$root/tests/i18n/test.sh"
 
