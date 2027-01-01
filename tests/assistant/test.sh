@@ -532,9 +532,10 @@ for want in \
     "t('pack.added')" "t('pack.limit')" 'text-pack-del' 'text-pack-add' \
     'applyConfigPack(' 'denyConfigPack(' 'aria-label=' 'tFile(file.status)' \
     'downloadConfigPack(' 'unlinkConfigPack(' 'setConfigPackAuto(' 'refreshConfigPacks(' \
-    'UnlinkIcon' 'Download01Icon' 'RefreshIcon' 'pack.linked' 'pack.icon' 'isConfigPacksFailed()'; do
+    'UnlinkIcon' 'Download01Icon' 'RefreshIcon' 'pack.linked' 'pack.icon' 'retryOnOpen('; do
     has "$view" "$want" 'config-packs.tsx'
 done
+has "$app/ui/src/lib/pack-sync.ts" 'isConfigPacksFailed()' 'pack-sync.ts'
 # Touch targets (tk-ac3a01): Settings measures 48 dp buttons on the console
 # (bottom panel: 1 px = 0.0605 mm, so 48 dp = 96 px = 5.8 mm). A pack row is a
 # 56 dp list row, its app tile 32 dp, its action icon 20 dp; the round buttons
@@ -1159,6 +1160,33 @@ try {
 }
 JS
 ( cd "$tmp/ui" && node packs-rows.test.mjs ) || die 'a failed mirror is not rendered on the packs tab'
+# Opening the tab retries a failed pass (tk-211b50): the page must read the
+# state again right after the request, else the polling effect (which only
+# follows a running pass) never starts and the old error stays on screen.
+cat > "$tmp/ui/pack-open.test.mjs" <<'JS'
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({ server: { middlewareMode: true, ws: false }, appType: 'custom' })
+try {
+  const { retryOnOpen } = await server.ssrLoadModule('/src/lib/pack-sync.ts')
+  const calls = []
+  const bridge = (failed) => ({
+    isConfigPacksFailed: () => failed,
+    refreshConfigPacks: () => { calls.push('refresh'); return true },
+  })
+  assert.equal(retryOnOpen(bridge(true), () => calls.push('reload')), true)
+  assert.deepEqual(calls, ['refresh', 'reload'], 'the page did not read the state after the retry request')
+  calls.length = 0
+  assert.equal(retryOnOpen(bridge(false), () => calls.push('reload')), false)
+  assert.deepEqual(calls, [], 'a healthy tab asked for a retry')
+  assert.equal(retryOnOpen(undefined, () => calls.push('reload')), false, 'no bridge must not throw')
+  assert.deepEqual(calls, [])
+} finally {
+  await server.close()
+}
+JS
+( cd "$tmp/ui" && node pack-open.test.mjs ) || die 'opening the packs tab does not reread the state after the retry'
 # The inset is measured on the window, never assumed, and follows the bar.
 for want in 'setOnApplyWindowInsetsListener' 'WindowInsets.Type.statusBars()' \
     'bridge.setStatusBarInset(' 'statusBarInset' 'getDisplayMetrics().density'; do
