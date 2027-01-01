@@ -19,6 +19,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { t, tFile } from '@/lib/i18n'
+import { retryOnOpen } from '@/lib/pack-sync'
 
 type PackFile = {
   dest: string
@@ -91,9 +92,10 @@ export default function ConfigPacksView() {
 
   // The last pass failed and none runs (tk-211b50): opening the tab retries it,
   // ungated - a network that never validates needs this fallback.
+  // The state is read again right after the request, so the polling below follows it.
   useEffect(() => {
-    if (bridge()?.isConfigPacksFailed()) bridge()?.refreshConfigPacks()
-  }, [])
+    retryOnOpen(bridge(), load)
+  }, [load])
 
   // A check runs in the service; the panel follows it until every pack settled.
   useEffect(() => {
