@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: MPL-2.0
+// Host test of the shell key touch state machine (tk-fb2294). The KeyView class below is the
+// text of the patch, cut out by key-touch.sh; everything else is a stand-in.
+import java.util.ArrayList;
+import java.util.List;
+
+import android.content.Context;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.widget.TextView;
+
+public final class KeyTouchTest {
+//@CONSTANTS@
+    static final float LABEL_SIZE_SP = 14;
+    static final int STATE_OFF = 0;
+    static final int STATE_ONE_SHOT = 1;
+    static final int STATE_LOCKED = 2;
+
+    static final class R {
+        static final class dimen {
+            static final int shell_bar_key_min = 1;
+        }
+    }
+
+    static final class Spec {
+        static final int KIND_CODE = 0;
+        static final int KIND_CHAR = 1;
+        static final int KIND_STICKY = 2;
+        static final int KIND_PICKER = 3;
+        static final int KIND_ACTION = 4;
+        static final int KIND_CATEGORY = 5;
+        final int mKind;
+        final int mPrimary;
+        final int mMeta;
+        final int mLabel = 1;
+        final int mDescription = 1;
+        final boolean mRepeat;
+
+        Spec(final int kind, final int primary, final int meta, final boolean repeat) {
+            mKind = kind;
+            mPrimary = primary;
+            mMeta = meta;
+            mRepeat = repeat;
+        }
+    }
+
+    final int[] mSticky = new int[2];
+    final TextView[] mStickyKeys = new TextView[2];
+    final int mRadius = 1;
+    /** Every key event the bar would send: "D<code>#<repeat>" or "U<code>". */
+    final List<String> mEvents = new ArrayList<>();
+    int mCharacters;
+    int mPickers;
+
+    int stickyMeta() {
+        int meta = 0;
+        for (int index = 0; index < mSticky.length; index++) {
+            if (mSticky[index] != STATE_OFF) {
+                meta |= 1 << index;
+            }
+        }
+        return meta;
+    }
+
+    void consumeOneShots() {
+        for (int index = 0; index < mSticky.length; index++) {
+            if (mSticky[index] == STATE_ONE_SHOT) {
+                mSticky[index] = STATE_OFF;
+            }
+        }
+    }
+
+    void sendCode(final Spec spec, final int meta, final int repeatCount) {
+        mEvents.add("D" + spec.mPrimary + "#" + repeatCount + "m" + meta);
+        mEvents.add("U" + spec.mPrimary);
+    }
+
+    void sendCharacter(final char c, final int meta) {
+        mCharacters++;
+    }
+
+    void togglePicker() {
+        mPickers++;
+    }
+
+    void pickCategory(final int category) {
+        mPickers++;
+    }
+
+    void performAction(final int action) {
+        mPickers++;
+    }
+
+    void decorate(final TextView key, final boolean stateful) {
+    }
+
+//@KEYVIEW@
+
+    // ---- the test ----
+    static int failures;
+
+    static void check(final boolean ok, final String what) {
+        if (!ok) {
+            failures++;
+            System.out.println("FAIL " + what);
+        }
+    }
+
+    static MotionEvent ev(final int action, final int x, final int y) {
+        return new MotionEvent(action, x, y);
+    }
+
+    KeyView key(final Spec spec) {
+        final KeyView view = new KeyView(new Context(), spec, spec.mKind == Spec.KIND_STICKY);
+        view.layout(48, 48);
+        return view;
+    }
+
+    static Spec repeating() {
+        return new Spec(Spec.KIND_CODE, 19, 0, true);
+    }
+
+    static void run(final String name, final Runnable body) {
+        final int before = failures;
+        body.run();
+        System.out.println((failures == before ? "ok   " : "FAIL ") + name);
+    }
+
+    public static void main(final String[] args) {
+        // nominal: a tap fires exactly one pair, whatever the release time around the first fire
+        for (final long holdMs : new long[] {0, 10, AUTO_REPEAT_FIRST_FIRE_MS - 1,
+                AUTO_REPEAT_FIRST_FIRE_MS - 1}) {
+            run("tap of " + holdMs + " ms fires one pair and leaves nothing pending", () -> {
+                final KeyTouchTest t = new KeyTouchTest();
+                final KeyView k = t.key(repeating());
+                k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+                k.advance(holdMs);
+                k.onTouchEvent(ev(MotionEvent.ACTION_UP, 5, 5));
+                check(t.mEvents.size() == 2, "a tap is one pair, got " + t.mEvents.size() + " event(s)");
+                check(k.pending() == 0, "a tap leaves " + k.pending() + " callback(s) queued");
+                k.advance(5000);
+                check(t.mEvents.size() == 2, "events after a tap release: " + t.mEvents.size() + " event(s)");
+            });
+        }
+        run("hold repeats, release stops it", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(AUTO_REPEAT_FIRST_FIRE_MS + 5 * AUTO_REPEAT_DELAY_MS);
+            check(t.mEvents.size() >= 8, "a held key repeats, got " + t.mEvents.size() + " event(s)");
+            k.onTouchEvent(ev(MotionEvent.ACTION_UP, 5, 5));
+            final int atRelease = t.mEvents.size();
+            check(k.pending() == 0, "release leaves " + k.pending() + " callback(s) queued");
+            k.advance(5000);
+            check(t.mEvents.size() == atRelease, "events after release: " + t.mEvents.size() + " event(s)");
+        });
+        run("a key released right at the first fire does not start a repeat", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(AUTO_REPEAT_FIRST_FIRE_MS);
+            k.onTouchEvent(ev(MotionEvent.ACTION_UP, 5, 5));
+            final int atRelease = t.mEvents.size();
+            k.advance(5000);
+            check(t.mEvents.size() == atRelease, "events after release: " + t.mEvents.size() + " event(s)");
+            check(k.pending() == 0, "callbacks left: " + k.pending());
+        });
+        run("cancel during a hold stops everything", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(AUTO_REPEAT_FIRST_FIRE_MS + 3 * AUTO_REPEAT_DELAY_MS);
+            k.onTouchEvent(ev(MotionEvent.ACTION_CANCEL, 5, 5));
+            final int atCancel = t.mEvents.size();
+            k.advance(5000);
+            check(t.mEvents.size() == atCancel, "events after cancel: " + t.mEvents.size() + " event(s)");
+            check(k.pending() == 0, "callbacks left: " + k.pending());
+        });
+        run("swipe: cancel before the first fire sends no key", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(20);
+            k.onTouchEvent(ev(MotionEvent.ACTION_CANCEL, 5, 5));
+            k.advance(5000);
+            check(t.mEvents.isEmpty(), "a swipe fired " + t.mEvents.size() + " event(s)");
+        });
+        run("sliding out of the key then releasing sends nothing more", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(AUTO_REPEAT_FIRST_FIRE_MS + 2 * AUTO_REPEAT_DELAY_MS);
+            k.onTouchEvent(ev(MotionEvent.ACTION_MOVE, 500, 5));
+            final int atExit = t.mEvents.size();
+            k.advance(1000);
+            k.onTouchEvent(ev(MotionEvent.ACTION_UP, 500, 5));
+            k.advance(5000);
+            check(t.mEvents.size() == atExit, "events after the slide out: " + t.mEvents.size() + " event(s)");
+            check(k.pending() == 0, "callbacks left: " + k.pending());
+        });
+        run("sliding out before the first fire sends nothing", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(30);
+            k.onTouchEvent(ev(MotionEvent.ACTION_MOVE, 500, 5));
+            k.onTouchEvent(ev(MotionEvent.ACTION_UP, 500, 5));
+            k.advance(5000);
+            check(t.mEvents.isEmpty(), "events: " + t.mEvents.size() + " event(s)");
+        });
+        run("detach during a hold stops everything", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(AUTO_REPEAT_FIRST_FIRE_MS + 2 * AUTO_REPEAT_DELAY_MS);
+            k.onDetachedFromWindow();
+            final int atDetach = t.mEvents.size();
+            k.advance(5000);
+            check(t.mEvents.size() == atDetach, "events after detach: " + t.mEvents.size() + " event(s)");
+            check(k.pending() == 0, "callbacks left: " + k.pending());
+        });
+        run("a second press after a fast tap still behaves", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            for (int i = 0; i < 3; i++) {
+                k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+                k.advance(40);
+                k.onTouchEvent(ev(MotionEvent.ACTION_UP, 5, 5));
+            }
+            k.advance(5000);
+            check(t.mEvents.size() == 6, "three taps are three pairs, got " + t.mEvents.size() + " event(s)");
+        });
+        run("a non repeating key fires once on release and never repeats", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(new Spec(Spec.KIND_CODE, 66, 0, false));
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(2000);
+            check(t.mEvents.isEmpty(), "no event while held: " + t.mEvents.size() + " event(s)");
+            k.onTouchEvent(ev(MotionEvent.ACTION_UP, 5, 5));
+            k.advance(5000);
+            check(t.mEvents.size() == 2, "one pair on release: " + t.mEvents.size() + " event(s)");
+            check(k.pending() == 0, "callbacks left: " + k.pending());
+        });
+        run("a non repeating key sends nothing on cancel or slide out", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(new Spec(Spec.KIND_CODE, 66, 0, false));
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.onTouchEvent(ev(MotionEvent.ACTION_CANCEL, 5, 5));
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.onTouchEvent(ev(MotionEvent.ACTION_MOVE, 500, 5));
+            k.onTouchEvent(ev(MotionEvent.ACTION_UP, 500, 5));
+            check(t.mEvents.isEmpty(), "events: " + t.mEvents.size() + " event(s)");
+        });
+        run("sticky one shot is consumed by a tap and kept by a cancel", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            t.mSticky[0] = STATE_ONE_SHOT;
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(20);
+            k.onTouchEvent(ev(MotionEvent.ACTION_CANCEL, 5, 5));
+            check(t.mSticky[0] == STATE_ONE_SHOT, "a swipe consumed the one shot");
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(20);
+            k.onTouchEvent(ev(MotionEvent.ACTION_UP, 5, 5));
+            check(t.mSticky[0] == STATE_OFF, "a tap did not consume the one shot");
+            check(t.mEvents.get(0).endsWith("m1"), "the tap carried the modifier: " + t.mEvents.size() + " event(s)");
+        });
+        run("locked sticky survives holds and taps", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(repeating());
+            t.mSticky[1] = STATE_LOCKED;
+            k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+            k.advance(AUTO_REPEAT_FIRST_FIRE_MS + 4 * AUTO_REPEAT_DELAY_MS);
+            k.onTouchEvent(ev(MotionEvent.ACTION_UP, 5, 5));
+            check(t.mSticky[1] == STATE_LOCKED, "the lock was lost");
+        });
+        run("a sticky key cycles off, one shot, locked, off on taps", () -> {
+            final KeyTouchTest t = new KeyTouchTest();
+            final KeyView k = t.key(new Spec(Spec.KIND_STICKY, 0, 0, false));
+            t.mStickyKeys[0] = k;
+            final int[] expected = {STATE_ONE_SHOT, STATE_LOCKED, STATE_OFF};
+            for (final int state : expected) {
+                k.onTouchEvent(ev(MotionEvent.ACTION_DOWN, 5, 5));
+                k.onTouchEvent(ev(MotionEvent.ACTION_UP, 5, 5));
+                check(t.mSticky[0] == state, "sticky state " + t.mSticky[0] + " != " + state);
+            }
+            check(t.mEvents.isEmpty(), "a sticky key sends no key event");
+        });
+        if (failures != 0) {
+            System.out.println(failures + " check(s) failed");
+            System.exit(1);
+        }
+    }
+}

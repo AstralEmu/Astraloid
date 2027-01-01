@@ -297,7 +297,7 @@ new file mode 100644
 index 0000000..8aa22d2
 --- /dev/null
 +++ b/java/src/com/android/inputmethod/latin/shell/ShellKeyBar.java
-@@ -0,0 +1,749 @@
+@@ -0,0 +1,752 @@
 +/*
 + * SPDX-FileCopyrightText: Astraloid
 + * SPDX-License-Identifier: Apache-2.0
@@ -908,11 +908,7 @@ index 0000000..8aa22d2
 +        private final Runnable mFirstFire = new Runnable() {
 +            @Override
 +            public void run() {
-+                mScheduled = false;
-+                mRepeatCount = 0;
-+                mRepeatMeta = mSpec.mMeta | stickyMeta();
-+                consumeOneShots();
-+                sendCode(mSpec, mRepeatMeta, mRepeatCount);
++                fireFirst();
 +                postDelayed(mRepeat, AUTO_REPEAT_DELAY_MS);
 +            }
 +        };
@@ -973,15 +969,13 @@ index 0000000..8aa22d2
 +                    return true;
 +                case MotionEvent.ACTION_UP:
 +                    setPressed(false);
-+                    if (mScheduled) {
-+                        mScheduled = false;
-+                        if (mInside && mSpec.mRepeat) {
-+                            mFirstFire.run();
-+                        } else {
-+                            removeCallbacks(mFirstFire);
-+                        }
-+                    } else if (mSpec.mRepeat) {
-+                        removeCallbacks(mRepeat);
++                    // A release ends everything the press scheduled. A tap of a repeating
++                    // key is one pair: the queued first fire is removed, never run as a
++                    // repeat start, or its repeat would never stop.
++                    final boolean tapped = mScheduled && mInside && mSpec.mRepeat;
++                    stopRepeat();
++                    if (tapped) {
++                        fireFirst();
 +                    }
 +                    if (mInside && !mSpec.mRepeat) {
 +                        activate();
@@ -997,6 +991,15 @@ index 0000000..8aa22d2
 +                default:
 +                    return true;
 +            }
++        }
++
++        /** The first key event pair of a repeating key, with the meta state of that moment. */
++        private void fireFirst() {
++            mScheduled = false;
++            mRepeatCount = 0;
++            mRepeatMeta = mSpec.mMeta | stickyMeta();
++            consumeOneShots();
++            sendCode(mSpec, mRepeatMeta, mRepeatCount);
 +        }
 +
 +        /** Everything a held key scheduled: the first fire and the repeats. */
