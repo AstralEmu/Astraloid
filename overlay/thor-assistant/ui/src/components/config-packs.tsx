@@ -19,7 +19,7 @@ import {
 } from '@hugeicons/core-free-icons'
 import { Button } from '@/components/ui/button'
 import { t, tFile } from '@/lib/i18n'
-import { retryOnOpen } from '@/lib/pack-sync'
+import { pollDelay, retryOnOpen } from '@/lib/pack-sync'
 
 type PackFile = {
   dest: string
@@ -78,10 +78,12 @@ export default function ConfigPacksView() {
   const [auto, setAuto] = useState(() => bridge()?.getConfigPackAuto() ?? true)
 
   const [loading, setLoading] = useState(() => bridge()?.isConfigPacksLoading() ?? false)
+  const [failed, setFailed] = useState(() => bridge()?.isConfigPacksFailed?.() ?? false)
 
   const load = useCallback(() => {
     // Read the flag first: a pass ending between the two reads is polled once more.
     setLoading(bridge()?.isConfigPacksLoading() ?? false)
+    setFailed(bridge()?.isConfigPacksFailed?.() ?? false)
     setList(readStatus())
     if (open) setDetail(readDetail(open))
   }, [open])
@@ -99,10 +101,11 @@ export default function ConfigPacksView() {
 
   // A check runs in the service; the panel follows it until every pack settled.
   useEffect(() => {
-    if (!loading && !list.some((p) => p.state === 'checking')) return
-    const timer = setInterval(load, 1200)
+    const delay = pollDelay({ loading, checking: list.some((p) => p.state === 'checking'), failed })
+    if (delay === null) return
+    const timer = setInterval(load, delay)
     return () => clearInterval(timer)
-  }, [list, loading, load])
+  }, [list, loading, failed, load])
 
   const show = (id: string) => {
     setOpen(id)
