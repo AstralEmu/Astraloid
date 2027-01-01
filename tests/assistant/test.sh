@@ -1182,6 +1182,12 @@ try {
   assert.deepEqual(calls, [], 'a healthy tab asked for a retry')
   assert.equal(retryOnOpen(undefined, () => calls.push('reload')), false, 'no bridge must not throw')
   assert.deepEqual(calls, [])
+  // A pass the service starts on its own must be seen by a tab showing the error.
+  const { pollDelay } = await server.ssrLoadModule('/src/lib/pack-sync.ts')
+  assert.equal(pollDelay({ loading: true, checking: false, failed: false }), 1200, 'a running pass is not followed')
+  assert.equal(pollDelay({ loading: false, checking: true, failed: false }), 1200, 'a checking row is not followed')
+  assert.equal(pollDelay({ loading: false, checking: false, failed: true }), 3000, 'a failed state is not watched')
+  assert.equal(pollDelay({ loading: false, checking: false, failed: false }), null, 'a healthy idle tab polls')
 } finally {
   await server.close()
 }
